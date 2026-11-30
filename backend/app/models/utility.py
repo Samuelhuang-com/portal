@@ -60,6 +60,8 @@ class UtilityMeter(Base):
     billing_group = Column(String(40), nullable=True, comment="收費群組（同群組一起計價）")
     price_summer    = Column(Numeric(10, 4), nullable=True, comment="夏月單價（專櫃／對外）")
     price_nonsummer = Column(Numeric(10, 4), nullable=True, comment="非夏月單價")
+    active_from     = Column(String(7), nullable=True, comment="生效月份 YYYY-MM（空＝一直有效）")
+    active_to       = Column(String(7), nullable=True, comment="最後有效月份 YYYY-MM（停用＝設定此欄；空＝使用中）")
     deduct_group  = Column(String(40), nullable=True,
                            comment="此錶用量同時從另一收費群組扣除（例：九華樓新增電表從驢子扣）")
     fee_round     = Column(Boolean, nullable=False, default=True, server_default="true",
@@ -234,3 +236,17 @@ class UtilityAuditLog(Base):
     reason     = Column(Text, nullable=True)
     user_name  = Column(String(120), nullable=True)
     at         = Column(DateTime, nullable=False, server_default=func.now())
+
+
+class UtilityTenantPrice(Base):
+    """專櫃單價版本：每個生效月份一筆；計費依該月適用的版本（2026-11-30 18:40）。"""
+    __tablename__ = "utility_tenant_prices"
+
+    id              = Column(Integer, primary_key=True, autoincrement=True)
+    tenant_code     = Column(String(40), nullable=False, index=True)
+    effective_from  = Column(String(7), nullable=False, comment="生效月份 YYYY-MM")
+    price_summer    = Column(Numeric(10, 4), nullable=True)
+    price_nonsummer = Column(Numeric(10, 4), nullable=True)
+    water_price     = Column(Numeric(10, 4), nullable=True)
+    updated_by      = Column(String(120), nullable=True)
+    updated_at      = Column(DateTime, nullable=False, server_default=func.now())

@@ -43,12 +43,14 @@ def _excel_pos(mt: UtilityMeter) -> tuple[int, int, int]:
     return (rank, column_index_from_string(m.group(1)) if m else 9999, mt.route_seq or 0)
 
 
-def route_meters(db: Session, task: str) -> list[UtilityMeter]:
+def route_meters(db: Session, task: str, period: Optional[str] = None) -> list[UtilityMeter]:
     route, kinds = ROUTE_KINDS[task]
     q = db.query(UtilityMeter).filter(UtilityMeter.is_active.is_(True), UtilityMeter.kind.in_(kinds))
     if route:
         q = q.filter(UtilityMeter.route == route)
     ms = q.all()
+    if period:   # 生效／停用月份：只取該月仍有效的電錶（停用後過去月份仍看得到）
+        ms = [m for m in ms if (not m.active_from or m.active_from <= period) and (not m.active_to or m.active_to >= period)]
     if task == "tenant_mid":
         ms = [m for m in ms if m.price_summer is not None and m.price_nonsummer is not None
               and float(m.price_summer) != float(m.price_nonsummer)]
@@ -122,7 +124,7 @@ def get_matrix(db: Session, period: str, task: str) -> dict[str, Any]:
     if task not in TASKS:
         raise ValueError(f"不認得的抄表類別：{task}")
     prune_empty(db, period)
-    meters = route_meters(db, task)
+    meters = route_meters(db, task, period)
     ids = [m.id for m in meters]
     sessions = (db.query(UtilitySession).filter(UtilitySession.period == period, UtilitySession.task_type == task)
                 .order_by(UtilitySession.read_date).all())
@@ -183,7 +185,7 @@ def save_matrix(db: Session, period: str, task: str, rows: list[dict], moves: li
     """rows：[{date, cells:{meter_id: {face, rollover, unreadable_reason, note} 或 null（清除）}}]"""
     if task not in TASKS:
         raise ValueError(f"不認得的抄表類別：{task}")
-    allowed = {m.id: m for m in route_meters(db, task)}
+    allowed = {m.id: m for m in route_meters(db, task, period)}
     params = S.get_params(db, period)
     touched_periods = {period}
     stat = {"set": 0, "cleared": 0, "moved": 0, "deleted": 0}

@@ -20,7 +20,7 @@ from typing import Any, Optional
 from sqlalchemy.orm import Session
 
 from app.models.utility import (
-    UtilityAuditLog, UtilityBill, UtilityClose, UtilityEvDaily, UtilityExcelCheckpoint, UtilityMeter,
+    UtilityAuditLog, UtilityBill, UtilityClose, UtilityEvDaily, UtilityExcelCheckpoint, UtilityMeter, UtilityTenantPrice,
     UtilityMonthlyInput, UtilityParam, UtilityReading, UtilitySession,
 )
 from app.services import utility_calc_service as calc
@@ -327,6 +327,25 @@ def tou_versions(db: Session) -> list[dict[str, Any]]:
     return list(by.values())
 
 
+def tenant_price_map(db: Session, period: str) -> dict[str, tuple[Optional[float], Optional[float]]]:
+    """專櫃單價版本：每支電錶在該月適用的（夏, 非夏）；沒有版本的電錶不在表內（沿用電錶欄位）。"""
+    rows = (db.query(UtilityTenantPrice).filter(UtilityTenantPrice.effective_from <= period)
+            .order_by(UtilityTenantPrice.effective_from.desc(), UtilityTenantPrice.id.desc()).all())
+    latest: dict[str, Any] = {}
+    for r in rows:
+        latest.setdefault(r.tenant_code, r)
+    out: dict[str, tuple[Optional[float], Optional[float]]] = {}
+    for m in db.query(UtilityMeter).filter(UtilityMeter.tenant_code.isnot(None)).all():
+        v = latest.get(m.tenant_code)
+        if v is None:
+            continue
+        if m.kind == "tenant_water":
+            out[m.code] = (f(v.water_price), f(v.water_price))
+        elif m.kind == "tenant_power":
+            out[m.code] = (f(v.price_summer), f(v.price_nonsummer))
+    return out
+
+
 def tou_version_for(db: Session, period: str) -> Optional[dict[str, Any]]:
     return next((v for v in tou_versions(db) if v["effective_from"] <= period), None)
 
@@ -398,9 +417,14 @@ def build_calc_input(db: Session, period: str) -> calc.CalcInput:
     segs: list[calc.TenantSegment] = []
     group_price: dict[str, float] = {}
     tenant_power = by_kind.get("tenant_power", [])
+    tp = tenant_price_map(db, period)
+    def _ps(mt: UtilityMeter) -> Optional[float]:
+        return tp[mt.code][0] if mt.code in tp else f(mt.price_summer)
+    def _pn(mt: UtilityMeter) -> Optional[float]:
+        return tp[mt.code][1] if mt.code in tp else f(mt.price_nonsummer)
     for mt in tenant_power:
         if mt.billing_group and mt.billing_group not in group_price and mt.deduct_group is None:
-            group_price[mt.billing_group] = f(mt.price_nonsummer) or f(mt.price_summer) or 0.0
+            group_price[mt.billing_group] = _pn(mt) or _ps(mt) or 0.0
     for mt in tenant_power:
         a, b, c = cur.get(mt.id), prv.get(mt.id), mid.get(mt.id)
         if a is None or b is None or a.cumulative_value is None or b.cumulative_value is None:
@@ -409,14 +433,14 @@ def build_calc_input(db: Session, period: str) -> calc.CalcInput:
         pieces: list[tuple[float, float]] = []
         if c is not None and c.cumulative_value is not None and mid_s is not None:
             before_summer = _season_is_summer(mid_s.read_date)
-            p_before = f(mt.price_summer if before_summer else mt.price_nonsummer) or 0.0
-            p_after = f(mt.price_nonsummer if before_summer else mt.price_summer) or 0.0
+            p_before = (_ps(mt) if before_summer else _pn(mt)) or 0.0
+            p_after = (_pn(mt) if before_summer else _ps(mt)) or 0.0
             pieces.append((f(c.cumulative_value) - f(b.cumulative_value), p_before))
             pieces.append((f(a.cumulative_value) - f(c.cumulative_value), p_after))
         else:
             summer = _season_is_summer(end_s.read_date) if end_s else False
             pieces.append((f(a.cumulative_value) - f(b.cumulative_value),
-                           f(mt.price_summer if summer else mt.price_nonsummer) or 0.0))
+                           (_ps(mt) if summer else _pn(mt)) or 0.0))
         for use, price in pieces:
             segs.append(calc.TenantSegment(mt.billing_group or mt.tenant_code or mt.code, mt.code, use, price,
                                            bool(mt.fee_round), False, phase))
@@ -442,7 +466,7 @@ def build_calc_input(db: Session, period: str) -> calc.CalcInput:
         if use is None:
             continue
         gname = mt.billing_group or mt.code
-        g = tw_groups.setdefault(gname, {"code": gname, "usage": 0.0, "price": f(mt.price_nonsummer) or 0.0,
+        g = tw_groups.setdefault(gname, {"code": gname, "usage": 0.0, "price": _pn(mt) or 0.0,
                                          "is_thai": mt.group_key == "thai_water"})
         g["usage"] += use
 

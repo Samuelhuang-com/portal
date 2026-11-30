@@ -3,7 +3,8 @@
  *
  * 依日期登打：不預先開日期，「＋抄表日」或貼上／匯入時才建立；月用量＝本月最後一筆 − 上月最後一筆。
  * 全棟：列＝日期、欄＝電錶（欄序與現行 Excel 抄錶 Sheet 相同），格子下方小字為與上一筆的差（＝Excel「日用量」）。
- * 專櫃／基地台／台水：列＝電錶、欄＝日期（錶多日期少）。
+ * 專櫃：列＝專櫃，欄＝抄表日×電錶（MGL／MEL／水，同現行 Excel 1MGL 1MEL 排法；2026-11-30 17:30）；可貼上 Excel 一欄或一塊，抄表日可改。
+ * 基地台／台水：列＝電錶、欄＝日期（錶多日期少）。
  * 從 Excel 貼上整塊（抄錶 Sheet、空調箱電表 Sheet 原樣，或依畫面欄序）；匯入抄錶 Sheet（上傳→預覽→確認）。
  * 存檔即驗證（V-R）；雙擊格子看明細與設定已歸零／無法抄讀／備註；點錶號看歷史長條圖。
  */
@@ -40,9 +41,13 @@ type CellEdit = MatrixCellInput | null   // null＝清除
 type RowKey = string                      // 既有列＝原日期；新增列＝'new:' + 日期
 
 interface ViewRow { key: RowKey; date: string; isNew: boolean; orig?: string; isStart?: boolean }
+interface TenantRow { code: string; brand: string | null; byS: Record<string, MatrixMeter> }   // 專櫃列：byS＝MGL／MEL／水 對應的電錶
 
 const isoToday = () => dayjs().format('YYYY-MM-DD')
 const wd = (d: string) => WD[dayjs(d).day()]
+// 錶號尾碼：T-E:1-01:MGL → MGL；專櫃水錶（TW:）→ 水
+const suffixOf = (m: MatrixMeter) => (m.kind === 'tenant_water' ? '水' : (m.code.split(':').pop() ?? m.code))
+const suffixRank = (s: string) => (s === 'MGL' ? 0 : s === 'MEL' ? 1 : s === '水' ? 9 : 5)
 
 export default function UtilityReadingsPage() {
   const ps = useUtilityPeriod()
@@ -70,6 +75,7 @@ export default function UtilityReadingsPage() {
   const [modal, modalCtx] = Modal.useModal()
   const inputs = useRef<Record<string, HTMLInputElement | null>>({})
   const transposed = task !== 'building'
+  const tenantGrid = task === 'tenant'   // 專櫃：列＝專櫃、欄＝抄表日×電錶
 
   const dirtyCount = useMemo(() => Object.values(edits).reduce((a, r) => a + Object.keys(r).length, 0)
     + added.length + Object.keys(moves).length + deletes.length, [edits, added, moves, deletes])
@@ -109,12 +115,27 @@ export default function UtilityReadingsPage() {
     const ex = data.rows.filter(r => !deletes.includes(r.date)).map(r => ({ key: r.date, date: moves[r.date] ?? r.date, isNew: false, orig: r.date }))
     const nw = added.map(d => ({ key: `new:${d}`, date: d, isNew: true }))
     // 上月月底缺任何一支電錶的讀數（含上月完全沒資料）：最上面加一列可輸入的「上月最後一天（起算）」，已有的值顯示在格內、缺的可直接填，存檔寫入上月（2026-11-30 15:57；2026-11-30 16:20 改為缺任一支即顯示）
-    const needStart = !data.start || data.meters.some(m => data.start!.cells[String(m.id)]?.face == null)
+    const needStart = !data.start || tenantGrid || data.meters.some(m => data.start!.cells[String(m.id)]?.face == null)
     const st: ViewRow[] = needStart ? [{ key: 'start', date: dayjs(`${data.period}-01`).subtract(1, 'day').format('YYYY-MM-DD'), isNew: true, isStart: true }] : []
     return [...st, ...[...ex, ...nw].sort((a, b) => a.date.localeCompare(b.date))]
-  }, [data, added, moves, deletes])
+  }, [data, added, moves, deletes, tenantGrid])
   const rowCells = useMemo(() => Object.fromEntries((data?.rows ?? []).map(r => [r.date, r.cells])), [data])
   const meters = useMemo(() => (data?.meters ?? []).filter(m => !q || `${m.code} ${m.name} ${m.brand_name ?? ''} ${m.tenant_code ?? ''}`.toLowerCase().includes(q.toLowerCase())), [data, q])
+  // 專櫃：依專櫃代碼分列；欄＝MGL／MEL（電錶）與水（水錶）
+  const tenantRows: TenantRow[] = useMemo(() => {
+    const out: TenantRow[] = []; const byCode = new Map<string, TenantRow>()
+    meters.forEach(m => {
+      if (!m.tenant_code) return
+      let t = byCode.get(m.tenant_code)
+      if (!t) { t = { code: m.tenant_code, brand: m.brand_name, byS: {} }; byCode.set(m.tenant_code, t); out.push(t) }
+      t.byS[suffixOf(m)] = m
+    })
+    return out
+  }, [meters])
+  const suffixes: string[] = useMemo(() => {
+    const set = new Set(meters.filter(m => m.tenant_code).map(suffixOf))
+    return [...set].sort((a, b) => suffixRank(a) - suffixRank(b) || a.localeCompare(b))
+  }, [meters])
 
   const cellOf = (r: ViewRow, mid: number): MatrixCell | undefined =>
     r.isStart ? data?.start?.cells[String(mid)] : (r.orig ? rowCells[r.orig]?.[String(mid)] : undefined)
@@ -168,6 +189,12 @@ export default function UtilityReadingsPage() {
   // ── 鍵盤：Enter／↓ 往下一格、↑ 往上一格（全棟＝下一個日期；轉置＝下一支錶） ─────────
   const keyOf = (rk: RowKey, mid: number) => `${rk}|${mid}`
   const move = (rk: RowKey, mid: number, dir: 1 | -1) => {
+    if (tenantGrid) {   // 專櫃：Enter／↓↑ 換到下一個／上一個專櫃（同一種電錶欄）
+      const mt = meters.find(x => x.id === mid); const sx = mt ? suffixOf(mt) : ''
+      const i = tenantRows.findIndex(t => t.byS[sx]?.id === mid); const nm = tenantRows[i + dir]?.byS[sx]
+      if (nm) inputs.current[keyOf(rk, nm.id)]?.focus()
+      return
+    }
     if (!transposed) {
       const i = rows.findIndex(r => r.key === rk); const nx = rows[i + dir]
       if (nx) inputs.current[keyOf(nx.key, mid)]?.focus()
@@ -180,7 +207,42 @@ export default function UtilityReadingsPage() {
   const readOnly = !data || data.closed
 
   // 直接在格子 Ctrl+V（2026-11-30 15:48）：複製 Excel 一長條（或一塊）數字，從這一格往下（往右）依畫面順序填入
+  // 專櫃貼上：往下＝下一個專櫃、往右＝同一抄表日的 MGL→MEL→水，再下一個抄表日（與 Excel 欄序一致）
+  const pasteTenantGrid = (ev: ReactClipboardEvent, r: ViewRow, m: MatrixMeter) => {
+    const text = ev.clipboardData.getData('text/plain')
+    if (!/[\t\n]/.test(text.trim())) return   // 單一值：交給輸入框原本的貼上
+    ev.preventDefault()
+    const grid = text.replace(/\r/g, '').replace(/\n+$/, '').split('\n').map(l => l.split('\t'))
+    const s0 = suffixOf(m)
+    const ti = tenantRows.findIndex(t => t.byS[s0]?.id === m.id)
+    const cols = rows.flatMap(x => suffixes.map(sx => ({ rk: x.key as RowKey, s: sx })))
+    const ci = cols.findIndex(c => c.rk === r.key && c.s === s0)
+    if (ti < 0 || ci < 0) return
+    let filled = 0, skipped = 0, overflow = 0
+    const patch: Record<RowKey, Record<string, CellEdit>> = {}
+    grid.forEach((cells, i) => cells.forEach((raw, j) => {
+      const t = raw.replace(/,/g, '').trim()
+      if (!t) return
+      const n = Number(t)
+      if (!Number.isFinite(n)) { skipped++; return }
+      const tr = tenantRows[ti + i]; const c = cols[ci + j]
+      if (!tr || !c) { overflow++; return }
+      const mt = tr.byS[c.s]
+      if (!mt) { skipped++; return }   // 這個專櫃沒有這種錶
+      const row = rows.find(x => x.key === c.rk)!
+      ;(patch[c.rk] ??= {})[String(mt.id)] = { ...baseEdit(row, mt.id), face: n }
+      filled++
+    }))
+    setEdits(prev => {
+      const nx = { ...prev }
+      Object.entries(patch).forEach(([k, cells]) => { nx[k] = { ...(nx[k] ?? {}), ...cells } })
+      return nx
+    })
+    const tail = [skipped && `${skipped} 格不是數字或該專櫃沒有此錶，已略過`, overflow && '超出畫面（專櫃或抄表日不夠）'].filter(Boolean).join('；')
+    ;(overflow || skipped ? msg.warning : msg.success)(`已貼上 ${filled} 格（尚未存檔）${tail ? '；' + tail : ''}`)
+  }
   const pasteIntoCell = (ev: ReactClipboardEvent, r: ViewRow, m: MatrixMeter) => {
+    if (tenantGrid) return pasteTenantGrid(ev, r, m)
     const text = ev.clipboardData.getData('text/plain')
     if (!/[\t\n]/.test(text.trim())) return            // 單一值：交給輸入框原本的貼上
     ev.preventDefault()
@@ -220,14 +282,16 @@ export default function UtilityReadingsPage() {
     const meta = st ? STATUS_META[st] : null
     const unread = e !== undefined ? e?.unreadable_reason : c?.unreadable_reason
     const d = diffOf(idx, m)
+    // 空白且可輸入的格子：淡藍底＋內框，並顯示「輸入」提示；已有值或已編輯的格子維持原樣
+    const blank = !readOnly && !unread && e === undefined && faceOf(r, m.id) == null && !meta
     const tip = [c?.warn_text, unread && `無法抄讀：${unread}`, (e?.note ?? c?.note) && `備註：${e?.note ?? c?.note}`, e !== undefined && '未存檔'].filter(Boolean).join('；')
     return (
       <Tooltip key={keyOf(r.key, m.id)} title={tip || undefined} mouseEnterDelay={0.4}>
         <div onDoubleClick={() => setCellOpen({ row: r, meter: m })} onPaste={ev => !readOnly && pasteIntoCell(ev, r, m)}
-          style={{ background: e !== undefined ? '#e6f4ff' : meta?.bg, borderLeft: `3px solid ${e !== undefined ? ACCENT : meta?.border ?? 'transparent'}`, padding: '1px 2px' }}>
+          style={{ background: e !== undefined ? '#e6f4ff' : meta?.bg ?? (blank ? '#f0f7ff' : undefined), boxShadow: blank ? 'inset 0 0 0 1px #91caff' : undefined, borderLeft: `3px solid ${e !== undefined ? ACCENT : meta?.border ?? 'transparent'}`, padding: '1px 2px' }}>
           {unread ? <Tag color="purple" style={{ margin: 0, fontSize: 11 }}>無法抄讀</Tag> : (
             <InputNumber ref={el => { inputs.current[keyOf(r.key, m.id)] = el as unknown as HTMLInputElement }} size="small" variant="borderless"
-              controls={false} disabled={readOnly} value={faceOf(r, m.id)} style={{ width: '100%' }} precision={m.decimals ?? undefined}
+              controls={false} disabled={readOnly} value={faceOf(r, m.id)} placeholder={blank ? '輸入' : undefined} style={{ width: '100%' }} precision={m.decimals ?? undefined}
               onChange={v => setCell(r, m.id, { ...baseEdit(r, m.id), face: v === null || v === undefined ? null : Number(v) })}
               onPressEnter={() => move(r.key, m.id, 1)}
               onKeyDown={ev => { if (ev.key === 'ArrowDown') { ev.preventDefault(); move(r.key, m.id, 1) } if (ev.key === 'ArrowUp') { ev.preventDefault(); move(r.key, m.id, -1) } }} />
@@ -267,6 +331,8 @@ export default function UtilityReadingsPage() {
   const renderHead = (m: MatrixMeter) => (
     <div style={{ lineHeight: 1.2, background: m.code === focusMeter ? '#fff7e6' : undefined }}>
       <Tooltip title="看歷史度數"><a onClick={() => setHist(m)} style={{ fontWeight: 600, color: ACCENT }}>{m.code}</a></Tooltip>
+      {/* 欄位後面的「?」：最近一期現行 Excel 的檔名、路徑與儲存格（2026-11-30 16:50） */}
+      <span style={{ marginLeft: 4 }}><ExcelRefTag link={m.excel_ref} /></span>
       <div style={{ fontSize: 11, color: '#666', fontWeight: 400, whiteSpace: 'normal' }}>{m.brand_name ? `${m.brand_name} ` : ''}{m.name}</div>
       {m.multiplier !== 1 && <div style={{ fontSize: 10, color: '#999', fontWeight: 400 }}>×{m.multiplier}</div>}
     </div>
@@ -312,6 +378,31 @@ export default function UtilityReadingsPage() {
       title: renderHead(m), key: `m${m.id}`, width: 112,
       render: (_: unknown, r: ViewRow, idx: number) => renderCell(r, m, idx),
     })),
+  ]
+
+  // 專櫃欄位：專櫃 | 每個抄表日 → MGL／MEL／水 | 月用量 → MGL／MEL／水
+  const tenantColumns: ColumnsType<TenantRow> = [
+    { title: '專櫃', key: 'tenant', fixed: 'left', width: 170, render: (_: unknown, t: TenantRow) => {
+        const first = Object.values(t.byS)[0]
+        // 名稱只在「主檔設定 › 專櫃主檔」修改，月表唯讀顯示
+        return (
+          <div style={{ lineHeight: 1.2 }}>
+            <a onClick={() => first && setHist(first)} style={{ fontWeight: 600, color: ACCENT }}>{t.code}</a>
+            {first && <span style={{ marginLeft: 4 }}><ExcelRefTag link={first.excel_ref} /></span>}
+            <div style={{ fontSize: 11, color: '#666', whiteSpace: 'normal' }}>{t.brand || '（未命名）'}</div>
+          </div>
+        ) } },
+    ...rows.map((r, idx) => ({
+      title: <DateCell r={r} readOnly={readOnly} movedFrom={r.orig && moves[r.orig] ? r.orig : undefined}
+        isBillingDay={data?.last_date === r.date && !r.isNew} disabledDate={disabledDate} popupRoot={popupRoot}
+        onChange={to => changeDate(r, to)} onRemove={() => removeRow(r)} />,
+      key: r.key, align: 'center' as const,
+      children: suffixes.map(sx => ({ title: sx, key: `${r.key}|${sx}`, width: 100, align: 'right' as const,
+        render: (_: unknown, t: TenantRow) => (t.byS[sx] ? renderCell(r, t.byS[sx], idx) : null) })),
+    })),
+    { title: '月用量', key: 'usage', align: 'center' as const,
+      children: suffixes.map(sx => ({ title: sx, key: `u|${sx}`, width: 100, align: 'right' as const,
+        render: (_: unknown, t: TenantRow) => (t.byS[sx] ? usageText(t.byS[sx]) : null) })) },
   ]
 
   const transposedColumns: ColumnsType<MatrixMeter> = [
@@ -400,6 +491,10 @@ export default function UtilityReadingsPage() {
                     </Table.Summary.Row>
                   </Table.Summary>
                 )} />
+            ) : tenantGrid ? (
+              <Table<TenantRow> size="small" bordered rowKey="code" pagination={false} dataSource={tenantRows} columns={tenantColumns}
+                scroll={{ x: 'max-content', y: isFs ? 'calc(100vh - 330px)' : 'calc(100vh - 440px)' }}
+                locale={{ emptyText: <Empty description="沒有專櫃電錶" /> }} />
             ) : (
               <Table<MatrixMeter> size="small" bordered rowKey="id" pagination={false} dataSource={meters} columns={transposedColumns}
                 scroll={{ x: 'max-content', y: isFs ? 'calc(100vh - 330px)' : 'calc(100vh - 440px)' }}

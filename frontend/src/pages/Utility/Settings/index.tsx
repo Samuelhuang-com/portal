@@ -17,6 +17,8 @@ import { ExcelRefTag, UtilityHeader, fmtAuto, resetExcelFilesCache, useUtilityPe
 const { Text } = Typography
 const KIND: Record<string, string> = { power: '電錶', water: '水錶', ac_box: '空調箱', tenant_power: '專櫃電', tenant_water: '專櫃水', external: '基地台' }
 
+import TenantMaster from './TenantMaster'
+
 export default function UtilitySettingsPage() {
   const ps = useUtilityPeriod()
   const [sp, setSp] = useSearchParams()
@@ -26,6 +28,7 @@ export default function UtilitySettingsPage() {
       <UtilityHeader title="主檔設定" sub="電錶主檔、計算參數、現行 Excel、異動紀錄" periodState={ps} />
       <Tabs activeKey={tab} onChange={k => { const n = new URLSearchParams(sp); n.set('tab', k); setSp(n) }} destroyInactiveTabPane items={[
         { key: 'meters', label: '電錶主檔', children: <Meters /> },
+        { key: 'tenants', label: '專櫃主檔', children: <TenantMaster period={ps.period} /> },
         { key: 'tou', label: '三段式電費單價', children: <TouPrices period={ps.period} /> },
         { key: 'params', label: '計算參數', children: <Params period={ps.period} /> },
         { key: 'files', label: '現行 Excel 檔', children: <Files period={ps.period} /> },

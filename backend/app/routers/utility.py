@@ -105,6 +105,8 @@ def _file_index_dep(db: Session = Depends(get_db)) -> None:
     _refresh_file_index(db)
 
 
+from app.models.utility import UtilityAuditLog, UtilityClose, UtilityTenantPrice  # noqa: E402  專櫃單價版本與異動紀錄
+
 router = APIRouter(dependencies=[Depends(_allowlist), Depends(_file_index_dep)])
 
 
@@ -179,7 +181,7 @@ def _task_summary(db: Session, period: str) -> list[dict]:
     db.commit()
     out = []
     for s in sess:
-        meters = _route_meters(db, s.task_type)
+        meters = _route_meters(db, s.task_type, s.period)
         rds = {r.meter_id: r for r in db.query(UtilityReading).filter(UtilityReading.session_id == s.id)}
         filled = sum(1 for m in meters if m.id in rds and (rds[m.id].face_value is not None or rds[m.id].unreadable_reason))
         warn = sum(1 for r in rds.values() if r.status in ("warn", "error"))
@@ -199,8 +201,8 @@ ROUTE_KINDS = {
 }
 
 
-def _route_meters(db: Session, task_type: str) -> list[UtilityMeter]:
-    return MX.route_meters(db, task_type)
+def _route_meters(db: Session, task_type: str, period: Optional[str] = None) -> list[UtilityMeter]:
+    return MX.route_meters(db, task_type, period)
 
 
 @router.get("/tasks", dependencies=[Depends(_need(*VIEW))])
@@ -273,6 +275,331 @@ class MatrixIn(BaseModel):
     rows: list[MatrixRowIn] = []
     moves: list[MatrixMoveIn] = []
     deletes: list[str] = []
+
+
+class TenantNameIn(BaseModel):
+    brand_name: Optional[str] = Field(None, max_length=120)
+
+
+@router.put("/tenants/{tenant_code}/name")
+def put_tenant_name(tenant_code: str, body: TenantNameIn, db: Session = Depends(get_db),
+                    user: User = Depends(_need("utility_read_entry", "utility_admin"))):
+    """專櫃名稱（同一專櫃的所有電錶與水錶一起更新）；與月表存檔一起送出（2026-11-30 17:50）。"""
+    name = (body.brand_name or "").strip() or None
+    ms = db.query(UtilityMeter).filter(UtilityMeter.tenant_code == tenant_code).all()
+    if not ms:
+        raise HTTPException(404, f"找不到專櫃 {tenant_code}")
+    for m in ms:
+        if m.brand_name != name:
+            S.audit(db, "meter", m.code, "brand_name", m.brand_name, name, "專櫃名稱", _uname(user))
+            m.brand_name = name
+    db.commit()
+    return {"ok": True, "updated": len(ms)}
+
+
+class TenantCreateIn(BaseModel):
+    tenant_code: str = Field(..., min_length=1, max_length=40)
+    brand_name: Optional[str] = Field(None, max_length=120)
+    period: str                                  # 生效月份 YYYY-MM
+    has_mgl: bool = True
+    has_mel: bool = True
+    has_water: bool = False
+    price_summer: Optional[float] = Field(None, ge=0)     # 夏季電費單價（手動輸入）
+    price_nonsummer: Optional[float] = Field(None, ge=0)  # 非夏季電費單價（手動輸入）
+    water_price: Optional[float] = Field(None, ge=0)      # 水費單價
+
+
+class TenantStatusIn(BaseModel):
+    active_to: Optional[str] = None              # 最後有效月份；None＝啟用（取消停用）
+
+
+def _tenant_suffix(m: UtilityMeter) -> str:
+    return "水" if m.kind == "tenant_water" else m.code.split(":")[-1]
+
+
+@router.get("/tenants", dependencies=[Depends(_need(*VIEW))])
+def list_tenants(db: Session = Depends(get_db)):
+    """專櫃主檔：依專櫃代碼彙整電錶（含生效／停用月份）。"""
+    ms = db.query(UtilityMeter).filter(UtilityMeter.tenant_code.isnot(None)).order_by(UtilityMeter.route_seq, UtilityMeter.code).all()
+    out: dict[str, dict] = {}
+    for m in ms:
+        t = out.setdefault(m.tenant_code, {"tenant_code": m.tenant_code, "brand_name": m.brand_name,
+                                           "active_from": m.active_from, "active_to": m.active_to, "meters": []})
+        t["meters"].append({"id": m.id, "code": m.code, "suffix": _tenant_suffix(m), "kind": m.kind,
+                            "price_summer": S.f(m.price_summer), "price_nonsummer": S.f(m.price_nonsummer),
+                            "is_active": m.is_active, "active_from": m.active_from, "active_to": m.active_to})
+    return list(out.values())
+
+
+@router.post("/tenants")
+def create_tenant(body: TenantCreateIn, db: Session = Depends(get_db), user: User = Depends(_need("utility_admin"))):
+    """新增專櫃：建立 MGL／MEL（電錶）與水錶，自生效月份起有效；既有讀數不動。"""
+    code = body.tenant_code.strip()
+    period = _period(body.period)
+    if not code:
+        raise HTTPException(422, "請輸入專櫃代碼")
+    if not (body.has_mgl or body.has_mel or body.has_water):
+        raise HTTPException(422, "至少要選一支電錶")
+    if (body.has_mgl or body.has_mel) and (body.price_summer is None or body.price_nonsummer is None):
+        raise HTTPException(422, "請輸入夏季與非夏季電費單價")
+    if body.has_water and body.water_price is None:
+        raise HTTPException(422, "請輸入水費單價")
+    specs: list[tuple[str, str, str]] = []   # (錶號, kind, 尾碼)
+    if body.has_mgl:
+        specs.append((f"T-E:{code}:MGL", "tenant_power", "MGL"))
+    if body.has_mel:
+        specs.append((f"T-E:{code}:MEL", "tenant_power", "MEL"))
+    if body.has_water:
+        specs.append((f"TW:{code}", "tenant_water", "水"))
+    if db.query(UtilityMeter).filter(UtilityMeter.tenant_code == code).first() or \
+       db.query(UtilityMeter).filter(UtilityMeter.code.in_([c for c, _, _ in specs])).first():
+        raise HTTPException(409, f"專櫃 {code} 已存在")
+    seq = max((m.route_seq or 0 for m in db.query(UtilityMeter).filter(UtilityMeter.route == "tenant").all()), default=0)
+    created = []
+    for mcode, kind, suffix in specs:
+        seq += 1
+        is_water = kind == "tenant_water"
+        price_s = body.water_price if is_water else body.price_summer
+        price_n = body.water_price if is_water else body.price_nonsummer
+        m = UtilityMeter(
+            code=mcode, name=f"{code} {body.brand_name or ''} {suffix}".replace("  ", " ").strip(), kind=kind,
+            route="tenant", side="mall", parent_code=None if is_water else "ACB1",
+            group_key="tenant_water" if is_water else "tenant", tenant_code=code, brand_name=(body.brand_name or None),
+            billing_group=code, price_summer=price_s, price_nonsummer=price_n, fee_round=True,
+            route_seq=seq, multiplier=1, decimals=0, is_active=True, active_from=period, active_to=None,
+        )
+        db.add(m)
+        S.audit(db, "meter", mcode, "create", None, period, f"新增專櫃 {code}", _uname(user))
+        created.append(mcode)
+    db.add(UtilityTenantPrice(tenant_code=code, effective_from=period,
+                              price_summer=body.price_summer if (body.has_mgl or body.has_mel) else None,
+                              price_nonsummer=body.price_nonsummer if (body.has_mgl or body.has_mel) else None,
+                              water_price=body.water_price if body.has_water else None, updated_by=_uname(user)))
+    db.commit()
+    return {"ok": True, "created": created}
+
+
+class TenantOrderIn(BaseModel):
+    codes: list[str] = Field(..., description="全部專櫃代碼，依新順序排列")
+
+
+@router.put("/tenants-order")
+def reorder_tenants(body: TenantOrderIn, db: Session = Depends(get_db), user: User = Depends(_need("utility_admin"))):
+    """調整專櫃順序：依 route_seq 重排，主檔與月表（專櫃）同步。不影響讀數與歷史。"""
+    ms = db.query(UtilityMeter).filter(UtilityMeter.tenant_code.isnot(None)).all()
+    by_code: dict[str, list[UtilityMeter]] = {}
+    for m in ms:
+        by_code.setdefault(m.tenant_code, []).append(m)
+    current = [c for c, _ in sorted(by_code.items(), key=lambda kv: (min((m.route_seq or 0) for m in kv[1]), kv[0]))]
+    if len(body.codes) != len(set(body.codes)) or set(body.codes) != set(by_code):
+        raise HTTPException(422, "專櫃順序需包含全部專櫃且不可重複，請重新整理後再試")
+    old_order = ",".join(current)
+    seq = 0
+    for code in body.codes:
+        for m in sorted(by_code[code], key=lambda x: x.code):
+            seq += 1
+            m.route_seq = seq
+    new_order = ",".join(body.codes)
+    if old_order != new_order:
+        S.audit(db, "tenant_order", "*", "order", old_order, new_order, "專櫃順序調整", _uname(user))
+    db.commit()
+    return {"ok": True}
+
+
+@router.put("/tenants/{tenant_code}/status")
+def set_tenant_status(tenant_code: str, body: TenantStatusIn, db: Session = Depends(get_db),
+                      user: User = Depends(_need("utility_admin"))):
+    """停用（設定最後有效月份）或啟用（None）；不刪除任何讀數。"""
+    ms = db.query(UtilityMeter).filter(UtilityMeter.tenant_code == tenant_code).all()
+    if not ms:
+        raise HTTPException(404, f"找不到專櫃 {tenant_code}")
+    to = _period(body.active_to) if body.active_to else None
+    for m in ms:
+        if to and m.active_from and to < m.active_from:
+            raise HTTPException(422, f"停用月份不可早於生效月份 {m.active_from}")
+    for m in ms:
+        if m.active_to != to:
+            S.audit(db, "meter", m.code, "active_to", m.active_to, to, "專櫃停用／啟用", _uname(user))
+            m.active_to = to
+    db.commit()
+    return {"ok": True}
+
+
+class PriceVersionIn(BaseModel):
+    effective_from: str                          # 生效月份 YYYY-MM
+    price_summer: Optional[float] = Field(None, ge=0)
+    price_nonsummer: Optional[float] = Field(None, ge=0)
+    water_price: Optional[float] = Field(None, ge=0)
+
+
+class TenantUpdateIn(BaseModel):
+    brand_name: Optional[str] = Field(None, max_length=120)
+    price: Optional[PriceVersionIn] = None
+
+
+def _last_closed_period(db: Session) -> Optional[str]:
+    c = db.query(UtilityClose.period).filter(UtilityClose.status == "closed").order_by(UtilityClose.period.desc()).first()
+    return c[0] if c else None
+
+
+def _mirror_latest_prices(db: Session, tenant_code: str, ms: list[UtilityMeter], uname: str) -> None:
+    """電錶欄位＝最新單價版本（畫面與季節判斷用）；計費一律以生效月份的版本為準。"""
+    last = (db.query(UtilityTenantPrice).filter(UtilityTenantPrice.tenant_code == tenant_code)
+            .order_by(UtilityTenantPrice.effective_from.desc(), UtilityTenantPrice.id.desc()).first())
+    if last is None:
+        return
+    for m in ms:
+        want_s, want_n = (last.water_price, last.water_price) if m.kind == "tenant_water" else (last.price_summer, last.price_nonsummer)
+        for field, val in (("price_summer", want_s), ("price_nonsummer", want_n)):
+            if S.f(getattr(m, field)) != S.f(val):
+                S.audit(db, "meter", m.code, field, S.f(getattr(m, field)), S.f(val), "專櫃單價版本（最新）", uname)
+                setattr(m, field, val)
+
+
+@router.put("/tenants/{tenant_code}")
+def update_tenant(tenant_code: str, body: TenantUpdateIn, db: Session = Depends(get_db),
+                  user: User = Depends(_need("utility_admin"))):
+    """專櫃名稱與單價版本。改價＝新增／覆寫一個生效月份的版本；已月結月份與舊版本不動。"""
+    ms = db.query(UtilityMeter).filter(UtilityMeter.tenant_code == tenant_code).all()
+    if not ms:
+        raise HTTPException(404, f"找不到專櫃 {tenant_code}")
+    uname = _uname(user)
+    if "brand_name" in body.model_fields_set:
+        name = (body.brand_name or "").strip() or None
+        for m in ms:
+            if m.brand_name != name:
+                S.audit(db, "meter", m.code, "brand_name", m.brand_name, name, "專櫃名稱", uname)
+                m.brand_name = name
+    if body.price is not None:
+        p = body.price
+        eff = _period(p.effective_from)
+        closed = _last_closed_period(db)
+        if closed and eff <= closed:
+            raise HTTPException(422, f"{closed} 已月結，單價生效月須晚於 {closed}")
+        if any(m.kind == "tenant_power" for m in ms) and (p.price_summer is None or p.price_nonsummer is None):
+            raise HTTPException(422, "請輸入夏季與非夏季電費單價")
+        if any(m.kind == "tenant_water" for m in ms) and p.water_price is None:
+            raise HTTPException(422, "請輸入水費單價")
+        ver = (db.query(UtilityTenantPrice).filter(UtilityTenantPrice.tenant_code == tenant_code,
+                                                   UtilityTenantPrice.effective_from == eff).first())
+        old = None if ver is None else f"夏 {S.f(ver.price_summer)}／非夏 {S.f(ver.price_nonsummer)}／水 {S.f(ver.water_price)}"
+        if ver is None:
+            ver = UtilityTenantPrice(tenant_code=tenant_code, effective_from=eff)
+            db.add(ver)
+        ver.price_summer, ver.price_nonsummer, ver.water_price = p.price_summer, p.price_nonsummer, p.water_price
+        ver.updated_by = uname
+        S.audit(db, "tenant_price", tenant_code, f"生效 {eff}", old,
+                f"夏 {p.price_summer}／非夏 {p.price_nonsummer}／水 {p.water_price}", "專櫃單價版本", uname)
+        db.flush()
+        _mirror_latest_prices(db, tenant_code, ms, uname)
+    db.commit()
+    return {"ok": True}
+
+
+class TenantMeterAddIn(BaseModel):
+    kinds: list[str] = Field(..., description="要新增的電錶：MGL／MEL／水")
+    period: str                                  # 生效月份 YYYY-MM
+    price_summer: Optional[float] = Field(None, ge=0)
+    price_nonsummer: Optional[float] = Field(None, ge=0)
+    water_price: Optional[float] = Field(None, ge=0)
+
+
+@router.put("/tenants/{tenant_code}/meters")
+def add_tenant_meters(tenant_code: str, body: TenantMeterAddIn, db: Session = Depends(get_db),
+                      user: User = Depends(_need("utility_admin"))):
+    """為既有專櫃新增電錶（MGL／MEL／水），自生效月份起有效；既有讀數與歷史不動。"""
+    ms = db.query(UtilityMeter).filter(UtilityMeter.tenant_code == tenant_code).all()
+    if not ms:
+        raise HTTPException(404, f"找不到專櫃 {tenant_code}")
+    uname = _uname(user)
+    want = list(dict.fromkeys(body.kinds))
+    if not want or any(k not in ("MGL", "MEL", "水") for k in want):
+        raise HTTPException(422, "請選擇要新增的電錶（MGL／MEL／水）")
+    have = {_tenant_suffix(m) for m in ms}
+    dup = [k for k in want if k in have]
+    if dup:
+        raise HTTPException(422, f"專櫃 {tenant_code} 已有 {'、'.join(dup)} 電錶")
+    period = _period(body.period)
+    closed = _last_closed_period(db)
+    if closed and period <= closed:
+        raise HTTPException(422, f"{closed} 已月結，新電錶生效月須晚於 {closed}")
+    base = ms[0]
+    if base.active_to and period > base.active_to:
+        raise HTTPException(422, f"專櫃已於 {base.active_to} 停用，請先啟用再新增電錶")
+    power = [k for k in want if k in ("MGL", "MEL")]
+    water = "水" in want
+    if power and (body.price_summer is None or body.price_nonsummer is None):
+        raise HTTPException(422, "請輸入夏季與非夏季電費單價")
+    if water and body.water_price is None:
+        raise HTTPException(422, "請輸入水費單價")
+    seq = max((m.route_seq or 0 for m in db.query(UtilityMeter).filter(UtilityMeter.route == "tenant").all()), default=0)
+    brand = base.brand_name
+    created = []
+    for k in want:
+        seq += 1
+        is_water = k == "水"
+        code = f"TW:{tenant_code}" if is_water else f"T-E:{tenant_code}:{k}"
+        if db.query(UtilityMeter).filter(UtilityMeter.code == code).first():
+            raise HTTPException(409, f"電錶 {code} 已存在")
+        m = UtilityMeter(
+            code=code, name=f"{tenant_code} {brand or ''} {k}".replace("  ", " ").strip(),
+            kind="tenant_water" if is_water else "tenant_power", route="tenant", side="mall",
+            parent_code=None if is_water else "ACB1", group_key="tenant_water" if is_water else "tenant",
+            tenant_code=tenant_code, brand_name=brand, billing_group=tenant_code,
+            price_summer=body.water_price if is_water else body.price_summer,
+            price_nonsummer=body.water_price if is_water else body.price_nonsummer,
+            fee_round=True, route_seq=seq, multiplier=1, decimals=0, is_active=True,
+            active_from=period, active_to=base.active_to,
+        )
+        db.add(m)
+        S.audit(db, "meter", code, "create", None, period, f"為既有專櫃新增電錶 {k}", uname)
+        created.append(code)
+    # 單價版本：同月份覆寫新增的部分，其餘沿用生效月份前最近的版本，避免其他電錶單價被清空
+    ver = db.query(UtilityTenantPrice).filter(UtilityTenantPrice.tenant_code == tenant_code,
+                                              UtilityTenantPrice.effective_from == period).first()
+    prev = (db.query(UtilityTenantPrice).filter(UtilityTenantPrice.tenant_code == tenant_code,
+                                                UtilityTenantPrice.effective_from <= period)
+            .order_by(UtilityTenantPrice.effective_from.desc(), UtilityTenantPrice.id.desc()).first())
+    if ver is None:
+        ver = UtilityTenantPrice(tenant_code=tenant_code, effective_from=period, updated_by=uname,
+                                 price_summer=prev.price_summer if prev else None,
+                                 price_nonsummer=prev.price_nonsummer if prev else None,
+                                 water_price=prev.water_price if prev else None)
+        db.add(ver)
+    if power:
+        ver.price_summer, ver.price_nonsummer = body.price_summer, body.price_nonsummer
+    if water:
+        ver.water_price = body.water_price
+    ver.updated_by, ver.updated_at = uname, datetime.now()
+    db.flush()
+    _mirror_latest_prices(db, tenant_code, db.query(UtilityMeter).filter(UtilityMeter.tenant_code == tenant_code).all(), uname)
+    db.commit()
+    return {"ok": True, "created": created}
+
+
+@router.get("/tenants/{tenant_code}/history", dependencies=[Depends(_need(*VIEW))])
+def tenant_history(tenant_code: str, db: Session = Depends(get_db)):
+    """專櫃歷史：單價版本（依生效月份）與異動紀錄（名稱、狀態、單價變更）。"""
+    from sqlalchemy import or_
+    ms = db.query(UtilityMeter).filter(UtilityMeter.tenant_code == tenant_code).all()
+    if not ms:
+        raise HTTPException(404, f"找不到專櫃 {tenant_code}")
+    versions = (db.query(UtilityTenantPrice).filter(UtilityTenantPrice.tenant_code == tenant_code)
+                .order_by(UtilityTenantPrice.effective_from.desc(), UtilityTenantPrice.id.desc()).all())
+    codes = [m.code for m in ms]
+    logs = (db.query(UtilityAuditLog)
+            .filter(UtilityAuditLog.entity.in_(["meter", "tenant_price"]),
+                    or_(UtilityAuditLog.entity_id.in_(codes), UtilityAuditLog.entity_id == tenant_code))
+            .order_by(UtilityAuditLog.at.desc(), UtilityAuditLog.id.desc()).limit(300).all())
+    return {
+        "versions": [{"id": v.id, "effective_from": v.effective_from, "price_summer": S.f(v.price_summer),
+                      "price_nonsummer": S.f(v.price_nonsummer), "water_price": S.f(v.water_price),
+                      "updated_by": v.updated_by, "updated_at": v.updated_at.isoformat() if v.updated_at else None}
+                     for v in versions],
+        "changes": [{"at": l.at.isoformat() if l.at else None, "entity": l.entity, "entity_id": l.entity_id,
+                     "field": l.field, "old_value": l.old_value, "new_value": l.new_value, "reason": l.reason,
+                     "user_name": l.user_name} for l in logs],
+    }
 
 
 @router.put("/matrix")
@@ -401,7 +728,7 @@ def session_readings(sid: int, db: Session = Depends(get_db)):
     return {"session": {"id": ss.id, "period": ss.period, "task_type": ss.task_type, "task_label": S.TASK_LABELS.get(ss.task_type),
                         "read_date": ss.read_date.isoformat(), "status": ss.status, "is_month_end": ss.is_month_end,
                         "closed": _closed(db, ss.period)},
-            "rows": [_reading_row(db, m, ss, rds.get(m.id)) for m in _route_meters(db, ss.task_type)]}
+            "rows": [_reading_row(db, m, ss, rds.get(m.id)) for m in _route_meters(db, ss.task_type, ss.period)]}
 
 
 class ReadingIn(BaseModel):
@@ -420,7 +747,7 @@ def save_readings(sid: int, items: list[ReadingIn], db: Session = Depends(get_db
         raise HTTPException(404, "找不到抄表場次")
     _guard_open(db, ss.period)
     params = S.get_params(db, ss.period)
-    allowed = {m.id: m for m in _route_meters(db, ss.task_type)}
+    allowed = {m.id: m for m in _route_meters(db, ss.task_type, ss.period)}
     out = []
     for it in items:
         mt = allowed.get(it.meter_id)
@@ -444,7 +771,7 @@ def submit_session(sid: int, db: Session = Depends(get_db), user: User = Depends
         raise HTTPException(404, "找不到抄表場次")
     _guard_open(db, ss.period)
     rds = {r.meter_id: r for r in db.query(UtilityReading).filter(UtilityReading.session_id == sid)}
-    missing = [m.code for m in _route_meters(db, ss.task_type)
+    missing = [m.code for m in _route_meters(db, ss.task_type, ss.period)
                if m.id not in rds or (rds[m.id].face_value is None and not rds[m.id].unreadable_reason)]
     errors = [r for r in rds.values() if r.status == "error"]
     if missing:

@@ -160,6 +160,40 @@ export interface ImportPreview {
   summary: { dates: number; new: number; overwrite: number; same: number; total_mismatch: number; start_mismatch: number }
 }
 export const fetchMatrix = (period: string, task_type: TaskType) => g<MatrixResp>('/matrix', { period, task_type })
+export const saveTenantName = (tenant_code: string, brand_name: string | null) =>
+  put<{ ok: boolean }>(`/tenants/${encodeURIComponent(tenant_code)}/name`, { brand_name })
+export interface TenantMeterRow {
+  id: number; code: string; suffix: string; kind: string; price_summer: number | null; price_nonsummer: number | null
+  is_active: boolean; active_from: string | null; active_to: string | null
+}
+export interface TenantGroup { tenant_code: string; brand_name: string | null; active_from: string | null; active_to: string | null; meters: TenantMeterRow[] }
+export interface TenantCreateBody {
+  tenant_code: string; brand_name: string | null; period: string; has_mgl: boolean; has_mel: boolean; has_water: boolean
+  price_summer: number | null; price_nonsummer: number | null; water_price: number | null
+}
+export const fetchTenants = () => g<TenantGroup[]>('/tenants')
+export const createTenant = (body: TenantCreateBody) => post<{ ok: boolean; created: string[] }>('/tenants', body)
+export const setTenantStatus = (code: string, active_to: string | null) =>
+  put<{ ok: boolean }>(`/tenants/${encodeURIComponent(code)}/status`, { active_to })
+export interface TenantPriceVersion {
+  id: number; effective_from: string; price_summer: number | null; price_nonsummer: number | null; water_price: number | null
+  updated_by: string | null; updated_at: string | null
+}
+export interface TenantChange {
+  at: string | null; entity: string; entity_id: string; field: string | null; old_value: string | null; new_value: string | null
+  reason: string | null; user_name: string | null
+}
+export interface TenantHistory { versions: TenantPriceVersion[]; changes: TenantChange[] }
+export interface TenantUpdateBody {
+  brand_name?: string | null
+  price?: { effective_from: string; price_summer: number | null; price_nonsummer: number | null; water_price: number | null } | null
+}
+export const fetchTenantHistory = (code: string) => g<TenantHistory>(`/tenants/${encodeURIComponent(code)}/history`)
+export interface TenantMeterAddBody { kinds: string[]; period: string; price_summer?: number | null; price_nonsummer?: number | null; water_price?: number | null }
+export const addTenantMeters = (code: string, body: TenantMeterAddBody) =>
+  put<{ ok: boolean; created: string[] }>(`/tenants/${encodeURIComponent(code)}/meters`, body)
+export const reorderTenants = (codes: string[]) => put<{ ok: boolean }>('/tenants-order', { codes })
+export const updateTenant = (code: string, body: TenantUpdateBody) => put<{ ok: boolean }>(`/tenants/${encodeURIComponent(code)}`, body)
 export const saveMatrix = (period: string, task_type: TaskType, body: MatrixSaveBody) =>
   put<{ stat: Record<string, number>; matrix: MatrixResp }>('/matrix', body, { period, task_type })
 const sheetForm = (period: string, file: File, sheet?: string, include_start?: boolean) => {
