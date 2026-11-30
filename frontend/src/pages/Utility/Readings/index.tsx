@@ -7,7 +7,7 @@
  * 從 Excel 貼上整塊（抄錶 Sheet、空調箱電表 Sheet 原樣，或依畫面欄序）；匯入抄錶 Sheet（上傳→預覽→確認）。
  * 存檔即驗證（V-R）；雙擊格子看明細與設定已歸零／無法抄讀／備註；點錶號看歷史長條圖。
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   Alert, Button, Card, Checkbox, ConfigProvider, DatePicker, Descriptions, Drawer, Dropdown, Empty, Input, InputNumber, Modal,
@@ -39,7 +39,7 @@ const GROUP_LABEL: Record<string, string> = { thai6: '泰市場', hotel_sub: '�
 type CellEdit = MatrixCellInput | null   // null＝清除
 type RowKey = string                      // 既有列＝原日期；新增列＝'new:' + 日期
 
-interface ViewRow { key: RowKey; date: string; isNew: boolean; orig?: string }
+interface ViewRow { key: RowKey; date: string; isNew: boolean; orig?: string; isStart?: boolean }
 
 const isoToday = () => dayjs().format('YYYY-MM-DD')
 const wd = (d: string) => WD[dayjs(d).day()]
@@ -108,12 +108,16 @@ export default function UtilityReadingsPage() {
     if (!data) return []
     const ex = data.rows.filter(r => !deletes.includes(r.date)).map(r => ({ key: r.date, date: moves[r.date] ?? r.date, isNew: false, orig: r.date }))
     const nw = added.map(d => ({ key: `new:${d}`, date: d, isNew: true }))
-    return [...ex, ...nw].sort((a, b) => a.date.localeCompare(b.date))
+    // 上月月底缺任何一支電錶的讀數（含上月完全沒資料）：最上面加一列可輸入的「上月最後一天（起算）」，已有的值顯示在格內、缺的可直接填，存檔寫入上月（2026-11-30 15:57；2026-11-30 16:20 改為缺任一支即顯示）
+    const needStart = !data.start || data.meters.some(m => data.start!.cells[String(m.id)]?.face == null)
+    const st: ViewRow[] = needStart ? [{ key: 'start', date: dayjs(`${data.period}-01`).subtract(1, 'day').format('YYYY-MM-DD'), isNew: true, isStart: true }] : []
+    return [...st, ...[...ex, ...nw].sort((a, b) => a.date.localeCompare(b.date))]
   }, [data, added, moves, deletes])
   const rowCells = useMemo(() => Object.fromEntries((data?.rows ?? []).map(r => [r.date, r.cells])), [data])
   const meters = useMemo(() => (data?.meters ?? []).filter(m => !q || `${m.code} ${m.name} ${m.brand_name ?? ''} ${m.tenant_code ?? ''}`.toLowerCase().includes(q.toLowerCase())), [data, q])
 
-  const cellOf = (r: ViewRow, mid: number): MatrixCell | undefined => (r.orig ? rowCells[r.orig]?.[String(mid)] : undefined)
+  const cellOf = (r: ViewRow, mid: number): MatrixCell | undefined =>
+    r.isStart ? data?.start?.cells[String(mid)] : (r.orig ? rowCells[r.orig]?.[String(mid)] : undefined)
   const editOf = (r: ViewRow, mid: number): CellEdit | undefined => edits[r.key]?.[String(mid)]
   const faceOf = (r: ViewRow, mid: number): number | null => {
     const e = editOf(r, mid)
@@ -138,16 +142,27 @@ export default function UtilityReadingsPage() {
     const st = data?.start?.cells[String(m.id)]?.face
     return st == null ? null : (cur - st) * m.multiplier
   }
-  const monthUsage = (m: MatrixMeter): number | null => {
-    const st = data?.start?.cells[String(m.id)]?.cumulative
-    for (let j = rows.length - 1; j >= 0; j--) {
-      const e = editOf(rows[j], m.id)
-      const c = cellOf(rows[j], m.id)
-      const v = e !== undefined ? (e === null ? null : e.face) : (c?.cumulative ?? null)
-      if (v !== null && st != null) return (v - st) * m.multiplier
-      if (v !== null) return null
+  const monthUsage = (m: MatrixMeter): { v: number | null; partial: boolean } => {
+    const valAt = (r: ViewRow): number | null => {
+      const e = editOf(r, m.id); const c = cellOf(r, m.id)
+      return e !== undefined ? (e === null ? null : e.face) : (c?.cumulative ?? null)
     }
-    return null
+    const body = rows.filter(r => !r.isStart)
+    const startRow = rows.find(r => r.isStart)
+    const st = data?.start?.cells[String(m.id)]?.cumulative ?? (startRow ? valAt(startRow) : null)
+    let last: number | null = null; let first: number | null = null
+    for (let j = body.length - 1; j >= 0; j--) { const v = valAt(body[j]); if (v !== null) { last = v; break } }
+    for (let j = 0; j < body.length; j++) { const v = valAt(body[j]); if (v !== null) { first = v; break } }
+    if (last === null) return { v: null, partial: false }
+    if (st !== null) return { v: (last - st) * m.multiplier, partial: false }
+    return { v: first === null ? null : (last - first) * m.multiplier, partial: true }
+  }
+  const usageText = (m: MatrixMeter) => {
+    const u = monthUsage(m)
+    if (u.v === null) return <Text type="secondary">—</Text>
+    return u.partial
+      ? <Tooltip title="缺上月月底起算值：暫以本月第一筆到最後一筆計算，補上起算值後才是正確月用量"><Text type="warning">{fmt(u.v, 1)}*</Text></Tooltip>
+      : <Text strong>{fmt(u.v, 1)}</Text>
   }
 
   // ── 鍵盤：Enter／↓ 往下一格、↑ 往上一格（全棟＝下一個日期；轉置＝下一支錶） ─────────
@@ -163,6 +178,42 @@ export default function UtilityReadingsPage() {
   }
 
   const readOnly = !data || data.closed
+
+  // 直接在格子 Ctrl+V（2026-11-30 15:48）：複製 Excel 一長條（或一塊）數字，從這一格往下（往右）依畫面順序填入
+  const pasteIntoCell = (ev: ReactClipboardEvent, r: ViewRow, m: MatrixMeter) => {
+    const text = ev.clipboardData.getData('text/plain')
+    if (!/[\t\n]/.test(text.trim())) return            // 單一值：交給輸入框原本的貼上
+    ev.preventDefault()
+    const lines = text.replace(/\r/g, '').replace(/\n+$/, '').split('\n')
+    const grid = lines.map(l => l.split('\t'))
+    const down: (string | number)[] = transposed ? meters.map(x => x.id) : rows.map(x => x.key)    // 往下的順序
+    const right: (string | number)[] = transposed ? rows.map(x => x.key) : meters.map(x => x.id)   // 往右的順序
+    const d0 = transposed ? down.indexOf(m.id) : down.indexOf(r.key)
+    const r0 = transposed ? right.indexOf(r.key) : right.indexOf(m.id)
+    let filled = 0, skipped = 0, overflow = 0
+    const patch: Record<RowKey, Record<string, CellEdit>> = {}
+    grid.forEach((cols, i) => cols.forEach((raw, j) => {
+      const t = raw.replace(/,/g, '').trim()
+      if (!t) return
+      const n = Number(t)
+      if (!Number.isFinite(n)) { skipped++; return }
+      const dk = down[d0 + i]; const rk2 = right[r0 + j]
+      if (dk === undefined || rk2 === undefined) { overflow++; return }
+      const rowKey = (transposed ? rk2 : dk) as RowKey
+      const mid = String(transposed ? dk : rk2)
+      const row = rows.find(x => x.key === rowKey)!
+      const base = baseEdit(row, Number(mid))
+      ;(patch[rowKey] ??= {})[mid] = { ...base, face: n }
+      filled++
+    }))
+    setEdits(prev => {
+      const n = { ...prev }
+      Object.entries(patch).forEach(([k, cells]) => { n[k] = { ...(n[k] ?? {}), ...cells } })
+      return n
+    })
+    const tail = [skipped && `${skipped} 格不是數字已略過`, overflow && `${overflow} 格超出畫面（${transposed ? '電錶' : '日期'}不夠，請先「＋抄表日」）`].filter(Boolean).join('；')
+    ;(overflow || skipped ? msg.warning : msg.success)(`已貼上 ${filled} 格（尚未存檔）${tail ? '；' + tail : ''}`)
+  }
   const renderCell = (r: ViewRow, m: MatrixMeter, idx: number) => {
     const c = cellOf(r, m.id); const e = editOf(r, m.id)
     const st = e !== undefined ? null : (c?.status ?? null)
@@ -172,7 +223,7 @@ export default function UtilityReadingsPage() {
     const tip = [c?.warn_text, unread && `無法抄讀：${unread}`, (e?.note ?? c?.note) && `備註：${e?.note ?? c?.note}`, e !== undefined && '未存檔'].filter(Boolean).join('；')
     return (
       <Tooltip key={keyOf(r.key, m.id)} title={tip || undefined} mouseEnterDelay={0.4}>
-        <div onDoubleClick={() => setCellOpen({ row: r, meter: m })}
+        <div onDoubleClick={() => setCellOpen({ row: r, meter: m })} onPaste={ev => !readOnly && pasteIntoCell(ev, r, m)}
           style={{ background: e !== undefined ? '#e6f4ff' : meta?.bg, borderLeft: `3px solid ${e !== undefined ? ACCENT : meta?.border ?? 'transparent'}`, padding: '1px 2px' }}>
           {unread ? <Tag color="purple" style={{ margin: 0, fontSize: 11 }}>無法抄讀</Tag> : (
             <InputNumber ref={el => { inputs.current[keyOf(r.key, m.id)] = el as unknown as HTMLInputElement }} size="small" variant="borderless"
@@ -274,7 +325,7 @@ export default function UtilityReadingsPage() {
       render: (_: unknown, m: MatrixMeter) => renderCell(r, m, idx),
     })),
     { title: '月用量', key: 'usage', width: 110, align: 'right', fixed: 'right',
-      render: (_: unknown, m: MatrixMeter) => <Text strong>{fmt(monthUsage(m), 1)}</Text> },
+      render: (_: unknown, m: MatrixMeter) => usageText(m) },
   ]
 
   const startRow = data?.start
@@ -332,11 +383,11 @@ export default function UtilityReadingsPage() {
                 scroll={{ x: 'max-content', y: isFs ? 'calc(100vh - 330px)' : 'calc(100vh - 440px)' }}
                 locale={{ emptyText: <Empty description="本月尚無抄表資料：按「＋抄表日」、從 Excel 貼上或匯入抄錶 Sheet" /> }}
                 title={() => startRow ? (
-                  <Text type="secondary" style={{ fontSize: 12 }}>起算值＝上月最後一筆 {startRow.date}（每格下方小字＝與上一筆的差×倍率，對應 Excel「日用量」）</Text>
-                ) : <Text type="warning" style={{ fontSize: 12 }}>上月沒有資料：月用量需要上月最後一筆當起算值（可切到上月補登，或匯入時勾選「寫入上月月底起算值」）</Text>}
+                  <Text type="secondary" style={{ fontSize: 12 }}>起算值＝上月最後一筆 {startRow.date}（每格下方小字＝與上一筆的差×倍率，對應 Excel「日用量」）。可在任一格直接 Ctrl+V 貼上 Excel 的一長條或一塊數字，從該格往下／往右填。</Text>
+                ) : <Text type="warning" style={{ fontSize: 12 }}>上月沒有資料：請在最上面「上月月底起算」列輸入（或 Ctrl+V 貼上 Excel 上月月底那一列）；月用量後面有 * 表示暫以本月首末筆計算。</Text>}
                 summary={() => (
                   <Table.Summary fixed="top">
-                    {startRow && (
+                    {startRow && !rows.some(r => r.isStart) && (
                       <Table.Summary.Row style={{ background: '#fafafa' }}>
                         <Table.Summary.Cell index={0}><Text type="secondary">{startRow.date.slice(5).replace('-', '/')} 上月最後</Text></Table.Summary.Cell>
                         {meters.map((m, i) => <Table.Summary.Cell key={m.id} index={i + 1} align="right">
@@ -345,7 +396,7 @@ export default function UtilityReadingsPage() {
                     )}
                     <Table.Summary.Row style={{ background: '#f6ffed' }}>
                       <Table.Summary.Cell index={0}><Text strong style={{ color: BRAND }}>月用量</Text></Table.Summary.Cell>
-                      {meters.map((m, i) => <Table.Summary.Cell key={m.id} index={i + 1} align="right"><Text strong>{fmt(monthUsage(m), 1)}</Text></Table.Summary.Cell>)}
+                      {meters.map((m, i) => <Table.Summary.Cell key={m.id} index={i + 1} align="right">{usageText(m)}</Table.Summary.Cell>)}
                     </Table.Summary.Row>
                   </Table.Summary>
                 )} />
@@ -402,12 +453,13 @@ function DateCell({ r, readOnly, movedFrom, isBillingDay, disabledDate, popupRoo
         <div style={{ whiteSpace: 'nowrap' }}>
           <Text strong style={{ color: r.isNew ? ACCENT : undefined }}>{r.date.slice(5).replace('-', '/')}</Text>
           <Text type="secondary" style={{ fontSize: 12, marginLeft: 4 }}>{wd(r.date)}</Text>
-          {r.isNew && <Tag color="blue" style={{ marginLeft: 4, fontSize: 10 }}>新</Tag>}
+          {r.isStart && <Tooltip title="上月月底讀數缺漏：在這列補上缺的電錶讀數當起算值，存檔會寫入上月"><Tag color="gold" style={{ marginLeft: 4, fontSize: 10 }}>上月月底起算</Tag></Tooltip>}
+          {r.isNew && !r.isStart && <Tag color="blue" style={{ marginLeft: 4, fontSize: 10 }}>新</Tag>}
           {movedFrom && <Tag color="orange" style={{ marginLeft: 4, fontSize: 10 }}>改自 {movedFrom.slice(5)}</Tag>}
           {isBillingDay && <Tooltip title="本月最後一筆＝計費用的月底讀數"><Tag style={{ marginLeft: 4, fontSize: 10 }}>計費</Tag></Tooltip>}
         </div>
       )}
-      {!readOnly && !editing && (
+      {!readOnly && !editing && !r.isStart && (
         <Dropdown trigger={['click']} getPopupContainer={popupRoot} menu={{ items: [
           { key: 'mv', icon: <EditOutlined />, label: '改日期', onClick: () => setEditing(true) },
           { key: 'rm', icon: <DeleteOutlined />, danger: true, label: r.isNew ? '移除（未存檔）' : '刪除這一天', onClick: onRemove },

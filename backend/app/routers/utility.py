@@ -281,7 +281,9 @@ def put_matrix(body: MatrixIn, period: str = Query(...), task_type: str = Query(
     period = _period(period)
     rows = [{"date": r.date, "cells": {k: (None if v is None else v.model_dump()) for k, v in r.cells.items()}} for r in body.rows]
     try:
-        stat = MX.save_matrix(db, period, task_type, rows, [{"from": m.from_, "to": m.to} for m in body.moves], body.deletes, _uname(user))
+        # 起算列（上月最後一天）可在本月月表直接輸入（2026-11-30 15:57）
+        stat = MX.save_matrix(db, period, task_type, rows, [{"from": m.from_, "to": m.to} for m in body.moves], body.deletes,
+                              _uname(user), allow_dates_outside={S.last_day(S.prev_period(period))})
     except ValueError as e:
         db.rollback()
         raise HTTPException(422, str(e))
