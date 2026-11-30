@@ -1601,7 +1601,7 @@ def push_summary_to_ragic(
     if not_pushed:
         parts.append(f"{len(not_pushed)} 筆未拋轉")
     if price_blank_count:
-        parts.append(f"{price_blank_count} 筆沒有單價，已送空白單價與金額，請到 Ragic 補填（該部門小計也留空）")
+        parts.append(f"{price_blank_count} 筆沒有單價，已送空白單價與金額，請到 Ragic 補填（部門小計只合計有單價的列）")
     if failed:
         parts.append(f"{len(failed)} 張單失敗")
     if vendor_warnings:
@@ -1669,9 +1669,10 @@ def _with_department_subtotals(lines: list[dict]) -> list[dict]:
     out: list[dict] = []
     current_dept = None
     running = Decimal("0")
-    # 2026-09-25：部門裡只要有一列沒單價（金額待 Ragic 填），小計就留空白——
-    # 只加有金額的列會得到一個「看起來是小計、其實少算」的數字，比空白更糟。
-    incomplete = False
+    # 2026-11-30 Samuel 裁示（取代 2026-09-25「有一列沒單價就整個小計留空」）：
+    # 部門小計＝該部門「有單價」的列加總；沒單價的列不計入。
+    # 整個部門都沒有單價時留空白（None），而不是 0。
+    priced_count = 0
 
     def flush():
         # 只有「有部門名稱」時才插小計列；金額不完整時小計金額留空
@@ -1679,7 +1680,7 @@ def _with_department_subtotals(lines: list[dict]) -> list[dict]:
             out.append({
                 "is_subtotal": True,
                 "department_name": f"{current_dept}{_SUBTOTAL_SUFFIX}",
-                "amount": None if incomplete else running,
+                "amount": running if priced_count else None,
             })
 
     for ln in ordered:
@@ -1687,14 +1688,13 @@ def _with_department_subtotals(lines: list[dict]) -> list[dict]:
         if current_dept is not None and dept != current_dept:
             flush()
             running = Decimal("0")
-            incomplete = False
+            priced_count = 0
         current_dept = dept
         out.append(ln)
         amount = ln.get("amount")
         if amount is not None:
             running += Decimal(str(amount))
-        else:
-            incomplete = True
+            priced_count += 1
     flush()
     return out
 

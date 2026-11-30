@@ -208,6 +208,7 @@ class Settings(BaseSettings):
             "RAGIC_CP_SF_AMOUNT_SEL": "1022453",
             "RAGIC_CP_SF_CHOSEN": "1022454",
             "RAGIC_CP_SF_SUMMARY_ID": "1022455",
+            "RAGIC_CP_SF_SUBTOTAL": "1023070",  # 2026-11-30：日曜 部門小計欄（金額，非公式）
         },
         "HO": {  # 台中 → taichung-public-form/38（2026-11-25 於 Ragic 逐欄讀取，子表 key 1022743）
             "RAGIC_CP_SUBTABLE": "1022743",
@@ -245,6 +246,7 @@ class Settings(BaseSettings):
             "RAGIC_CP_SF_AMOUNT_SEL": "1022707",
             "RAGIC_CP_SF_CHOSEN": "1022708",
             "RAGIC_CP_SF_SUMMARY_ID": "1022709",
+            "RAGIC_CP_SF_SUBTOTAL": "1023071",  # 2026-11-30：台中 部門小計欄（金額，非公式）
         },
     }
     # false ＝ 不真的寫 Ragic，退回 stub 行為（Portal 端狀態照常更新）。
@@ -340,6 +342,10 @@ class Settings(BaseSettings):
     RAGIC_CP_SF_AMOUNT_SEL:   str = "1020834"  # 金額2（選定廠商金額，＝金額；全案小計的加總來源）
     RAGIC_CP_SF_ITEM_CODE:    str = "1020880"  # 料號（2026-09-18 新增）
     RAGIC_CP_SF_SUMMARY_ID:   str = "1020881"  # Portal彙整列ID（2026-09-18 新增）
+    # 2026-11-30：58 子表新增「部門小計」（金額型，一般欄位非公式）。小計列金額送這欄，
+    #   金額(H)公式 IF(B5.RAW='',O5,D5*G5) 在小計列取它；單價(G)小計列不再送。
+    #   空字串 ＝ 該表單沒有此欄，沿用舊寫法（OU、HO）。
+    RAGIC_CP_SF_SUBTOTAL:     str = "1023068"
 
     # ── OpenAI ────────────────────────────────────────────────────────────────
     OPENAI_API_KEY: str = ""
@@ -385,6 +391,12 @@ class Settings(BaseSettings):
     # 而人員動線是員工行蹤資料，使用者裁示「管理員也要限制、只有指定的人看得到」。
     # 各 Server 的 .env 各自設定；改完需重啟後端。
     STAFF_PATH_ALLOWED_EMAILS: str = ""
+    # 商場與飯店水電管理（2026-11-29，docs/SPEC_utility_billing.md）
+    # UTILITY_ALLOWED_EMAILS：逗號／分號分隔；留空＝不限制（只看角色權限）。填了之後連系統管理員也要在名單內。
+    UTILITY_ALLOWED_EMAILS: str = ""
+    # UTILITY_EXCEL_DIR：現行 Excel 資料夾（畫面「來源檔」下載用）；留空＝畫面只顯示路徑、不提供下載。
+    UTILITY_EXCEL_DIR: str = ""
+    UTILITY_EXCEL_DISPLAY_ROOT: str = r"C:\OneDrive\_Ragic\myDoc\20261128商場與飯店水電管理"
 
     # ── 戰情 KPI 模組白名單（2026-10-10 新增，同 §11.7 模式）─────────────────────
     # 逗號或分號分隔的 Portal 登入 email；**留空＝沒有任何人看得到**（含系統管理員）。

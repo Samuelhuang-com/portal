@@ -61,6 +61,8 @@ PERMISSION_DEFINITIONS = [
     # 2026-10-10 戰情 KPI：另受 .env WAR_ROOM_ALLOWED_EMAILS 白名單限制（CLAUDE.md §11.7），需明確指派
     # 2026-10-12 一階選單每個項目各自獨立成群組（V 限系統管理員以群組為單位，原「一階選單」勾 V 會整批鎖掉）
     {"key": "war_room_view",              "label": "戰情 KPI",            "group": "戰情 KPI"},
+    # 2026-11-25 戰情KPI v2：獨立一階（/war-room-v2），資料共用 /war-room/*，不寄信；仍受 WAR_ROOM_ALLOWED_EMAILS 白名單
+    {"key": "war_room_v2_view",           "label": "戰情KPI v2",          "group": "戰情KPI v2"},
     {"key": "work_category_analysis_view","label": "工項類別分析",        "group": "工項類別分析"},
     {"key": "calendar_view",              "label": "行事曆",             "group": "行事曆"},
     {"key": "tutorial_videos_view",       "label": "影音教學：查看",      "group": "影音教學"},
@@ -166,6 +168,12 @@ PERMISSION_DEFINITIONS = [
     # 退件統計（2026-11-02，docs/SPEC_return_reject_stats.md）
     {"key": "return_reject_stats_view",   "label": "退件統計：查看", "group": "退件統計"},
     {"key": "return_reject_stats_manage", "label": "退件統計：管理", "group": "退件統計"},
+    # 商場與飯店水電管理（2026-11-29，docs/SPEC_utility_billing.md §3）；label 與 navLabels.ts 頁名一致
+    {"key": "utility_view",               "label": "電錶架構 Dashboard",   "group": "商場與飯店水電管理"},
+    {"key": "utility_read_entry",         "label": "抄表工作台",     "group": "商場與飯店水電管理"},
+    {"key": "utility_bill_entry",         "label": "帳單與外部資料", "group": "商場與飯店水電管理"},
+    {"key": "utility_close",              "label": "月結與請款",     "group": "商場與飯店水電管理"},
+    {"key": "utility_admin",              "label": "主檔設定",     "group": "商場與飯店水電管理"},
     # 庫存管理（2026-11-17，docs/SPEC_stock_management.md §12.3）
     {"key": "stock_balance_view",         "label": "庫存",           "group": "庫存管理"},
     {"key": "stock_settings_manage",      "label": "庫存主檔設定",   "group": "庫存管理"},

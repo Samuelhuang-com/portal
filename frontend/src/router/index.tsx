@@ -119,6 +119,7 @@ import DataPreparingPage              from '@/pages/DataPreparing'
 import DecisionCockpitPage            from '@/pages/DecisionCockpit'
 import ExecWorkDashboardPage           from '@/pages/ExecWorkDashboard'
 import WarRoomPage                     from '@/pages/WarRoom'
+import WarRoomV2Page                   from '@/pages/WarRoomV2'
 
 // ── 核准請購單月報表 ────────────────────────────────────────────────────────────
 import PurchaseReportPage              from '@/pages/PurchaseReport'
@@ -142,6 +143,15 @@ import AuditScorePage                  from '@/pages/AuditScore'
 // ── 退件統計（2026-11-02）──────────────────────────────────────────────────────
 import ReturnRejectStatsPage           from '@/pages/ReturnRejectStats'
 import ReturnDashboardPage             from '@/pages/ReturnDashboard'
+// ── 商場與飯店水電管理（2026-11-29，docs/SPEC_utility_billing.md）──────────────
+import UtilityDashboardPage            from '@/pages/Utility/Dashboard'
+import UtilityReadingsPage             from '@/pages/Utility/Readings'
+import UtilityBillsPage                from '@/pages/Utility/Bills'
+import UtilityClosePage                from '@/pages/Utility/Close'
+import UtilityReportsPage              from '@/pages/Utility/Reports'
+import UtilityEsgPage                  from '@/pages/Utility/Esg'
+import UtilityVerifyPage               from '@/pages/Utility/Verify'
+import UtilitySettingsPage             from '@/pages/Utility/Settings'
 // ── 庫存管理（2026-11-17，docs/SPEC_stock_management.md）──────────────────────
 import StockBalancePage                from '@/pages/Stock/Balance'
 import StockSettingsPage               from '@/pages/Stock/Settings'
@@ -255,6 +265,11 @@ const PERM_DEFAULT_ROUTES: { key: string; route: string }[] = [
   { key: 'taichung_purchase_report_view',     route: '/taichung-purchase-report/monthly' },
   { key: 'taichung_claim_report_view',        route: '/taichung-claim-report/monthly' },
   { key: 'return_reject_stats_view',          route: '/return-reject-stats/records' },
+  { key: 'utility_view',                      route: '/utility/dashboard' },
+  { key: 'utility_read_entry',                route: '/utility/readings' },
+  { key: 'utility_bill_entry',                route: '/utility/bills' },
+  { key: 'utility_close',                     route: '/utility/close' },
+  { key: 'utility_admin',                     route: '/utility/settings' },
   { key: 'stock_balance_view',                route: '/stock/balance' },
   { key: 'stock_receipt_view',                route: '/stock/receipts' },
   { key: 'stock_issue_create',                route: '/stock/issues' },
@@ -708,6 +723,75 @@ export default function AppRouter() {
           <Route index element={<Navigate to="monthly" replace />} />
         </Route>
 
+        {/* ── 商場與飯店水電管理（2026-11-29，docs/SPEC_utility_billing.md）── */}
+        <Route path="utility">
+          <Route
+            path="dashboard"
+            element={
+              <PermissionGuard permissionKey="utility_view" anyOf={['utility_view', 'utility_read_entry', 'utility_bill_entry', 'utility_close', 'utility_admin']}>
+                <UtilityDashboardPage />
+              </PermissionGuard>
+            }
+          />
+          <Route
+            path="readings"
+            element={
+              <PermissionGuard permissionKey="utility_read_entry" anyOf={['utility_read_entry', 'utility_view']}>
+                <UtilityReadingsPage />
+              </PermissionGuard>
+            }
+          />
+          <Route
+            path="bills"
+            element={
+              <PermissionGuard permissionKey="utility_bill_entry" anyOf={['utility_bill_entry', 'utility_view']}>
+                <UtilityBillsPage />
+              </PermissionGuard>
+            }
+          />
+          <Route
+            path="close"
+            element={
+              <PermissionGuard permissionKey="utility_close" anyOf={['utility_close', 'utility_view']}>
+                <UtilityClosePage />
+              </PermissionGuard>
+            }
+          />
+          <Route
+            path="reports"
+            element={
+              <PermissionGuard permissionKey="utility_view" anyOf={['utility_view', 'utility_read_entry', 'utility_bill_entry', 'utility_close', 'utility_admin']}>
+                <UtilityReportsPage />
+              </PermissionGuard>
+            }
+          />
+          <Route
+            path="esg"
+            element={
+              <PermissionGuard permissionKey="utility_view" anyOf={['utility_view', 'utility_read_entry', 'utility_bill_entry', 'utility_close', 'utility_admin']}>
+                <UtilityEsgPage />
+              </PermissionGuard>
+            }
+          />
+          <Route
+            path="verify"
+            element={
+              <PermissionGuard permissionKey="utility_view" anyOf={['utility_view', 'utility_read_entry', 'utility_bill_entry', 'utility_close', 'utility_admin']}>
+                <UtilityVerifyPage />
+              </PermissionGuard>
+            }
+          />
+          <Route
+            path="settings"
+            element={
+              <PermissionGuard permissionKey="utility_admin" anyOf={['utility_admin']}>
+                <UtilitySettingsPage />
+              </PermissionGuard>
+            }
+          />
+          <Route index element={<Navigate to="dashboard" replace />} />
+        </Route>
+
         {/* ── 庫存管理（2026-11-17，docs/SPEC_stock_management.md）──────────── */}
         <Route path="stock">
           <Route
@@ -957,6 +1041,13 @@ export default function AppRouter() {
         <Route path="war-room" element={
           <PermissionGuard permissionKey="war_room_view">
             <WarRoomPage />
+          </PermissionGuard>
+        } />
+
+        {/* ── 戰情KPI v2（2026-11-25 新增；獨立頁面，資料共用 /war-room/*，不寄信）── */}
+        <Route path="war-room-v2" element={
+          <PermissionGuard permissionKey="war_room_v2_view">
+            <WarRoomV2Page />
           </PermissionGuard>
         } />
 

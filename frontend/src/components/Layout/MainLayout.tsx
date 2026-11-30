@@ -20,6 +20,7 @@ import {
   AppstoreOutlined,
   ToolOutlined,
   FileTextOutlined,
+  FormOutlined,
   SettingOutlined,
   AuditOutlined,
   SafetyOutlined,
@@ -129,6 +130,13 @@ export const menuItems: MenuItem[] = [
     icon: <AlertOutlined />,
     label: NAV_PAGE.warRoom,
     permissionKey: 'war_room_view',
+  },
+  // ── 戰情KPI v2（2026-11-25 新增，獨立一階；同白名單，見 /war-room/access）─────────
+  {
+    key: '/war-room-v2',
+    icon: <ThunderboltOutlined />,
+    label: NAV_PAGE.warRoomV2,
+    permissionKey: 'war_room_v2_view',
   },
   // ── ★工項類別分析（高階主管 Dashboard 之後，獨立一階）──────────────────────
   {
@@ -248,6 +256,24 @@ export const menuItems: MenuItem[] = [
       // 使用須知（2026-11-17）：放最下方，任一庫存權限都能看（比照週採使用手冊，不另立 key）
       { key: '/stock/manual', icon: <BookOutlined />, label: NAV_PAGE.stockManual,
         permissionKeys: ['stock_balance_view', 'stock_settings_manage', 'stock_opening_manage', 'stock_receipt_view', 'stock_receipt_confirm', 'stock_issue_create', 'stock_issue_approve', 'stock_issue_post', 'stock_count_execute', 'stock_count_review', 'stock_period_close'] },
+    ],
+  },
+  // ── 商場與飯店水電管理（2026-11-29，docs/SPEC_utility_billing.md）──────────────
+  // 非 Ragic 同步模組：抄表與帳單在 Portal 輸入，驗證後算出請款與 ESG。
+  {
+    key: 'utility',
+    icon: <ThunderboltOutlined />,
+    label: NAV_GROUP.utility,
+    permissionKeys: ['utility_view', 'utility_read_entry', 'utility_bill_entry', 'utility_close', 'utility_admin'],
+    children: [
+      { key: '/utility/dashboard', icon: <DashboardOutlined />, label: NAV_PAGE.utilityDashboard, permissionKeys: ['utility_view', 'utility_read_entry', 'utility_bill_entry', 'utility_close', 'utility_admin'] },
+      { key: '/utility/readings', icon: <FormOutlined />, label: NAV_PAGE.utilityReadings, permissionKeys: ['utility_read_entry', 'utility_view'] },
+      { key: '/utility/bills', icon: <FileTextOutlined />, label: NAV_PAGE.utilityBills, permissionKeys: ['utility_bill_entry', 'utility_view'] },
+      { key: '/utility/close', icon: <FileDoneOutlined />, label: NAV_PAGE.utilityClose, permissionKeys: ['utility_close', 'utility_view'] },
+      { key: '/utility/reports', icon: <BarChartOutlined />, label: NAV_PAGE.utilityReports, permissionKeys: ['utility_view', 'utility_read_entry', 'utility_bill_entry', 'utility_close', 'utility_admin'] },
+      { key: '/utility/esg', icon: <BarChartOutlined />, label: NAV_PAGE.utilityEsg, permissionKeys: ['utility_view', 'utility_read_entry', 'utility_bill_entry', 'utility_close', 'utility_admin'] },
+      { key: '/utility/verify', icon: <FileSearchOutlined />, label: NAV_PAGE.utilityVerify, permissionKeys: ['utility_view', 'utility_read_entry', 'utility_bill_entry', 'utility_close', 'utility_admin'] },
+      { key: '/utility/settings', icon: <SettingOutlined />, label: NAV_PAGE.utilitySettings, permissionKey: 'utility_admin' },
     ],
   },
   // ── 稽核檢查（財#3 系統建置稽核，2026-09-20 新增）────────────────────────────
@@ -1257,7 +1283,7 @@ export default function MainLayout() {
     if (warRoomOk) return dynamicMenuItems
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const strip = (items: any[]): any[] => (items ?? [])
-      .filter((i) => i.key !== '/war-room')
+      .filter((i) => i.key !== '/war-room' && i.key !== '/war-room-v2')
       .map((i) => (i.children ? { ...i, children: strip(i.children) } : i))
     return strip(dynamicMenuItems)
   }, [dynamicMenuItems, warRoomOk])

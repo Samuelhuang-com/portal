@@ -119,6 +119,7 @@ from app.routers import (
     taichung_claim_report,
     return_stats,
     stock,
+    utility,
     ragic_forms,
     taichung_combined_report,
     ragic_sheet_config,
@@ -710,6 +711,35 @@ def _seed_menu_config_stock():
                 )
         conn.commit()
         print("[Portal] menu_config stock seed checked.")
+
+
+def _seed_menu_config_utility():
+    """
+    選單補丁（2026-11-29，docs/SPEC_utility_billing.md §4）：第一層「商場與飯店水電管理」。
+    群組與子項 permission_key 留 NULL，交前端 MainLayout 的 permissionKeys。只補沒有的列，不覆寫使用者設定。冪等。
+    """
+    from sqlalchemy import text
+
+    CHILDREN = [
+        ("/utility/dashboard", 5), ("/utility/readings", 10), ("/utility/bills", 20), ("/utility/close", 30),
+        ("/utility/reports", 40), ("/utility/esg", 50), ("/utility/verify", 60), ("/utility/settings", 80),
+    ]
+    with engine.connect() as conn:
+        if conn.execute(text("SELECT menu_key FROM menu_configs WHERE menu_key = 'utility'")).fetchone() is None:
+            conn.execute(text(
+                "INSERT INTO menu_configs "
+                "(menu_key, parent_key, custom_label, sort_order, is_visible, permission_key, updated_at, updated_by) "
+                "VALUES ('utility', NULL, NULL, 107, TRUE, NULL, CURRENT_TIMESTAMP, 'system-seed')"
+            ))
+        for menu_key, sort_order in CHILDREN:
+            if conn.execute(text("SELECT menu_key FROM menu_configs WHERE menu_key = :k"), {"k": menu_key}).fetchone() is None:
+                conn.execute(text(
+                    "INSERT INTO menu_configs "
+                    "(menu_key, parent_key, custom_label, sort_order, is_visible, permission_key, updated_at, updated_by) "
+                    "VALUES (:k, 'utility', NULL, :o, TRUE, NULL, CURRENT_TIMESTAMP, 'system-seed')"
+                ), {"k": menu_key, "o": sort_order})
+        conn.commit()
+        print("[Portal] menu_config utility seed checked.")
 
 
 def _fix_stock_menu_phase1_leftover():
@@ -1504,6 +1534,7 @@ async def lifespan(app: FastAPI):
     import app.models.cycle_purchase_receiving   # noqa: F401
     import app.models.cycle_purchase_payment      # noqa: F401
     import app.models.cycle_purchase_audit        # noqa: F401
+    import app.models.utility                     # noqa: F401  商場與飯店水電管理（2026-11-29，表由 alembic utl1 建）
     import app.models.stock                       # noqa: F401  庫存管理 Phase 2（2026-11-17，表由 alembic_cp cpstk1 建）
     # 2026-07-16：同樣套用重試保護，理由同上（_create_all_tables）。
     _run_startup_migration(
@@ -1630,6 +1661,7 @@ async def lifespan(app: FastAPI):
     _run_startup_migration("_fix_taichung_claim_menu_permission", _fix_taichung_claim_menu_permission)
     _run_startup_migration("_seed_menu_config_return_reject_stats", _seed_menu_config_return_reject_stats)
     _run_startup_migration("_seed_menu_config_stock", _seed_menu_config_stock)
+    _run_startup_migration("_seed_menu_config_utility", _seed_menu_config_utility)
     _run_startup_migration("_fix_stock_menu_phase1_leftover", _fix_stock_menu_phase1_leftover)
     _run_startup_migration("_seed_return_stats_sources", _seed_return_stats_sources)
 
@@ -2379,6 +2411,12 @@ app.include_router(
     stock.router,
     prefix=f"{API_PREFIX}/stock",
     tags=["庫存管理"],
+)
+# ── 商場與飯店水電管理（2026-11-29，docs/SPEC_utility_billing.md）──────────────
+app.include_router(
+    utility.router,
+    prefix=f"{API_PREFIX}/utility",
+    tags=["商場與飯店水電管理"],
 )
 app.include_router(
     ragic_forms.router,

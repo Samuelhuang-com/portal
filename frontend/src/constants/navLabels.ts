@@ -99,6 +99,7 @@ export const NAV_GROUP = {
   taichungClaimReport:    '台中請款單報表',    // ← 台中核准請款單月報表（2026-09-16）
   returnRejectStats:      '退件統計',          // ← 退件統計（2026-11-02，docs/SPEC_return_reject_stats.md）
   stock:                  '庫存管理',          // ← 庫存管理（2026-11-17，docs/SPEC_stock_management.md）
+  utility:                '商場與飯店水電管理', // ← 商場與飯店水電管理（2026-11-29，docs/SPEC_utility_billing.md）
   cyclePurchase:          '週採',              // ← 新增：週期採購管理（2026-07-10，獨立資料庫 cycle-purchase.db）
   auditCheck:             '稽核檢查',          // ← 新增：財#3 系統建置稽核（2026-09-20）
 } as const
@@ -164,6 +165,9 @@ export const NAV_PAGE = {
 
   // 戰情 KPI（War Room；權限 war_room_view ＋ .env WAR_ROOM_ALLOWED_EMAILS 白名單）
   warRoom:                 '戰情 KPI',
+
+  // 戰情KPI v2（2026-11-25 新增；獨立頁面 /war-room-v2，資料共用 /war-room/*，權限 war_room_v2_view）
+  warRoomV2:               '戰情KPI v2',
 
   // 商場工務巡檢
   mallFacilityDashboard:   '商場工務巡檢',
@@ -252,6 +256,17 @@ export const NAV_PAGE = {
   stockMonthlyReport:            '進銷存月報',          // ← route /stock/monthly-report（2026-11-17，庫存管理 Phase 5）
   stockDashboard:                '儀表板',            // ← route /stock/dashboard（2026-11-17）
   stockManual:                   '使用須知',            // ← route /stock/manual（2026-11-17，庫存管理使用須知＋流程圖）
+
+  // 商場與飯店水電管理（2026-11-29，docs/SPEC_utility_billing.md §4）
+  // ⚠️ 與 role_permissions.py 的 utility_* label 一致
+  utilityDashboard:              '電錶架構 Dashboard',        // ← route /utility/dashboard（大西瓜）
+  utilityReadings:               '抄表工作台',          // ← route /utility/readings
+  utilityBills:                  '帳單與外部資料',      // ← route /utility/bills
+  utilityClose:                  '月結與請款',          // ← route /utility/close
+  utilityReports:                '分析報表',            // ← route /utility/reports（utility_view）
+  utilityEsg:                    'ESG／KPO',            // ← route /utility/esg（utility_view）
+  utilityVerify:                 'Excel 對數',          // ← route /utility/verify（utility_view）
+  utilitySettings:               '主檔設定',          // ← route /utility/settings
 
   // 飯店班表（本地 SQLite 模組，飯店管理 → 飯店班表）
   // ⚠️ 這裡的顯示名稱必須與 role_permissions.py PERMISSION_DEFINITIONS 的 label 一致，

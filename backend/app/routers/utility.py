@@ -1,0 +1,990 @@
+"""
+商場與飯店水電管理 Router — /api/v1/utility/*（docs/SPEC_utility_billing.md §8）
+
+權限（role_permissions.PERMISSION_DEFINITIONS 群組「商場與飯店水電管理」）：
+  utility_view        查看（Dashboard、報表、ESG、對數）
+  utility_read_entry  抄表輸入（全棟／專櫃／基地台／台水計費讀數）
+  utility_bill_entry  帳單與外部資料輸入（台電、台水、充電樁、營業資料）
+  utility_close       月結／解鎖
+  utility_admin       主檔設定
+另可用 .env UTILITY_ALLOWED_EMAILS 限定人員（留空＝不限制）。
+"""
+from __future__ import annotations
+
+import os
+from datetime import date, datetime
+from typing import Any, Optional
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from app.core.config import settings
+from app.core.database import get_db
+from app.dependencies import get_current_user, get_user_permissions
+from app.models.user import User
+from app.models.utility import (
+    UtilityAuditLog, UtilityBill, UtilityClose, UtilityCloseVersion, UtilityEvDaily, UtilityMeter, UtilityMonthlyInput, UtilityParam,
+    UtilityReading, UtilitySession,
+)
+from app.services import utility_calc_service as calc
+from app.services import utility_matrix_service as MX
+from app.services import utility_service as S
+
+
+def _allowed_emails() -> set[str]:
+    raw = (settings.UTILITY_ALLOWED_EMAILS or "").replace(";", ",")
+    return {e.strip().lower() for e in raw.split(",") if e.strip()}
+
+
+def _allowlist(current_user: User = Depends(get_current_user)) -> User:
+    allow = _allowed_emails()
+    if allow and (current_user.email or "").lower() not in allow:
+        raise HTTPException(403, "此功能目前只開放給指定人員（UTILITY_ALLOWED_EMAILS）")
+    return current_user
+
+
+
+
+def _need(*keys: str):
+    def checker(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> User:
+        perms = get_user_permissions(current_user.id, db)
+        if "*" in perms or any(k in perms for k in keys):
+            return current_user
+        raise HTTPException(403, f"權限不足（需要 {' 或 '.join(keys)}）")
+    return checker
+
+
+VIEW = ("utility_view", "utility_read_entry", "utility_bill_entry", "utility_close", "utility_admin")
+
+
+def _uname(u: User) -> str:
+    return getattr(u, "full_name", None) or u.email
+
+
+def _period(p: str) -> str:
+    try:
+        return S.check_period(p)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
+def _closed(db: Session, period: str) -> bool:
+    c = db.query(UtilityClose).filter(UtilityClose.period == period).first()
+    return bool(c and c.status == "closed")
+
+
+def _guard_open(db: Session, period: str):
+    if _closed(db, period):
+        raise HTTPException(409, f"{period} 已月結鎖定，需先由月結權限人員解鎖")
+
+
+# 檔名 → (檔案代號, 生效月份, 相對路徑, 是否存在)；每個請求前依 DB 設定刷新（30 秒快取）
+_FILE_INDEX: dict[str, Any] = {"at": 0.0, "base": "", "by_name": {}}
+
+
+def _refresh_file_index(db: Session, force: bool = False) -> None:
+    import time
+    if not force and time.time() - _FILE_INDEX["at"] < 30:
+        return
+    base, _ = S.excel_dir(db)
+    vers = S.excel_file_versions(db)
+    by_name: dict[str, dict] = {}
+    for k, (rel, _desc) in S.EXCEL_FILES.items():
+        cands = [(rel, None)] + [(v["relative"], v["effective_from"]) for v in reversed(vers.get(k, []))]
+        for r, eff in cands:
+            full = S.safe_excel_path(base, r)
+            by_name[os.path.basename(r)] = {"key": k, "eff": eff, "relative": r,
+                                            "downloadable": bool(full and os.path.isfile(full))}
+    _FILE_INDEX.update(at=time.time(), base=base, by_name=by_name)
+
+
+def _file_index_dep(db: Session = Depends(get_db)) -> None:
+    _refresh_file_index(db)
+
+
+router = APIRouter(dependencies=[Depends(_allowlist), Depends(_file_index_dep)])
+
+
+def _excel_link(src: Optional[str]) -> Optional[dict]:
+    """把 source_ref「檔名｜Sheet!儲存格」轉成前端可用的連結資訊（含伺服器上是否找得到、可否下載）。"""
+    if not src:
+        return None
+    fname, _, cell = src.partition("｜")
+    hit = _FILE_INDEX["by_name"].get(fname.strip())
+    key = hit["key"] if hit else next((k for k, (rel, _) in S.EXCEL_FILES.items() if os.path.basename(rel) == fname.strip()), None)
+    return {"text": src, "file_key": key, "file": fname.strip(), "cell": cell.strip() or None,
+            "eff": hit["eff"] if hit else None, "relative": hit["relative"] if hit else None,
+            "downloadable": bool(hit and hit["downloadable"])}
+
+
+# ── 存取與期間 ────────────────────────────────────────────────────────────────
+@router.get("/access")
+def access(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    perms = get_user_permissions(current_user.id, db)
+    star = "*" in perms
+    return {"allowed": True, "permissions": {k: star or k in perms for k in VIEW},
+            "allowlist_active": bool(_allowed_emails())}
+
+
+@router.get("/periods", dependencies=[Depends(_need(*VIEW))])
+def periods(db: Session = Depends(get_db)):
+    ps = sorted({p for (p,) in db.query(UtilitySession.period).distinct()} |
+                {p for (p,) in db.query(UtilityBill.period).distinct()}, reverse=True)
+    closes = {c.period: c for c in db.query(UtilityClose).all()}
+    return [{"period": p, "status": closes[p].status if p in closes else "open",
+             "closed_at": closes[p].closed_at if p in closes else None} for p in ps]
+
+
+# ── Dashboard（大西瓜） ───────────────────────────────────────────────────────
+@router.get("/dashboard", dependencies=[Depends(_need(*VIEW))])
+def dashboard(period: str = Query(...), db: Session = Depends(get_db)):
+    period = _period(period)
+    nodes = S.run_calc(db, period)
+    params = S.get_params(db, period)
+    wt = nodes.get("usage.W-TOTAL")
+    checks = S.sum_checks(nodes, params, None if wt is None else wt.value)
+    meters = db.query(UtilityMeter).filter(UtilityMeter.is_active.is_(True)).order_by(UtilityMeter.route_seq).all()
+    # 每支錶最新一筆讀數的狀態
+    status: dict[int, dict] = {}
+    rows = (db.query(UtilityReading, UtilitySession).join(UtilitySession, UtilitySession.id == UtilityReading.session_id)
+            .filter(UtilitySession.period == period).order_by(UtilitySession.read_date).all())
+    for rd, ss in rows:
+        status[rd.meter_id] = {"status": rd.status, "codes": (rd.warn_codes or "").split(",") if rd.warn_codes else [],
+                               "read_date": ss.read_date.isoformat(), "session_id": ss.id}
+    v = lambda k: None if nodes.get(k) is None else nodes[k].value  # noqa: E731
+    meter_out = []
+    for mt in meters:
+        if mt.kind in ("tenant_power", "tenant_water"):
+            continue
+        meter_out.append({
+            "id": mt.id, "code": mt.code, "name": mt.name, "kind": mt.kind, "side": mt.side, "parent_code": mt.parent_code,
+            "group_key": mt.group_key, "floor": mt.floor, "usage": v(f"usage.{mt.code}"),
+            "calibrated": v(f"cal1.{mt.code}") or v(f"cal3.{mt.code}"), "excel_ref": _excel_link(mt.excel_ref),
+            **status.get(mt.id, {"status": "empty", "codes": []}),
+        })
+    tenant = {"power_kwh": (v("tenant.mgl") or 0) + (v("tenant.mel") or 0), "power_fee": v("tenant.fee_total"),
+              "water_kwh": v("tw.kwh"), "water_fee": v("tw.total_fee"),
+              "meters": sum(1 for m in meters if m.kind == "tenant_power")}
+    kpi = {k: v(k) for k in ("bill.kwh", "bill.total_amount", "bill.avg_price", "b.mall_kwh", "b.hotel_kwh", "fee.mall", "fee.hotel",
+                             "w.bill_total", "claim.water_total", "ext.base_kwh", "ev.kwh", "esg.carbon", "tenant.fee_total")}
+    return {"period": period, "closed": _closed(db, period), "kpi": kpi, "meters": meter_out, "tenant": tenant,
+            "sum_checks": checks, "tasks": _task_summary(db, period)}
+
+
+def _task_summary(db: Session, period: str) -> list[dict]:
+    sess = S.ensure_sessions(db, period)
+    db.commit()
+    out = []
+    for s in sess:
+        meters = _route_meters(db, s.task_type)
+        rds = {r.meter_id: r for r in db.query(UtilityReading).filter(UtilityReading.session_id == s.id)}
+        filled = sum(1 for m in meters if m.id in rds and (rds[m.id].face_value is not None or rds[m.id].unreadable_reason))
+        warn = sum(1 for r in rds.values() if r.status in ("warn", "error"))
+        out.append({"id": s.id, "task_type": s.task_type, "task_label": S.TASK_LABELS.get(s.task_type, s.task_type),
+                    "read_date": s.read_date.isoformat(), "is_month_end": s.is_month_end, "status": s.status,
+                    "total": len(meters), "filled": filled, "warn": warn, "submitted_by": s.submitted_by})
+    return out
+
+
+# ── 抄表工作台 ────────────────────────────────────────────────────────────────
+ROUTE_KINDS = {
+    "building": ("building", ("power", "water", "ac_box")),
+    "water_bill": (None, ("water",)),
+    "tenant": ("tenant", ("tenant_power", "tenant_water")),
+    "tenant_mid": ("tenant", ("tenant_power",)),
+    "external": ("external", ("external",)),
+}
+
+
+def _route_meters(db: Session, task_type: str) -> list[UtilityMeter]:
+    return MX.route_meters(db, task_type)
+
+
+@router.get("/tasks", dependencies=[Depends(_need(*VIEW))])
+def tasks(period: str = Query(...), db: Session = Depends(get_db)):
+    return _task_summary(db, _period(period))
+
+
+def _reading_row(db: Session, mt: UtilityMeter, ss: UtilitySession, rd: Optional[UtilityReading]) -> dict:
+    prev = S.previous_reading(db, mt.id, ss.read_date)
+    p_rd, p_ss = prev if prev else (None, None)
+    use = None
+    if rd is not None and rd.cumulative_value is not None and p_rd is not None and p_rd.cumulative_value is not None:
+        use = (float(rd.cumulative_value) - float(p_rd.cumulative_value)) * float(mt.multiplier or 1)
+    codes = (rd.warn_codes or "").split(",") if rd is not None and rd.warn_codes else []
+    return {
+        "meter_id": mt.id, "code": mt.code, "name": mt.name, "kind": mt.kind, "side": mt.side, "floor": mt.floor,
+        "location": mt.location, "group_key": mt.group_key, "tenant_code": mt.tenant_code, "brand_name": mt.brand_name,
+        "multiplier": S.f(mt.multiplier), "decimals": mt.decimals, "max_reading": S.f(mt.max_reading),
+        "prev_value": None if p_rd is None else S.f(p_rd.face_value), "prev_date": None if p_ss is None else p_ss.read_date.isoformat(),
+        "face_value": None if rd is None else S.f(rd.face_value), "rollover": bool(rd and rd.rollover),
+        "unreadable_reason": None if rd is None else rd.unreadable_reason, "note": None if rd is None else rd.note,
+        "usage": use, "status": "empty" if rd is None else rd.status, "codes": codes,
+        "warn_text": "；".join(S.WARN_TEXT.get(c, c) for c in codes),
+        "entered_by": None if rd is None else rd.entered_by, "entered_at": None if rd is None else rd.entered_at,
+        "source": _excel_link(rd.source_ref if rd is not None else None), "excel_ref": _excel_link(mt.excel_ref),
+    }
+
+
+# ── 月表輸入（依日期登打，2026-11-30） ─────────────────────────────────────────
+def _matrix_out(db: Session, period: str, task: str) -> dict:
+    m = MX.get_matrix(db, period, task)
+    for row in m["rows"] + ([m["start"]] if m["start"] else []):
+        for c in row["cells"].values():
+            c["source"] = _excel_link(c.pop("source_ref"))
+    for mt in m["meters"]:
+        mt["excel_ref"] = _excel_link(mt["excel_ref"])
+    return m
+
+
+@router.get("/matrix", dependencies=[Depends(_need(*VIEW))])
+def get_matrix(period: str = Query(...), task_type: str = Query("building"), db: Session = Depends(get_db)):
+    try:
+        out = _matrix_out(db, _period(period), task_type)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    db.commit()
+    return out
+
+
+class MatrixCellIn(BaseModel):
+    face: Optional[float] = None
+    rollover: bool = False
+    unreadable_reason: Optional[str] = Field(None, max_length=100)
+    note: Optional[str] = Field(None, max_length=500)
+
+
+class MatrixRowIn(BaseModel):
+    date: str
+    cells: dict[str, Optional[MatrixCellIn]] = {}
+
+
+class MatrixMoveIn(BaseModel):
+    from_: str = Field(..., alias="from")
+    to: str
+
+    model_config = {"populate_by_name": True}
+
+
+class MatrixIn(BaseModel):
+    rows: list[MatrixRowIn] = []
+    moves: list[MatrixMoveIn] = []
+    deletes: list[str] = []
+
+
+@router.put("/matrix")
+def put_matrix(body: MatrixIn, period: str = Query(...), task_type: str = Query("building"), db: Session = Depends(get_db),
+               user: User = Depends(_need("utility_read_entry", "utility_admin"))):
+    period = _period(period)
+    rows = [{"date": r.date, "cells": {k: (None if v is None else v.model_dump()) for k, v in r.cells.items()}} for r in body.rows]
+    try:
+        stat = MX.save_matrix(db, period, task_type, rows, [{"from": m.from_, "to": m.to} for m in body.moves], body.deletes, _uname(user))
+    except ValueError as e:
+        db.rollback()
+        raise HTTPException(422, str(e))
+    db.commit()
+    return {"stat": stat, "matrix": _matrix_out(db, period, task_type)}
+
+
+MAX_UPLOAD = 20 * 1024 * 1024
+XLSX_MIMES = {"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream",
+              "application/vnd.ms-excel.sheet.macroEnabled.12", ""}
+
+
+async def _read_xlsx(file: UploadFile) -> tuple[bytes, str]:
+    name = os.path.basename(file.filename or "upload.xlsx")
+    if os.path.splitext(name)[1].lower() not in (".xlsx", ".xlsm"):
+        raise HTTPException(422, "只接受 .xlsx／.xlsm")
+    if (file.content_type or "") not in XLSX_MIMES:
+        raise HTTPException(422, f"檔案類型不符：{file.content_type}")
+    data = await file.read()
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(422, "檔案超過 20 MB")
+    if not data.startswith(b"PK"):
+        raise HTTPException(422, "不是有效的 Excel 檔")
+    return data, name
+
+
+@router.post("/matrix/import/preview", dependencies=[Depends(_need("utility_read_entry", "utility_admin"))])
+async def matrix_import_preview(period: str = Form(...), sheet: Optional[str] = Form(None), file: UploadFile = File(...),
+                                db: Session = Depends(get_db)):
+    data, name = await _read_xlsx(file)
+    from starlette.concurrency import run_in_threadpool
+    try:
+        return await run_in_threadpool(MX.import_preview, db, data, name, _period(period), sheet or None)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
+@router.post("/matrix/import/commit")
+async def matrix_import_commit(period: str = Form(...), sheet: Optional[str] = Form(None), include_start: bool = Form(False),
+                               file: UploadFile = File(...), db: Session = Depends(get_db),
+                               user: User = Depends(_need("utility_read_entry", "utility_admin"))):
+    data, name = await _read_xlsx(file)
+    from starlette.concurrency import run_in_threadpool
+
+    def work():
+        try:
+            r = MX.import_commit(db, data, name, _period(period), sheet or None, include_start, _uname(user))
+        except ValueError as e:
+            db.rollback()
+            raise HTTPException(422, str(e))
+        db.commit()
+        return r
+    return await run_in_threadpool(work)
+
+
+# ── 單支錶的歷史度數（抄表工作台點錶號，2026-11-30 09:16） ──────────────────────
+HISTORY_TASKS = {"building": ("building",), "tenant": ("tenant", "tenant_mid"), "tenant_mid": ("tenant", "tenant_mid"),
+                 "external": ("external",), "water_bill": ("water_bill",)}
+
+
+@router.get("/meters/{mid}/history", dependencies=[Depends(_need(*VIEW))])
+def meter_history(mid: int, task_type: Optional[str] = None, months: int = Query(24, ge=1, le=120),
+                  db: Session = Depends(get_db)):
+    """回傳這支錶歷次讀數與兩次之間的用量（×倍率）、天數、日均；並彙總每月（月底場次）用量。
+    task_type：只取同一種抄表任務的場次（例：水錶同時有全棟 10/31 與台水計費 10/30，混在一起用量會失真）。"""
+    mt = db.get(UtilityMeter, mid)
+    if mt is None:
+        raise HTTPException(404, "找不到電錶")
+    tasks = HISTORY_TASKS.get(task_type or "", None)
+    q = (db.query(UtilityReading, UtilitySession).join(UtilitySession, UtilitySession.id == UtilityReading.session_id)
+         .filter(UtilityReading.meter_id == mid))
+    if tasks:
+        q = q.filter(UtilitySession.task_type.in_(tasks))
+    rows = q.order_by(UtilitySession.read_date, UtilitySession.id).all()
+    if rows:
+        last = rows[-1][1].read_date
+        y, m = last.year, last.month - months
+        while m <= 0:
+            y, m = y - 1, m + 12
+        start = date(y, m, 1)
+        rows = [r for r in rows if r[1].read_date >= start]
+    mult = S.f(mt.multiplier) or 1.0
+    points: list[dict] = []
+    prev = None
+    for rd, ss in rows:
+        cum = S.f(rd.cumulative_value)
+        use = days = daily = None
+        if prev is not None and cum is not None and prev[0] is not None:
+            use = round((cum - prev[0]) * mult, 4)   # 只供圖表顯示，去掉浮點誤差
+            days = (ss.read_date - prev[1]).days or None
+            daily = round(use / days, 4) if days else None
+        points.append({"read_date": ss.read_date.isoformat(), "period": ss.period, "task_type": ss.task_type,
+                       "task_label": S.TASK_LABELS.get(ss.task_type, ss.task_type), "is_month_end": ss.is_month_end,
+                       "face_value": S.f(rd.face_value), "cumulative": cum, "usage": use, "days": days, "daily": daily,
+                       "status": rd.status, "codes": (rd.warn_codes or "").split(",") if rd.warn_codes else [],
+                       "unreadable_reason": rd.unreadable_reason, "note": rd.note, "source": _excel_link(rd.source_ref)})
+        if cum is not None:
+            prev = (cum, ss.read_date)
+    # 每月：月底場次之間的用量（＝計費用量）
+    monthly: list[dict] = []
+    me = [p for p in points if p["is_month_end"] and p["cumulative"] is not None]
+    for a, b in zip(me, me[1:]):
+        monthly.append({"period": b["period"], "read_date": b["read_date"], "usage": round((b["cumulative"] - a["cumulative"]) * mult, 4),
+                        "days": (date.fromisoformat(b["read_date"]) - date.fromisoformat(a["read_date"])).days})
+    return {"meter": {"id": mt.id, "code": mt.code, "name": mt.name, "kind": mt.kind, "multiplier": mult, "floor": mt.floor,
+                      "brand_name": mt.brand_name}, "task_type": task_type, "points": points, "monthly": monthly}
+
+
+@router.get("/sessions/{sid}/readings", dependencies=[Depends(_need(*VIEW))])
+def session_readings(sid: int, db: Session = Depends(get_db)):
+    ss = db.get(UtilitySession, sid)
+    if ss is None:
+        raise HTTPException(404, "找不到抄表場次")
+    rds = {r.meter_id: r for r in db.query(UtilityReading).filter(UtilityReading.session_id == sid)}
+    return {"session": {"id": ss.id, "period": ss.period, "task_type": ss.task_type, "task_label": S.TASK_LABELS.get(ss.task_type),
+                        "read_date": ss.read_date.isoformat(), "status": ss.status, "is_month_end": ss.is_month_end,
+                        "closed": _closed(db, ss.period)},
+            "rows": [_reading_row(db, m, ss, rds.get(m.id)) for m in _route_meters(db, ss.task_type)]}
+
+
+class ReadingIn(BaseModel):
+    meter_id: int
+    face_value: Optional[float] = None
+    rollover: bool = False
+    unreadable_reason: Optional[str] = None
+    note: Optional[str] = Field(None, max_length=500)
+
+
+@router.put("/sessions/{sid}/readings")
+def save_readings(sid: int, items: list[ReadingIn], db: Session = Depends(get_db),
+                  user: User = Depends(_need("utility_read_entry", "utility_admin"))):
+    ss = db.get(UtilitySession, sid)
+    if ss is None:
+        raise HTTPException(404, "找不到抄表場次")
+    _guard_open(db, ss.period)
+    params = S.get_params(db, ss.period)
+    allowed = {m.id: m for m in _route_meters(db, ss.task_type)}
+    out = []
+    for it in items:
+        mt = allowed.get(it.meter_id)
+        if mt is None:
+            raise HTTPException(422, f"電錶 {it.meter_id} 不屬於此抄表路線")
+        if it.face_value is not None and it.face_value < 0:
+            raise HTTPException(422, f"{mt.code}：讀數不可為負數")
+        rd = S.apply_reading(db, mt, ss, it.face_value, rollover=it.rollover, unreadable_reason=it.unreadable_reason,
+                             note=it.note, user=_uname(user), source_ref="Portal 輸入", params=params)
+        out.append(_reading_row(db, mt, ss, rd))
+    if ss.status == "draft" and out:
+        ss.status = "draft"
+    db.commit()
+    return {"rows": out}
+
+
+@router.post("/sessions/{sid}/submit")
+def submit_session(sid: int, db: Session = Depends(get_db), user: User = Depends(_need("utility_read_entry", "utility_admin"))):
+    ss = db.get(UtilitySession, sid)
+    if ss is None:
+        raise HTTPException(404, "找不到抄表場次")
+    _guard_open(db, ss.period)
+    rds = {r.meter_id: r for r in db.query(UtilityReading).filter(UtilityReading.session_id == sid)}
+    missing = [m.code for m in _route_meters(db, ss.task_type)
+               if m.id not in rds or (rds[m.id].face_value is None and not rds[m.id].unreadable_reason)]
+    errors = [r for r in rds.values() if r.status == "error"]
+    if missing:
+        raise HTTPException(422, f"尚有 {len(missing)} 支錶未填：{'、'.join(missing[:10])}{'…' if len(missing) > 10 else ''}（無法抄讀請標註原因）")
+    if errors:
+        raise HTTPException(422, f"有 {len(errors)} 筆讀數錯誤（讀數倒退），請修正或勾選「已歸零」")
+    ss.status, ss.submitted_by, ss.submitted_at = "submitted", _uname(user), datetime.now()
+    db.commit()
+    return {"ok": True}
+
+
+# ── 帳單、每月輸入、充電樁 ─────────────────────────────────────────────────────
+@router.get("/bills/{bill_type}", dependencies=[Depends(_need(*VIEW))])
+def get_bill(bill_type: str, period: str = Query(...), db: Session = Depends(get_db)):
+    period = _period(period)
+    if bill_type not in ("power", "water"):
+        raise HTTPException(404)
+    b = db.query(UtilityBill).filter(UtilityBill.period == period, UtilityBill.bill_type == bill_type).first()
+    fields = S.POWER_BILL_FIELDS if bill_type == "power" else S.WATER_BILL_FIELDS
+    data = dict(b.data or {}) if b else {}
+    if bill_type == "power" and not data.get("tou"):
+        data["tou"] = [{"band": t, "price": None, "kwh": None} for t in S.TOU_BANDS]
+    refs = (b.source_refs or {}) if b else {}
+    tou_ver = None
+    if bill_type == "power":
+        data, ver = S.apply_tou_prices(db, period, data)
+        if ver:
+            tou_ver = {"effective_from": ver["effective_from"], "note": ver["note"]}
+    return {"period": period, "bill_type": bill_type, "fields": [{"key": k, "label": l} for k, l in fields], "data": data,
+            "tou_price_version": tou_ver,
+            "sources": {k: _excel_link(v) for k, v in refs.items()}, "updated_by": b.updated_by if b else None,
+            "updated_at": b.updated_at if b else None, "closed": _closed(db, period)}
+
+
+@router.put("/bills/{bill_type}")
+def put_bill(bill_type: str, body: dict[str, Any], period: str = Query(...), db: Session = Depends(get_db),
+             user: User = Depends(_need("utility_bill_entry", "utility_admin"))):
+    period = _period(period)
+    _guard_open(db, period)
+    if bill_type not in ("power", "water"):
+        raise HTTPException(404)
+    keys = {k for k, _ in (S.POWER_BILL_FIELDS if bill_type == "power" else S.WATER_BILL_FIELDS)} | {"tou"}
+    bad = set(body) - keys
+    if bad:
+        raise HTTPException(422, f"不認得的欄位：{', '.join(sorted(bad))}")
+    b = db.query(UtilityBill).filter(UtilityBill.period == period, UtilityBill.bill_type == bill_type).first()
+    if b is None:
+        b = UtilityBill(period=period, bill_type=bill_type, data={}, source_refs={})
+        db.add(b)
+    old = dict(b.data or {})
+    if "tou" in body and S.tou_version_for(db, period):
+        # 已有啟用中的三段式電費單價：單價一律取主檔，帳單只存度數
+        kwh_only = [{"band": t.get("band"), "kwh": t.get("kwh")} for t in (body["tou"] or [])]
+        body["tou"] = S.apply_tou_prices(db, period, {"tou": kwh_only})[0]["tou"]
+    new = {**old, **body}
+    refs = dict(b.source_refs or {})
+    for k in body:
+        if old.get(k) != body[k]:
+            S.audit(db, f"bill.{bill_type}", period, k, old.get(k), body[k], None, _uname(user))
+            refs[k] = "Portal 輸入"
+    b.data, b.source_refs, b.updated_by = new, refs, _uname(user)
+    db.commit()
+    return get_bill(bill_type, period, db)
+
+
+@router.get("/inputs", dependencies=[Depends(_need(*VIEW))])
+def get_inputs(period: str = Query(...), db: Session = Depends(get_db)):
+    period = _period(period)
+    rows = {r.key: r for r in db.query(UtilityMonthlyInput).filter(UtilityMonthlyInput.period == period)}
+    out = [{"key": k, "label": l, "value": S.f(rows[k].value_num) if k in rows else None,
+            "note": rows[k].note if k in rows else None, "source": _excel_link(rows[k].source_ref) if k in rows else None,
+            "updated_by": rows[k].updated_by if k in rows else None} for k, l in S.INPUT_FIELDS]
+    overrides = [{"key": k, "label": f"人工金額：{k.split(':', 1)[1]}", "value": S.f(r.value_num), "note": r.note,
+                  "source": _excel_link(r.source_ref), "updated_by": r.updated_by}
+                 for k, r in rows.items() if k.startswith("tenant_fee_override:")]
+    return {"period": period, "fields": out, "overrides": overrides, "closed": _closed(db, period)}
+
+
+class InputIn(BaseModel):
+    key: str
+    value: Optional[float] = None
+    note: Optional[str] = Field(None, max_length=500)
+
+
+@router.put("/inputs")
+def put_inputs(items: list[InputIn], period: str = Query(...), db: Session = Depends(get_db),
+               user: User = Depends(_need("utility_bill_entry", "utility_admin"))):
+    period = _period(period)
+    _guard_open(db, period)
+    valid = {k for k, _ in S.INPUT_FIELDS}
+    for it in items:
+        if it.key not in valid and not it.key.startswith("tenant_fee_override:"):
+            raise HTTPException(422, f"不認得的欄位：{it.key}")
+        r = db.query(UtilityMonthlyInput).filter(UtilityMonthlyInput.period == period, UtilityMonthlyInput.key == it.key).first()
+        if r is None:
+            r = UtilityMonthlyInput(period=period, key=it.key)
+            db.add(r)
+        if S.f(r.value_num) != it.value:
+            S.audit(db, "input", period, it.key, S.f(r.value_num), it.value, it.note, _uname(user))
+            r.source_ref = "Portal 輸入"
+        r.value_num, r.note, r.updated_by = it.value, it.note, _uname(user)
+    db.commit()
+    return get_inputs(period, db)
+
+
+@router.get("/ev", dependencies=[Depends(_need(*VIEW))])
+def get_ev(period: str = Query(...), db: Session = Depends(get_db)):
+    period = _period(period)
+    y, m = map(int, period.split("-"))
+    rows = {r.day: r for r in db.query(UtilityEvDaily).filter(UtilityEvDaily.period == period)}
+    days = [date(y, m, d) for d in range(1, S.last_day(period).day + 1)]
+    out = [{"day": d.isoformat(), "kwh": S.f(rows[d].kwh) if d in rows else None,
+            "source": _excel_link(rows[d].source_ref) if d in rows else None} for d in days]
+    return {"period": period, "rows": out, "total": round(sum(r["kwh"] or 0 for r in out), 3), "closed": _closed(db, period)}
+
+
+class EvIn(BaseModel):
+    day: date
+    kwh: Optional[float] = Field(None, ge=0)
+
+
+@router.put("/ev")
+def put_ev(items: list[EvIn], period: str = Query(...), db: Session = Depends(get_db),
+           user: User = Depends(_need("utility_bill_entry", "utility_admin"))):
+    period = _period(period)
+    _guard_open(db, period)
+    for it in items:
+        if it.day.strftime("%Y-%m") != period:
+            raise HTTPException(422, f"{it.day} 不在 {period}")
+        r = db.query(UtilityEvDaily).filter(UtilityEvDaily.day == it.day).first()
+        if r is None:
+            r = UtilityEvDaily(day=it.day, period=period)
+            db.add(r)
+        if S.f(r.kwh) != it.kwh:
+            S.audit(db, "ev", it.day.isoformat(), "kwh", S.f(r.kwh), it.kwh, None, _uname(user))
+            r.source_ref = "Portal 輸入"
+        r.kwh = it.kwh or 0
+    db.commit()
+    return get_ev(period, db)
+
+
+# ── 計算、追溯、驗證 ──────────────────────────────────────────────────────────
+def _node_out(n: calc.Node) -> dict:
+    d = n.as_dict()
+    d["excel_link"] = _excel_link(n.excel)
+    return d
+
+
+@router.get("/calc", dependencies=[Depends(_need(*VIEW))])
+def run_calc(period: str = Query(...), group: Optional[str] = None, db: Session = Depends(get_db)):
+    period = _period(period)
+    c = db.query(UtilityClose).filter(UtilityClose.period == period).first()
+    if c and c.status == "closed" and c.result:
+        nodes = {k: calc.Node(**{f: v.get(f) for f in ("key", "label", "value", "formula", "inputs", "excel", "unit", "group")})
+                 for k, v in c.result.items()}
+        snap = True
+    else:
+        nodes, snap = S.run_calc(db, period), False
+    items = [_node_out(n) for n in nodes.values() if group is None or n.group == group]
+    return {"period": period, "snapshot": snap, "groups": sorted({n.group for n in nodes.values()}), "nodes": items}
+
+
+@router.get("/trace/{node_key}", dependencies=[Depends(_need(*VIEW))])
+def trace(node_key: str, period: str = Query(...), depth: int = Query(3, ge=1, le=6), db: Session = Depends(get_db)):
+    nodes = S.run_calc(db, _period(period))
+    if node_key not in nodes:
+        raise HTTPException(404, f"沒有節點 {node_key}")
+
+    def walk(k: str, d: int) -> dict:
+        n = nodes.get(k)
+        if n is None:
+            return {"key": k, "label": k, "value": None, "children": []}
+        out = _node_out(n)
+        out["children"] = [walk(i, d - 1) for i in n.inputs] if d > 0 else []
+        return out
+    return walk(node_key, depth)
+
+
+@router.get("/verify", dependencies=[Depends(_need(*VIEW))])
+def verify(period: str = Query(...), db: Session = Depends(get_db)):
+    period = _period(period)
+    res = S.full_verify(db, period)
+    db.commit()
+    for r in res["excel"]["rows"]:
+        r["excel_link"] = _excel_link(f"{r['excel_file']}｜{r['excel_cell']}")
+    for r in res["readings"]:
+        r["source"] = _excel_link(r.get("source_ref"))
+    return res
+
+
+# ── 月結與報表 ────────────────────────────────────────────────────────────────
+class CloseIn(BaseModel):
+    reason: Optional[str] = Field(None, max_length=500)
+
+
+@router.post("/close")
+def close_period(period: str = Query(...), body: CloseIn = CloseIn(), db: Session = Depends(get_db),
+                 user: User = Depends(_need("utility_close", "utility_admin"))):
+    period = _period(period)
+    if _closed(db, period):
+        raise HTTPException(409, f"{period} 已月結；要重新月結請先解鎖（需填原因）")
+    res = S.full_verify(db, period)
+    errs = [x for x in res["sum_checks"] if x["status"] == "error"]
+    if errs:
+        raise HTTPException(422, "加總驗證有錯誤，無法月結：" + "、".join(f"{x['code']} {x['label']}" for x in errs))
+    nodes = S.run_calc(db, period)
+    c = db.query(UtilityClose).filter(UtilityClose.period == period).first() or UtilityClose(period=period)
+    db.add(c)
+    vers = db.query(UtilityCloseVersion).filter(UtilityCloseVersion.period == period)
+    if c.result and vers.count() == 0:
+        # 本功能上線前已月結過：先把舊快照補成第 1 版，免得被覆蓋後無從比較
+        db.add(UtilityCloseVersion(period=period, version_no=1, result=c.result, closed_by=c.closed_by, closed_at=c.closed_at,
+                                   reopen_reason=c.reopen_reason, close_note="（版本功能上線前的月結）"))
+        db.flush()
+    next_no = (db.query(func.max(UtilityCloseVersion.version_no)).filter(UtilityCloseVersion.period == period).scalar() or 0) + 1
+    now = datetime.now()
+    c.status, c.result, c.closed_by, c.closed_at = "closed", calc.nodes_to_dict(nodes), _uname(user), now
+    db.add(UtilityCloseVersion(period=period, version_no=next_no, result=c.result, closed_by=_uname(user), closed_at=now,
+                               close_note=(body.reason or "").strip() or None))
+    for s in db.query(UtilitySession).filter(UtilitySession.period == period):
+        s.status = "locked"
+    S.audit(db, "close", period, "status", "open", "closed", body.reason, _uname(user))
+    db.commit()
+    return {"ok": True, "version_no": next_no, "warnings": [x for x in res["sum_checks"] if x["status"] == "warn"]}
+
+
+@router.post("/reopen")
+def reopen_period(body: CloseIn, period: str = Query(...), db: Session = Depends(get_db),
+                  user: User = Depends(_need("utility_close", "utility_admin"))):
+    period = _period(period)
+    if not (body.reason or "").strip():
+        raise HTTPException(422, "解鎖必須填寫原因")
+    c = db.query(UtilityClose).filter(UtilityClose.period == period).first()
+    if c is None or c.status != "closed":
+        raise HTTPException(409, "此月份未月結")
+    c.status, c.reopen_reason = "open", body.reason
+    last = (db.query(UtilityCloseVersion).filter(UtilityCloseVersion.period == period)
+            .order_by(UtilityCloseVersion.version_no.desc()).first())
+    if last is not None and last.reopened_at is None:
+        last.reopened_by, last.reopened_at, last.reopen_reason = _uname(user), datetime.now(), body.reason
+    for s in db.query(UtilitySession).filter(UtilitySession.period == period, UtilitySession.status == "locked"):
+        s.status = "submitted"
+    S.audit(db, "close", period, "status", "closed", "open", body.reason, _uname(user))
+    db.commit()
+    return {"ok": True}
+
+
+CLAIM_KEYS = [
+    ("電費", [("claim.power_hotel", "向飯店請款電費"), ("claim.power_mall", "春大直（商場）電費"), ("b.hotel_kwh", "飯店請款度數"),
+             ("b.mall_kwh", "商場請款度數"), ("bill.total_amount", "台電帳單金額"), ("bill.kwh", "台電計費度數")]),
+    ("水費", [("w.hotel_fee", "飯店水費"), ("claim.water_mall", "商場水費"), ("claim.water_thai", "泰市場水費"),
+             ("claim.water_total", "春大直水費（含泰市場）"), ("w.bill_total", "台水帳單金額")]),
+    ("專櫃與外部", [("tenant.fee_total", "專櫃＋泰市場電費"), ("tw.total_fee", "專櫃＋泰市場水費"), ("ext.cht_fee", "中華電信基地台"),
+                ("ext.twm_fee", "台灣大哥大基地台"), ("ev.total", "充電樁電費＋回饋金")]),
+    ("ESG", [("esg.mall_kwh", "商場度數"), ("esg.hotel_kwh", "飯店度數"), ("esg.carbon", "碳排量 kg"), ("esg.dui", "全棟 DUI"),
+             ("esg.eui_hotel", "飯店 EUI"), ("esg.eui_mall", "商場 EUI")]),
+]
+
+
+# ── 歷次月結版本與差異（2026-11-29 21:36） ─────────────────────────────────────
+def _ver_out(v: UtilityCloseVersion) -> dict:
+    r = v.result or {}
+    pick = lambda k: (r.get(k) or {}).get("value")  # noqa: E731
+    return {"version_no": v.version_no, "closed_by": v.closed_by, "closed_at": v.closed_at, "close_note": v.close_note,
+            "reopened_by": v.reopened_by, "reopened_at": v.reopened_at, "reopen_reason": v.reopen_reason,
+            "summary": {k: pick(k) for k in ("claim.power_hotel", "claim.power_mall", "claim.water_total", "w.hotel_fee",
+                                              "tenant.fee_total", "tw.total_fee", "b.mall_kwh", "b.hotel_kwh")}}
+
+
+@router.get("/close-versions", dependencies=[Depends(_need(*VIEW))])
+def close_versions(period: str = Query(...), db: Session = Depends(get_db)):
+    period = _period(period)
+    vs = (db.query(UtilityCloseVersion).filter(UtilityCloseVersion.period == period)
+          .order_by(UtilityCloseVersion.version_no.desc()).all())
+    c = db.query(UtilityClose).filter(UtilityClose.period == period).first()
+    legacy = bool(c and c.result and not vs)
+    return {"period": period, "closed": _closed(db, period), "versions": [_ver_out(v) for v in vs], "legacy_snapshot": legacy}
+
+
+def _version_nodes(db: Session, period: str, which: str) -> tuple[dict, str]:
+    if which == "live":
+        return calc.nodes_to_dict(S.run_calc(db, period)), "目前即時計算"
+    if which == "legacy":
+        c = db.query(UtilityClose).filter(UtilityClose.period == period).first()
+        if c is None or not c.result:
+            raise HTTPException(404, "沒有月結快照")
+        return c.result, "月結快照"
+    try:
+        no = int(which)
+    except ValueError:
+        raise HTTPException(422, "版本請填數字、live 或 legacy")
+    v = db.query(UtilityCloseVersion).filter(UtilityCloseVersion.period == period, UtilityCloseVersion.version_no == no).first()
+    if v is None or not v.result:
+        raise HTTPException(404, f"沒有第 {no} 版")
+    return v.result, f"第 {no} 版"
+
+
+@router.get("/close-versions/compare", dependencies=[Depends(_need(*VIEW))])
+def compare_versions(period: str = Query(...), a: str = Query(...), b: str = Query(...), db: Session = Depends(get_db)):
+    """a＝基準（舊），b＝比較（新）；回傳請款項目對照與所有變動的計算節點。"""
+    period = _period(period)
+    na, la = _version_nodes(db, period, a)
+    nb, lb = _version_nodes(db, period, b)
+
+    def val(n: dict, k: str):
+        x = n.get(k)
+        return None if x is None else x.get("value")
+
+    def row(k: str, label: Optional[str] = None) -> dict:
+        x = nb.get(k) or na.get(k) or {}
+        va, vb = val(na, k), val(nb, k)
+        diff = None if va is None or vb is None else vb - va
+        return {"key": k, "label": label or x.get("label", k), "group": x.get("group", ""), "unit": x.get("unit", ""),
+                "a": va, "b": vb, "diff": diff,
+                "changed": (va is None) != (vb is None) or (diff is not None and abs(diff) > 1e-6)}
+
+    claims = [{"title": t, "items": [row(k, lbl) for k, lbl in keys]} for t, keys in CLAIM_KEYS]
+    changes = [r for r in (row(k) for k in sorted(set(na) | set(nb))) if r["changed"]]
+    changes.sort(key=lambda r: (r["group"], r["key"]))
+    return {"period": period, "a": {"id": a, "label": la}, "b": {"id": b, "label": lb}, "claims": claims,
+            "changes": changes, "changed_count": len(changes), "node_count": len(set(na) | set(nb))}
+
+
+@router.get("/reports", dependencies=[Depends(_need(*VIEW))])
+def reports(period: str = Query(...), db: Session = Depends(get_db)):
+    period = _period(period)
+    nodes = S.run_calc(db, period)
+    out = []
+    for title, keys in CLAIM_KEYS:
+        out.append({"title": title, "items": [{**_node_out(nodes[k]), "label": lbl} if k in nodes else
+                                              {"key": k, "label": lbl, "value": None} for k, lbl in keys]})
+    return {"period": period, "closed": _closed(db, period), "sections": out}
+
+
+# ── 主檔設定 ────────────────────────────────────────────────────────────────
+@router.get("/meters", dependencies=[Depends(_need(*VIEW))])
+def meters(db: Session = Depends(get_db)):
+    cols = ("id", "code", "name", "kind", "side", "parent_code", "group_key", "floor", "location", "route", "route_seq",
+            "tenant_code", "brand_name", "billing_group", "deduct_group", "fee_round", "allow_zero", "is_active", "notes", "decimals", "is_taipower")
+    out = []
+    for m in db.query(UtilityMeter).order_by(UtilityMeter.route, UtilityMeter.route_seq).all():
+        d = {c: getattr(m, c) for c in cols}
+        d.update(multiplier=S.f(m.multiplier), max_reading=S.f(m.max_reading), price_summer=S.f(m.price_summer),
+                 price_nonsummer=S.f(m.price_nonsummer), excel_ref=_excel_link(m.excel_ref))
+        out.append(d)
+    return out
+
+
+class MeterIn(BaseModel):
+    name: Optional[str] = None
+    location: Optional[str] = None
+    floor: Optional[str] = None
+    route_seq: Optional[int] = None
+    multiplier: Optional[float] = Field(None, gt=0)
+    max_reading: Optional[float] = Field(None, gt=0)
+    price_summer: Optional[float] = Field(None, ge=0)
+    price_nonsummer: Optional[float] = Field(None, ge=0)
+    billing_group: Optional[str] = None
+    allow_zero: Optional[bool] = None
+    is_active: Optional[bool] = None
+    notes: Optional[str] = None
+
+
+@router.put("/meters/{mid}")
+def update_meter(mid: int, body: MeterIn, db: Session = Depends(get_db), user: User = Depends(_need("utility_admin"))):
+    m = db.get(UtilityMeter, mid)
+    if m is None:
+        raise HTTPException(404)
+    for k, v in body.model_dump(exclude_unset=True).items():
+        old = getattr(m, k)
+        if (S.f(old) if isinstance(v, float) else old) != v:
+            S.audit(db, "meter", m.code, k, old, v, None, _uname(user))
+            setattr(m, k, v)
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/params", dependencies=[Depends(_need(*VIEW))])
+def params(db: Session = Depends(get_db)):
+    labels = {k: l for k, _, l in S.DEFAULT_PARAMS}
+    rows = (db.query(UtilityParam).filter(~UtilityParam.key.like(S.TOU_KEY + "%"), ~UtilityParam.key.like("excel.%"))
+            .order_by(UtilityParam.key, UtilityParam.effective_from).all())
+    return [{"id": r.id, "key": r.key, "label": r.label or labels.get(r.key), "effective_from": r.effective_from,
+             "value": r.value_text if r.key in S.TEXT_PARAMS else S.f(r.value_num), "is_text": r.key in S.TEXT_PARAMS,
+             "updated_by": r.updated_by, "updated_at": r.updated_at} for r in rows]
+
+
+class ParamIn(BaseModel):
+    key: str
+    effective_from: str
+    value: Any
+
+
+@router.put("/params")
+def put_param(body: ParamIn, db: Session = Depends(get_db), user: User = Depends(_need("utility_admin"))):
+    eff = _period(body.effective_from)
+    labels = {k: l for k, _, l in S.DEFAULT_PARAMS}
+    if body.key not in labels and body.key != "summer_weight":
+        raise HTTPException(422, f"不認得的參數：{body.key}")
+    r = db.query(UtilityParam).filter(UtilityParam.key == body.key, UtilityParam.effective_from == eff).first()
+    if r is None:
+        r = UtilityParam(key=body.key, effective_from=eff, label=labels.get(body.key, "夏月權重（該月覆寫）"))
+        db.add(r)
+    old = r.value_text if body.key in S.TEXT_PARAMS else S.f(r.value_num)
+    if body.key in S.TEXT_PARAMS:
+        r.value_text = str(body.value)
+    else:
+        try:
+            r.value_num = float(body.value)
+        except (TypeError, ValueError):
+            raise HTTPException(422, "參數值必須是數字")
+    r.updated_by = _uname(user)
+    S.audit(db, "param", f"{body.key}@{eff}", "value", old, body.value, None, _uname(user))
+    db.commit()
+    return {"ok": True}
+
+
+# ── 三段式電費單價（主檔設定 TAB，2026-11-29 20:42） ─────────────────────────
+@router.get("/tou-prices", dependencies=[Depends(_need(*VIEW))])
+def tou_prices(period: Optional[str] = None, db: Session = Depends(get_db)):
+    vers = S.tou_versions(db)
+    active = S.tou_version_for(db, _period(period)) if period else (vers[0] if vers else None)
+    closed = sorted(c.period for c in db.query(UtilityClose).filter(UtilityClose.status == "closed"))
+    return {"bands": S.TOU_BANDS, "versions": vers, "active_effective_from": active["effective_from"] if active else None,
+            "period": period, "closed_periods": closed}
+
+
+class TouIn(BaseModel):
+    effective_from: str
+    prices: list[float]
+    note: Optional[str] = Field(None, max_length=300)
+
+
+@router.post("/tou-prices")
+def save_tou(body: TouIn, db: Session = Depends(get_db), user: User = Depends(_need("utility_admin"))):
+    try:
+        S.save_tou_version(db, _period(body.effective_from), body.prices, body.note, _uname(user))
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    db.commit()
+    affected = sorted({p for (p,) in db.query(UtilityBill.period).filter(UtilityBill.bill_type == "power",
+                                                                        UtilityBill.period >= body.effective_from)})
+    return {"ok": True, "affected_periods": [p for p in affected if S.tou_version_for(db, p)["effective_from"] == body.effective_from]}
+
+
+@router.get("/audit", dependencies=[Depends(_need(*VIEW))])
+def audit_logs(limit: int = Query(200, le=1000), db: Session = Depends(get_db)):
+    rows = db.query(UtilityAuditLog).order_by(UtilityAuditLog.id.desc()).limit(limit).all()
+    return [{"id": r.id, "entity": r.entity, "entity_id": r.entity_id, "field": r.field, "old": r.old_value, "new": r.new_value,
+             "reason": r.reason, "user": r.user_name, "at": r.at} for r in rows]
+
+
+# ── 現行 Excel 檔（來源連結、伺服器路徑設定、下載；2026-11-29 21:12） ─────────────────
+def _file_row(db: Session, base: str, key: str, period: Optional[str], vers: dict) -> dict:
+    rel, eff = S.excel_file_rel(db, key, period, vers)
+    full = S.safe_excel_path(base, rel)
+    exists = bool(full and os.path.isfile(full))
+    st = os.stat(full) if exists else None
+    return {"key": key, "name": os.path.basename(rel), "desc": S.EXCEL_FILES[key][1], "relative": rel, "effective_from": eff,
+            "default_relative": S.EXCEL_FILES[key][0], "display_path": os.path.join(base, rel.replace("/", os.sep)) if base else rel,
+            "exists": exists, "downloadable": exists, "size": st.st_size if st else None,
+            "mtime": datetime.fromtimestamp(st.st_mtime) if st else None,
+            "history": vers.get(key, [])}
+
+
+@router.get("/excel-files", dependencies=[Depends(_need(*VIEW))])
+def excel_files(period: Optional[str] = None, db: Session = Depends(get_db)):
+    """period 給定時列出該月份適用的檔案；未給時列最新設定。"""
+    base, src = S.excel_dir(db)
+    vers = S.excel_file_versions(db)
+    p = _period(period) if period else None
+    return {"base_dir": base, "base_source": src, "base_exists": bool(base and os.path.isdir(base)),
+            "env_dir": settings.UTILITY_EXCEL_DIR or "", "period": p,
+            "files": [_file_row(db, base, k, p, vers) for k in S.EXCEL_FILES]}
+
+
+class ExcelDirIn(BaseModel):
+    path: str = Field("", max_length=400)
+
+
+@router.put("/excel-settings/dir")
+def set_excel_dir(body: ExcelDirIn, db: Session = Depends(get_db), user: User = Depends(_need("utility_admin"))):
+    path = body.path.strip().strip('"')
+    if path and not os.path.isabs(path):
+        raise HTTPException(422, "請填伺服器上的完整路徑，例如 C:\\Portal_Data\\utility_excel")
+    if path and not os.path.isdir(path):
+        raise HTTPException(422, f"伺服器上找不到資料夾：{path}（請先建立資料夾並把檔案複製進去）")
+    r = db.query(UtilityParam).filter(UtilityParam.key == S.EXCEL_DIR_KEY).first()
+    if r is None:
+        r = UtilityParam(key=S.EXCEL_DIR_KEY, effective_from=S.EXCEL_DIR_EFF, label="現行 Excel 根目錄（伺服器）")
+        db.add(r)
+    S.audit(db, "excel_dir", "-", "path", r.value_text, path or None, None, _uname(user))
+    r.value_text, r.updated_by = path or None, _uname(user)
+    db.commit()
+    _refresh_file_index(db, force=True)
+    return excel_files(None, db)
+
+
+class ExcelFileIn(BaseModel):
+    effective_from: str
+    relative: str = Field(..., max_length=400)
+
+
+@router.put("/excel-files/{key}")
+def set_excel_file(key: str, body: ExcelFileIn, db: Session = Depends(get_db), user: User = Depends(_need("utility_admin"))):
+    if key not in S.EXCEL_FILES:
+        raise HTTPException(404)
+    eff = _period(body.effective_from)
+    try:
+        rel = S.check_relative(body.relative)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    pkey = S.EXCEL_FILE_KEY + key
+    r = db.query(UtilityParam).filter(UtilityParam.key == pkey, UtilityParam.effective_from == eff).first()
+    if r is None:
+        r = UtilityParam(key=pkey, effective_from=eff, label=f"現行 Excel 檔：{S.EXCEL_FILES[key][1]}")
+        db.add(r)
+    S.audit(db, "excel_file", f"{key}@{eff}", "relative", r.value_text, rel, None, _uname(user))
+    r.value_text, r.updated_by = rel, _uname(user)
+    db.commit()
+    _refresh_file_index(db, force=True)
+    base, _ = S.excel_dir(db)
+    full = S.safe_excel_path(base, rel)
+    return {"ok": True, "exists": bool(full and os.path.isfile(full)), "path": full}
+
+
+@router.get("/excel-files/{key}/download", dependencies=[Depends(_need(*VIEW))])
+def excel_download(key: str, eff: Optional[str] = None, period: Optional[str] = None, db: Session = Depends(get_db)):
+    """eff：指定版本（生效月份；'default'＝預設檔名）；否則依 period，再否則取最新。"""
+    if key not in S.EXCEL_FILES:
+        raise HTTPException(404, "檔案不存在")
+    base, _ = S.excel_dir(db)
+    if not base:
+        raise HTTPException(404, "尚未設定伺服器路徑（主檔設定 › 現行 Excel 檔）")
+    vers = S.excel_file_versions(db)
+    if eff == "default":
+        rel = S.EXCEL_FILES[key][0]
+    elif eff:
+        rel = next((v["relative"] for v in vers.get(key, []) if v["effective_from"] == eff), None) or S.EXCEL_FILES[key][0]
+    else:
+        rel, _ = S.excel_file_rel(db, key, _period(period) if period else None, vers)
+    full = S.safe_excel_path(base, rel)
+    if not full or not os.path.isfile(full):
+        raise HTTPException(404, f"伺服器上找不到檔案：{rel}")
+    return FileResponse(full, filename=os.path.basename(full))

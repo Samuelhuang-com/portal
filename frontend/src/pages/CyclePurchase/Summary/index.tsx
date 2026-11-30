@@ -1323,10 +1323,19 @@ export default function CpSummaryPage() {
               loading={loading}
               size="small"
               pagination={{ pageSize: 20 }}
+              scroll={{ x: 'max-content' }}
               columns={[
                 { title: '公司', dataIndex: 'company', width: 100 },
                 { title: '料號', dataIndex: 'item_code', width: 110 },
-                { title: '品名', dataIndex: 'item_name' },
+                {
+                  // 品名允許自動換行：固定寬度避免被其他欄位擠成一字一行
+                  title: '品名',
+                  dataIndex: 'item_name',
+                  width: 260,
+                  render: (v?: string | null) => (
+                    <span style={{ whiteSpace: 'normal', wordBreak: 'break-word' }}>{v || '—'}</span>
+                  ),
+                },
                 { title: '單位', dataIndex: 'unit', width: 70 },
                 {
                   title: '部門別',

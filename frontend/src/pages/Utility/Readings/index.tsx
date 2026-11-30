@@ -1,0 +1,535 @@
+/**
+ * 商場與飯店水電管理 › 抄表工作台（月表輸入，2026-11-30 改版；docs/SPEC_utility_billing.md §15.12）
+ *
+ * 依日期登打：不預先開日期，「＋抄表日」或貼上／匯入時才建立；月用量＝本月最後一筆 − 上月最後一筆。
+ * 全棟：列＝日期、欄＝電錶（欄序與現行 Excel 抄錶 Sheet 相同），格子下方小字為與上一筆的差（＝Excel「日用量」）。
+ * 專櫃／基地台／台水：列＝電錶、欄＝日期（錶多日期少）。
+ * 從 Excel 貼上整塊（抄錶 Sheet、空調箱電表 Sheet 原樣，或依畫面欄序）；匯入抄錶 Sheet（上傳→預覽→確認）。
+ * 存檔即驗證（V-R）；雙擊格子看明細與設定已歸零／無法抄讀／備註；點錶號看歷史長條圖。
+ */
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import {
+  Alert, Button, Card, Checkbox, ConfigProvider, DatePicker, Descriptions, Drawer, Dropdown, Empty, Input, InputNumber, Modal,
+  Popover, Segmented, Select, Space, Spin, Table, Tag, Tooltip, Typography, message,
+} from 'antd'
+import type { ColumnsType, ColumnType } from 'antd/es/table'
+import {
+  CalendarOutlined, DeleteOutlined, EditOutlined, FileExcelOutlined, FullscreenExitOutlined, FullscreenOutlined, MoreOutlined,
+  PlusOutlined, SaveOutlined, SnippetsOutlined,
+} from '@ant-design/icons'
+import dayjs from 'dayjs'
+import {
+  errMsg, fetchMatrix, saveMatrix, type MatrixCell, type MatrixCellInput, type MatrixMeter, type MatrixResp, type MatrixSaveBody,
+  type TaskType,
+} from '@/api/utility'
+import { ACCENT, BRAND, ExcelRefTag, STATUS_META, StatusTag, UtilityHeader, fmt, useUtilityPeriod } from '../common'
+import MeterHistoryDrawer from '../MeterHistoryDrawer'
+import ImportSheetModal from './ImportSheetModal'
+
+const { Text } = Typography
+const TASKS: { value: TaskType; label: string }[] = [
+  { value: 'building', label: '全棟' }, { value: 'tenant', label: '專櫃' }, { value: 'tenant_mid', label: '專櫃季節加抄' },
+  { value: 'external', label: '基地台' }, { value: 'water_bill', label: '台水計費' },
+]
+const UNREADABLE = ['被遮蔽／無法進入', '錶面損壞', '錶已更換', '停用中', '其他（備註說明）']
+const WD = '日一二三四五六'
+const GROUP_LABEL: Record<string, string> = { thai6: '泰市場', hotel_sub: '飯店（宴會廳／花園）', public: '公共用電', acbox: '空調箱', ext: '基地台' }
+
+type CellEdit = MatrixCellInput | null   // null＝清除
+type RowKey = string                      // 既有列＝原日期；新增列＝'new:' + 日期
+
+interface ViewRow { key: RowKey; date: string; isNew: boolean; orig?: string }
+
+const isoToday = () => dayjs().format('YYYY-MM-DD')
+const wd = (d: string) => WD[dayjs(d).day()]
+
+export default function UtilityReadingsPage() {
+  const ps = useUtilityPeriod()
+  const [sp, setSp] = useSearchParams()
+  const task = (sp.get('task') as TaskType) || 'building'
+  const focusMeter = sp.get('meter')
+  const [data, setData] = useState<MatrixResp | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [edits, setEdits] = useState<Record<RowKey, Record<string, CellEdit>>>({})
+  const [added, setAdded] = useState<string[]>([])
+  const [moves, setMoves] = useState<Record<string, string>>({})
+  const [deletes, setDeletes] = useState<string[]>([])
+  const [hist, setHist] = useState<MatrixMeter | null>(null)
+  const [cellOpen, setCellOpen] = useState<{ row: ViewRow; meter: MatrixMeter } | null>(null)
+  const [pasteOpen, setPasteOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
+  const [q, setQ] = useState('')
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const [nativeFs, setNativeFs] = useState(false)
+  const [pseudoFs, setPseudoFs] = useState(false)
+  const isFs = nativeFs || pseudoFs
+  const popupRoot = () => wrapRef.current ?? document.body
+  const [msg, msgCtx] = message.useMessage({ getContainer: popupRoot })
+  const [modal, modalCtx] = Modal.useModal()
+  const inputs = useRef<Record<string, HTMLInputElement | null>>({})
+  const transposed = task !== 'building'
+
+  const dirtyCount = useMemo(() => Object.values(edits).reduce((a, r) => a + Object.keys(r).length, 0)
+    + added.length + Object.keys(moves).length + deletes.length, [edits, added, moves, deletes])
+
+  const reset = () => { setEdits({}); setAdded([]); setMoves({}); setDeletes([]) }
+  const load = useCallback(() => {
+    if (!ps.period) return
+    setLoading(true)
+    fetchMatrix(ps.period, task).then(r => { setData(r); reset() }).catch(e => msg.error(errMsg(e, '讀取失敗'))).finally(() => setLoading(false))
+  }, [ps.period, task]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load() }, [load])
+
+  useEffect(() => {
+    const onChange = () => setNativeFs(!!wrapRef.current && document.fullscreenElement === wrapRef.current)
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPseudoFs(false) }
+    document.addEventListener('fullscreenchange', onChange); window.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('fullscreenchange', onChange); window.removeEventListener('keydown', onKey) }
+  }, [])
+  useEffect(() => {   // 離開頁面前提醒未存檔
+    const h = (e: BeforeUnloadEvent) => { if (dirtyCount) { e.preventDefault(); e.returnValue = '' } }
+    window.addEventListener('beforeunload', h); return () => window.removeEventListener('beforeunload', h)
+  }, [dirtyCount])
+  const toggleFs = async () => {
+    if (isFs) { if (document.fullscreenElement) await document.exitFullscreen().catch(() => undefined); setPseudoFs(false); return }
+    try { await wrapRef.current?.requestFullscreen(); return } catch { /* 改用頁內滿版 */ }
+    setPseudoFs(true)
+  }
+
+  const guard = (fn: () => void) => dirtyCount
+    ? modal.confirm({ title: '有未存檔的修改', content: '切換後未存檔的修改會遺失，確定嗎？', getContainer: popupRoot, onOk: fn })
+    : fn()
+  const setTask = (t: TaskType) => guard(() => { const n = new URLSearchParams(sp); n.set('task', t); n.delete('meter'); setSp(n) })
+
+  // ── 列（日期）與電錶 ───────────────────────────────────────────────────────
+  const rows: ViewRow[] = useMemo(() => {
+    if (!data) return []
+    const ex = data.rows.filter(r => !deletes.includes(r.date)).map(r => ({ key: r.date, date: moves[r.date] ?? r.date, isNew: false, orig: r.date }))
+    const nw = added.map(d => ({ key: `new:${d}`, date: d, isNew: true }))
+    return [...ex, ...nw].sort((a, b) => a.date.localeCompare(b.date))
+  }, [data, added, moves, deletes])
+  const rowCells = useMemo(() => Object.fromEntries((data?.rows ?? []).map(r => [r.date, r.cells])), [data])
+  const meters = useMemo(() => (data?.meters ?? []).filter(m => !q || `${m.code} ${m.name} ${m.brand_name ?? ''} ${m.tenant_code ?? ''}`.toLowerCase().includes(q.toLowerCase())), [data, q])
+
+  const cellOf = (r: ViewRow, mid: number): MatrixCell | undefined => (r.orig ? rowCells[r.orig]?.[String(mid)] : undefined)
+  const editOf = (r: ViewRow, mid: number): CellEdit | undefined => edits[r.key]?.[String(mid)]
+  const faceOf = (r: ViewRow, mid: number): number | null => {
+    const e = editOf(r, mid)
+    if (e !== undefined) return e === null ? null : e.face
+    return cellOf(r, mid)?.face ?? null
+  }
+  const setCell = (r: ViewRow, mid: number, v: CellEdit) => setEdits(prev => ({ ...prev, [r.key]: { ...(prev[r.key] ?? {}), [String(mid)]: v } }))
+  const baseEdit = (r: ViewRow, mid: number): MatrixCellInput => {
+    const e = editOf(r, mid); const c = cellOf(r, mid)
+    if (e) return e
+    return { face: c?.face ?? null, rollover: c?.rollover ?? false, unreadable_reason: c?.unreadable_reason ?? null, note: c?.note ?? null }
+  }
+
+  // 與上一筆的差（×倍率）＝Excel「日用量」
+  const diffOf = (idx: number, m: MatrixMeter): number | null => {
+    const cur = faceOf(rows[idx], m.id)
+    if (cur === null) return null
+    for (let j = idx - 1; j >= 0; j--) {
+      const p = faceOf(rows[j], m.id)
+      if (p !== null) return (cur - p) * m.multiplier
+    }
+    const st = data?.start?.cells[String(m.id)]?.face
+    return st == null ? null : (cur - st) * m.multiplier
+  }
+  const monthUsage = (m: MatrixMeter): number | null => {
+    const st = data?.start?.cells[String(m.id)]?.cumulative
+    for (let j = rows.length - 1; j >= 0; j--) {
+      const e = editOf(rows[j], m.id)
+      const c = cellOf(rows[j], m.id)
+      const v = e !== undefined ? (e === null ? null : e.face) : (c?.cumulative ?? null)
+      if (v !== null && st != null) return (v - st) * m.multiplier
+      if (v !== null) return null
+    }
+    return null
+  }
+
+  // ── 鍵盤：Enter／↓ 往下一格、↑ 往上一格（全棟＝下一個日期；轉置＝下一支錶） ─────────
+  const keyOf = (rk: RowKey, mid: number) => `${rk}|${mid}`
+  const move = (rk: RowKey, mid: number, dir: 1 | -1) => {
+    if (!transposed) {
+      const i = rows.findIndex(r => r.key === rk); const nx = rows[i + dir]
+      if (nx) inputs.current[keyOf(nx.key, mid)]?.focus()
+    } else {
+      const i = meters.findIndex(m => m.id === mid); const nx = meters[i + dir]
+      if (nx) inputs.current[keyOf(rk, nx.id)]?.focus()
+    }
+  }
+
+  const readOnly = !data || data.closed
+  const renderCell = (r: ViewRow, m: MatrixMeter, idx: number) => {
+    const c = cellOf(r, m.id); const e = editOf(r, m.id)
+    const st = e !== undefined ? null : (c?.status ?? null)
+    const meta = st ? STATUS_META[st] : null
+    const unread = e !== undefined ? e?.unreadable_reason : c?.unreadable_reason
+    const d = diffOf(idx, m)
+    const tip = [c?.warn_text, unread && `無法抄讀：${unread}`, (e?.note ?? c?.note) && `備註：${e?.note ?? c?.note}`, e !== undefined && '未存檔'].filter(Boolean).join('；')
+    return (
+      <Tooltip key={keyOf(r.key, m.id)} title={tip || undefined} mouseEnterDelay={0.4}>
+        <div onDoubleClick={() => setCellOpen({ row: r, meter: m })}
+          style={{ background: e !== undefined ? '#e6f4ff' : meta?.bg, borderLeft: `3px solid ${e !== undefined ? ACCENT : meta?.border ?? 'transparent'}`, padding: '1px 2px' }}>
+          {unread ? <Tag color="purple" style={{ margin: 0, fontSize: 11 }}>無法抄讀</Tag> : (
+            <InputNumber ref={el => { inputs.current[keyOf(r.key, m.id)] = el as unknown as HTMLInputElement }} size="small" variant="borderless"
+              controls={false} disabled={readOnly} value={faceOf(r, m.id)} style={{ width: '100%' }} precision={m.decimals ?? undefined}
+              onChange={v => setCell(r, m.id, { ...baseEdit(r, m.id), face: v === null || v === undefined ? null : Number(v) })}
+              onPressEnter={() => move(r.key, m.id, 1)}
+              onKeyDown={ev => { if (ev.key === 'ArrowDown') { ev.preventDefault(); move(r.key, m.id, 1) } if (ev.key === 'ArrowUp') { ev.preventDefault(); move(r.key, m.id, -1) } }} />
+          )}
+          <div style={{ fontSize: 10, color: d !== null && d < 0 ? '#cf1322' : '#999', textAlign: 'right', lineHeight: '12px', minHeight: 12 }}>
+            {d === null ? '' : `${d >= 0 ? '+' : ''}${fmt(d, Math.abs(d) < 10 && !Number.isInteger(d) ? 1 : 0)}`}
+            {(c?.note || e?.note) && <span style={{ color: ACCENT, marginLeft: 3 }}>●</span>}
+          </div>
+        </div>
+      </Tooltip>
+    )
+  }
+
+  // ── 日期操作 ─────────────────────────────────────────────────────────────
+  const periodStart = ps.period ? dayjs(`${ps.period}-01`) : dayjs()
+  const usedDates = new Set(rows.map(r => r.date))
+  const disabledDate = (d: dayjs.Dayjs) => d.format('YYYY-MM') !== ps.period || d.isAfter(dayjs(), 'day') || usedDates.has(d.format('YYYY-MM-DD'))
+  const addDate = (d: string) => {
+    if (usedDates.has(d)) { msg.info(`${d} 已在表上`); return }
+    setAdded(a => [...a, d])
+    setTimeout(() => { const m0 = meters[0]; if (m0) inputs.current[keyOf(`new:${d}`, m0.id)]?.focus() }, 200)
+  }
+  const defaultNewDate = () => {
+    const t = isoToday()
+    if (t.startsWith(ps.period) && !usedDates.has(t)) return dayjs(t)
+    return undefined
+  }
+  const changeDate = (r: ViewRow, to: string) => {
+    if (r.isNew) { setAdded(a => a.map(x => (x === r.date ? to : x))); setEdits(e => { const n = { ...e }; n[`new:${to}`] = n[r.key]; delete n[r.key]; return n }) }
+    else setMoves(m => ({ ...m, [r.orig!]: to }))
+  }
+  const removeRow = (r: ViewRow) => {
+    if (r.isNew) { setAdded(a => a.filter(x => x !== r.date)); setEdits(e => { const n = { ...e }; delete n[r.key]; return n }); return }
+    modal.confirm({ title: `刪除 ${r.date} 這一天的全部讀數？`, content: '存檔後才會真的刪除，並留異動紀錄。', getContainer: popupRoot,
+      okButtonProps: { danger: true }, onOk: () => setDeletes(d => [...d, r.orig!]) })
+  }
+  const renderHead = (m: MatrixMeter) => (
+    <div style={{ lineHeight: 1.2, background: m.code === focusMeter ? '#fff7e6' : undefined }}>
+      <Tooltip title="看歷史度數"><a onClick={() => setHist(m)} style={{ fontWeight: 600, color: ACCENT }}>{m.code}</a></Tooltip>
+      <div style={{ fontSize: 11, color: '#666', fontWeight: 400, whiteSpace: 'normal' }}>{m.brand_name ? `${m.brand_name} ` : ''}{m.name}</div>
+      {m.multiplier !== 1 && <div style={{ fontSize: 10, color: '#999', fontWeight: 400 }}>×{m.multiplier}</div>}
+    </div>
+  )
+
+  // ── 存檔 ─────────────────────────────────────────────────────────────────
+  const doSave = async () => {
+    if (!data || !dirtyCount) return
+    const body: MatrixSaveBody = {
+      moves: Object.entries(moves).map(([from, to]) => ({ from, to })), deletes,
+      rows: rows.filter(r => edits[r.key] && Object.keys(edits[r.key]).length).map(r => ({ date: r.date, cells: edits[r.key] })),
+    }
+    // 新增但沒輸入任何格子的日期不送
+    setSaving(true)
+    try {
+      const res = await saveMatrix(ps.period, task, body)
+      setData(res.matrix); reset()
+      const bad = res.matrix.rows.flatMap(r => Object.values(r.cells)).filter(c => c.status === 'warn' || c.status === 'error').length
+      const s = res.stat
+      const txt = `已存檔：${s.set} 格${s.cleared ? `、清除 ${s.cleared}` : ''}${s.moved ? `、改日期 ${s.moved}` : ''}${s.deleted ? `、刪除 ${s.deleted} 天` : ''}`
+      bad ? msg.warning(`${txt}；本月有 ${bad} 格需確認（黃／紅底）`) : msg.success(txt)
+    } catch (e) { msg.error(errMsg(e, '存檔失敗')) } finally { setSaving(false) }
+  }
+
+  // ── 表格欄位 ─────────────────────────────────────────────────────────────
+  const groupedMeterCols = (render: (m: MatrixMeter) => ColumnType<any>): ColumnsType<any> => {
+    const out: ColumnsType<any> = []
+    let cur: { key: string; children: ColumnType<any>[] } | null = null
+    meters.forEach(m => {
+      const g = GROUP_LABEL[m.group_key ?? ''] ?? (m.kind === 'water' ? '水錶' : '')
+      if (!g) { cur = null; out.push(render(m)); return }
+      if (!cur || cur.key !== g) { cur = { key: g, children: [] }; out.push({ title: g, key: `g-${g}-${m.id}`, children: cur.children } as any) }
+      cur.children.push(render(m))
+    })
+    return out
+  }
+
+  const buildingColumns: ColumnsType<ViewRow> = [
+    { title: '抄表日', key: 'date', fixed: 'left', width: 150, render: (_: unknown, r: ViewRow) => <DateCell r={r} readOnly={readOnly} movedFrom={r.orig && moves[r.orig] ? r.orig : undefined}
+        isBillingDay={data?.last_date === r.date && !r.isNew} disabledDate={disabledDate} popupRoot={popupRoot}
+        onChange={to => changeDate(r, to)} onRemove={() => removeRow(r)} /> },
+    ...groupedMeterCols(m => ({
+      title: renderHead(m), key: `m${m.id}`, width: 112,
+      render: (_: unknown, r: ViewRow, idx: number) => renderCell(r, m, idx),
+    })),
+  ]
+
+  const transposedColumns: ColumnsType<MatrixMeter> = [
+    { title: '錶', key: 'meter', fixed: 'left', width: 200, render: (_: unknown, m: MatrixMeter) => renderHead(m) },
+    { title: <span>上月最後<br /><Text type="secondary" style={{ fontSize: 11 }}>{data?.start?.date ?? '無'}</Text></span>, key: 'start', width: 110, align: 'right',
+      render: (_: unknown, m: MatrixMeter) => <Text type="secondary">{fmt(data?.start?.cells[String(m.id)]?.face ?? null, m.decimals ?? 0)}</Text> },
+    ...rows.map((r, idx) => ({
+      title: <DateCell r={r} readOnly={readOnly} movedFrom={r.orig && moves[r.orig] ? r.orig : undefined}
+        isBillingDay={data?.last_date === r.date && !r.isNew} disabledDate={disabledDate} popupRoot={popupRoot}
+        onChange={to => changeDate(r, to)} onRemove={() => removeRow(r)} />, key: r.key, width: 140,
+      render: (_: unknown, m: MatrixMeter) => renderCell(r, m, idx),
+    })),
+    { title: '月用量', key: 'usage', width: 110, align: 'right', fixed: 'right',
+      render: (_: unknown, m: MatrixMeter) => <Text strong>{fmt(monthUsage(m), 1)}</Text> },
+  ]
+
+  const startRow = data?.start
+  const headerExtra: ReactNode = (
+    <Space wrap>
+      <Button icon={isFs ? <FullscreenExitOutlined /> : <FullscreenOutlined />} onClick={toggleFs}>{isFs ? '離開全畫面' : '全畫面'}</Button>
+    </Space>
+  )
+
+  return (
+    <ConfigProvider getPopupContainer={popupRoot}>
+      <div ref={wrapRef} style={isFs ? { background: '#f0f4f8', padding: 16, overflow: 'auto', height: '100vh', ...(pseudoFs ? { position: 'fixed', inset: 0, zIndex: 1000 } : {}) } : { position: 'relative' }}>
+        {msgCtx}{modalCtx}
+        <UtilityHeader title="抄表工作台" sub="依日期登打：＋抄表日、從 Excel 貼上或匯入抄錶 Sheet；存檔即驗證" periodState={ps} extra={headerExtra} />
+        <Card size="small" bodyStyle={{ paddingBottom: 8 }}>
+          <Space wrap style={{ marginBottom: 8, width: '100%', justifyContent: 'space-between' }}>
+            <Space wrap>
+              <Segmented value={task} onChange={v => setTask(v as TaskType)} options={TASKS} />
+              <Input.Search allowClear size="middle" placeholder="錶號／名稱／品牌" style={{ width: 200 }} onSearch={setQ} onChange={e => !e.target.value && setQ('')} />
+            </Space>
+            {!readOnly && (
+              <Space wrap>
+                <Popover trigger="click" title="新增抄表日" content={
+                  <DatePicker open={undefined} disabledDate={disabledDate} defaultValue={defaultNewDate()} defaultPickerValue={periodStart}
+                    getPopupContainer={() => wrapRef.current ?? document.body} placeholder="選日期"
+                    onChange={d => d && addDate(d.format('YYYY-MM-DD'))} />}>
+                  <Button icon={<PlusOutlined />}>抄表日</Button>
+                </Popover>
+                <Button icon={<SnippetsOutlined />} onClick={() => setPasteOpen(true)}>從 Excel 貼上</Button>
+                {task === 'building' && <Button icon={<FileExcelOutlined />} onClick={() => guard(() => setImportOpen(true))}>匯入抄錶 Sheet</Button>}
+                <Button type="primary" icon={<SaveOutlined />} loading={saving} disabled={!dirtyCount} onClick={doSave}>存檔{dirtyCount ? `（${dirtyCount}）` : ''}</Button>
+              </Space>
+            )}
+          </Space>
+          {data && (
+            <Space wrap size={[6, 4]} style={{ marginBottom: 8 }}>
+              <Text type="secondary"><CalendarOutlined /> 建議抄表日：</Text>
+              {data.suggested.length === 0 && <Text type="secondary">—</Text>}
+              {data.suggested.map(s => (
+                <Tag key={s.date} color={s.done ? 'success' : s.due ? 'warning' : 'default'} style={{ cursor: !s.done && !readOnly && s.due ? 'pointer' : undefined }}
+                  onClick={() => !s.done && !readOnly && s.due && addDate(s.date)}>
+                  {s.date.slice(5).replace('-', '/')} {s.done ? '✓' : s.due ? '未抄（點我新增）' : ''}
+                </Tag>
+              ))}
+              <Text type="secondary" style={{ fontSize: 12 }}>（主檔設定 › 計算參數可改）</Text>
+            </Space>
+          )}
+          {data?.closed && <Alert type="info" showIcon style={{ marginBottom: 8 }} message="本月已月結，唯讀。需修改請到「月結與請款」解鎖。" />}
+          {data?.month_end_missing && task === 'building' && (
+            <Alert type="warning" showIcon style={{ marginBottom: 8 }} message={`本月最後一筆是 ${data.last_date}，不是月底（${data.last_day}）；月用量以最後一筆計算，若應抄到月底請補登。`} />
+          )}
+          <Spin spinning={loading}>
+            {!data ? <Empty /> : !transposed ? (
+              <Table<ViewRow> size="small" bordered rowKey="key" pagination={false} dataSource={rows} columns={buildingColumns}
+                scroll={{ x: 'max-content', y: isFs ? 'calc(100vh - 330px)' : 'calc(100vh - 440px)' }}
+                locale={{ emptyText: <Empty description="本月尚無抄表資料：按「＋抄表日」、從 Excel 貼上或匯入抄錶 Sheet" /> }}
+                title={() => startRow ? (
+                  <Text type="secondary" style={{ fontSize: 12 }}>起算值＝上月最後一筆 {startRow.date}（每格下方小字＝與上一筆的差×倍率，對應 Excel「日用量」）</Text>
+                ) : <Text type="warning" style={{ fontSize: 12 }}>上月沒有資料：月用量需要上月最後一筆當起算值（可切到上月補登，或匯入時勾選「寫入上月月底起算值」）</Text>}
+                summary={() => (
+                  <Table.Summary fixed="top">
+                    {startRow && (
+                      <Table.Summary.Row style={{ background: '#fafafa' }}>
+                        <Table.Summary.Cell index={0}><Text type="secondary">{startRow.date.slice(5).replace('-', '/')} 上月最後</Text></Table.Summary.Cell>
+                        {meters.map((m, i) => <Table.Summary.Cell key={m.id} index={i + 1} align="right">
+                          <Text type="secondary" style={{ fontSize: 12 }}>{fmt(startRow.cells[String(m.id)]?.face ?? null, m.decimals ?? 0)}</Text></Table.Summary.Cell>)}
+                      </Table.Summary.Row>
+                    )}
+                    <Table.Summary.Row style={{ background: '#f6ffed' }}>
+                      <Table.Summary.Cell index={0}><Text strong style={{ color: BRAND }}>月用量</Text></Table.Summary.Cell>
+                      {meters.map((m, i) => <Table.Summary.Cell key={m.id} index={i + 1} align="right"><Text strong>{fmt(monthUsage(m), 1)}</Text></Table.Summary.Cell>)}
+                    </Table.Summary.Row>
+                  </Table.Summary>
+                )} />
+            ) : (
+              <Table<MatrixMeter> size="small" bordered rowKey="id" pagination={false} dataSource={meters} columns={transposedColumns}
+                scroll={{ x: 'max-content', y: isFs ? 'calc(100vh - 330px)' : 'calc(100vh - 440px)' }}
+                locale={{ emptyText: <Empty description="沒有電錶" /> }} />
+            )}
+          </Spin>
+        </Card>
+
+        <MeterHistoryDrawer meterId={hist?.id ?? null} taskType={task} onClose={() => setHist(null)} getContainer={popupRoot} />
+        <CellDrawer open={cellOpen} onClose={() => setCellOpen(null)} getContainer={popupRoot} readOnly={readOnly}
+          cell={cellOpen ? cellOf(cellOpen.row, cellOpen.meter.id) : undefined}
+          edit={cellOpen ? baseEdit(cellOpen.row, cellOpen.meter.id) : null}
+          onApply={v => { if (cellOpen) setCell(cellOpen.row, cellOpen.meter.id, v); setCellOpen(null) }} />
+        <PasteModal open={pasteOpen} onClose={() => setPasteOpen(false)} getContainer={popupRoot} task={task} period={ps.period}
+          meters={data?.meters ?? []} rows={rows}
+          onApply={(byDate) => {
+            const newDates: string[] = []
+            setEdits(prev => {
+              const n = { ...prev }
+              Object.entries(byDate).forEach(([d, cells]) => {
+                const r = rows.find(x => x.date === d)
+                const key = r ? r.key : `new:${d}`
+                if (!r) newDates.push(d)
+                n[key] = { ...(n[key] ?? {}), ...Object.fromEntries(Object.entries(cells).map(([mid, face]) => [mid, { face }])) }
+              })
+              return n
+            })
+            setAdded(a => [...a, ...newDates.filter(d => !a.includes(d))])
+            setPasteOpen(false)
+            msg.info(`已帶入 ${Object.values(byDate).reduce((a, c) => a + Object.keys(c).length, 0)} 格（${Object.keys(byDate).length} 天），按「存檔」才會寫入與驗證`)
+          }} />
+        {ps.period && <ImportSheetModal open={importOpen} period={ps.period} getContainer={popupRoot} meters={data?.meters ?? []}
+          onClose={() => setImportOpen(false)} onDone={() => { setImportOpen(false); load() }} />}
+      </div>
+    </ConfigProvider>
+  )
+}
+
+// ── 日期列（改日期／刪除） ─────────────────────────────────────────────────────
+function DateCell({ r, readOnly, movedFrom, isBillingDay, disabledDate, popupRoot, onChange, onRemove }: {
+  r: ViewRow; readOnly: boolean; movedFrom?: string; isBillingDay: boolean; disabledDate: (d: dayjs.Dayjs) => boolean
+  popupRoot: () => HTMLElement; onChange: (to: string) => void; onRemove: () => void
+}) {
+  const [editing, setEditing] = useState(false)
+  return (
+    <Space size={2} wrap={false}>
+      {editing ? (
+        <DatePicker size="small" autoFocus open defaultPickerValue={dayjs(r.date)} disabledDate={disabledDate} getPopupContainer={popupRoot}
+          onOpenChange={o => { if (!o) setEditing(false) }} onChange={d => { if (d) onChange(d.format('YYYY-MM-DD')); setEditing(false) }} style={{ width: 120 }} />
+      ) : (
+        <div style={{ whiteSpace: 'nowrap' }}>
+          <Text strong style={{ color: r.isNew ? ACCENT : undefined }}>{r.date.slice(5).replace('-', '/')}</Text>
+          <Text type="secondary" style={{ fontSize: 12, marginLeft: 4 }}>{wd(r.date)}</Text>
+          {r.isNew && <Tag color="blue" style={{ marginLeft: 4, fontSize: 10 }}>新</Tag>}
+          {movedFrom && <Tag color="orange" style={{ marginLeft: 4, fontSize: 10 }}>改自 {movedFrom.slice(5)}</Tag>}
+          {isBillingDay && <Tooltip title="本月最後一筆＝計費用的月底讀數"><Tag style={{ marginLeft: 4, fontSize: 10 }}>計費</Tag></Tooltip>}
+        </div>
+      )}
+      {!readOnly && !editing && (
+        <Dropdown trigger={['click']} getPopupContainer={popupRoot} menu={{ items: [
+          { key: 'mv', icon: <EditOutlined />, label: '改日期', onClick: () => setEditing(true) },
+          { key: 'rm', icon: <DeleteOutlined />, danger: true, label: r.isNew ? '移除（未存檔）' : '刪除這一天', onClick: onRemove },
+        ] }}>
+          <Button size="small" type="text" icon={<MoreOutlined />} />
+        </Dropdown>
+      )}
+    </Space>
+  )
+}
+
+// ── 格子明細 ─────────────────────────────────────────────────────────────────
+function CellDrawer({ open, onClose, getContainer, cell, edit, onApply, readOnly }: {
+  open: { row: ViewRow; meter: MatrixMeter } | null; onClose: () => void; getContainer: () => HTMLElement
+  cell?: MatrixCell; edit: MatrixCellInput | null; onApply: (v: MatrixCellInput | null) => void; readOnly: boolean
+}) {
+  const [v, setV] = useState<MatrixCellInput>({ face: null })
+  useEffect(() => { if (edit) setV(edit) }, [edit, open])
+  if (!open) return null
+  return (
+    <Drawer open width={420} onClose={onClose} getContainer={getContainer} title={`${open.meter.code}　${open.row.date}`}
+      extra={!readOnly && <Space>
+        <Button danger onClick={() => onApply(null)}>清除這格</Button>
+        <Button type="primary" onClick={() => onApply(v)}>套用（存檔才寫入）</Button></Space>}>
+      <Descriptions size="small" column={1} bordered style={{ marginBottom: 12 }}>
+        <Descriptions.Item label="電錶">{open.meter.name}{open.meter.multiplier !== 1 ? `（×${open.meter.multiplier}）` : ''}</Descriptions.Item>
+        <Descriptions.Item label="驗證">{cell ? <Space direction="vertical" size={0}><StatusTag s={cell.status} />{cell.warn_text && <Text type="secondary" style={{ fontSize: 12 }}>{cell.warn_text}</Text>}</Space> : '—'}</Descriptions.Item>
+        <Descriptions.Item label="來源">{cell?.source ? <Space><ExcelRefTag link={cell.source} withText /></Space> : '—'}</Descriptions.Item>
+        <Descriptions.Item label="輸入">{cell?.entered_by ? `${cell.entered_by}　${String(cell.entered_at ?? '').replace('T', ' ').slice(0, 16)}` : '—'}</Descriptions.Item>
+      </Descriptions>
+      <Space direction="vertical" style={{ width: '100%' }}>
+        <div>讀數<InputNumber disabled={readOnly || !!v.unreadable_reason} style={{ width: '100%' }} value={v.face} controls={false}
+          onChange={x => setV({ ...v, face: x === null ? null : Number(x) })} /></div>
+        <Checkbox disabled={readOnly} checked={!!v.rollover} onChange={e => setV({ ...v, rollover: e.target.checked })}>錶頭已歸零（依主檔最大值換算累計）</Checkbox>
+        <div>無法抄讀<Select allowClear disabled={readOnly} style={{ width: '100%' }} value={v.unreadable_reason ?? undefined} options={UNREADABLE.map(x => ({ value: x, label: x }))}
+          onChange={x => setV({ ...v, unreadable_reason: x ?? null, face: x ? null : v.face })} /></div>
+        <div>備註<Input.TextArea disabled={readOnly} rows={3} value={v.note ?? ''} onChange={e => setV({ ...v, note: e.target.value || null })} maxLength={500} /></div>
+      </Space>
+    </Drawer>
+  )
+}
+
+// ── 從 Excel 貼上整塊 ────────────────────────────────────────────────────────
+type PasteMode = 'sheet' | 'acbox' | 'screen'
+function excelCol(m: MatrixMeter): { sheet: 'main' | 'acbox'; col: string } | null {
+  const t = m.excel_ref?.text ?? ''
+  const mm = t.match(/!([A-Z]{1,3})\d/)
+  if (!mm) return null
+  return { sheet: t.includes('空調箱') ? 'acbox' : 'main', col: mm[1] }
+}
+const colLetter = (i: number) => { let s = ''; let n = i + 1; while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26) } return s }
+const toNum = (s: string) => { const t = s.replace(/,/g, '').trim(); if (!t) return null; const n = Number(t); return Number.isFinite(n) ? n : null }
+
+function PasteModal({ open, onClose, getContainer, task, period, meters, rows, onApply }: {
+  open: boolean; onClose: () => void; getContainer: () => HTMLElement; task: TaskType; period: string
+  meters: MatrixMeter[]; rows: ViewRow[]; onApply: (byDate: Record<string, Record<string, number>>) => void
+}) {
+  const [mode, setMode] = useState<PasteMode>(task === 'building' ? 'sheet' : 'screen')
+  const [text, setText] = useState('')
+  const [colDate, setColDate] = useState<string | undefined>()
+  useEffect(() => { setMode(task === 'building' ? 'sheet' : 'screen') }, [task])
+  const parseDate = (s: string): string | null => {
+    const t = s.trim()
+    if (/^\d{1,2}$/.test(t)) { const d = dayjs(`${period}-${t.padStart(2, '0')}`); return d.isValid() && d.format('YYYY-MM') === period ? d.format('YYYY-MM-DD') : null }
+    const m = t.match(/^(\d{4})[/\-.](\d{1,2})[/\-.](\d{1,2})$/) ?? t.match(/^(\d{1,2})[/\-.](\d{1,2})$/)
+    if (!m) return null
+    const [y, mo, d] = m.length === 4 ? [m[1], m[2], m[3]] : [period.slice(0, 4), m[1], m[2]]
+    const dd = dayjs(`${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`)
+    return dd.isValid() ? dd.format('YYYY-MM-DD') : null
+  }
+  const parsed = useMemo(() => {
+    const byDate: Record<string, Record<string, number>> = {}
+    const skipped: string[] = []
+    const lines = text.replace(/\r/g, '').split('\n').filter(l => l.trim())
+    if (task !== 'building') {
+      // 轉置：一欄數字，依畫面錶的順序帶入指定日期
+      if (!colDate) return { byDate, skipped, cells: 0 }
+      const vals = text.replace(/\r/g, '').split('\n')
+      meters.forEach((m, i) => { const n = toNum(vals[i] ?? ''); if (n !== null) (byDate[colDate] ??= {})[String(m.id)] = n })
+    } else if (mode === 'screen') {
+      lines.forEach(l => {
+        const c = l.split('\t'); const d = parseDate(c[0] ?? '')
+        if (!d || !d.startsWith(period)) { skipped.push(c[0] ?? ''); return }
+        meters.forEach((m, i) => { const n = toNum(c[i + 1] ?? ''); if (n !== null) (byDate[d] ??= {})[String(m.id)] = n })
+      })
+    } else {
+      const map: Record<string, MatrixMeter> = {}
+      meters.forEach(m => { const x = excelCol(m); if (x && x.sheet === (mode === 'acbox' ? 'acbox' : 'main')) map[x.col] = m })
+      lines.forEach(l => {
+        const c = l.split('\t'); const d = parseDate(c[0] ?? '')
+        if (!d || !d.startsWith(period)) { if ((c[0] ?? '').trim()) skipped.push(c[0]); return }
+        c.forEach((v, i) => { const m = map[colLetter(i)]; if (!m) return; const n = toNum(v); if (n !== null) (byDate[d] ??= {})[String(m.id)] = n })
+      })
+    }
+    return { byDate, skipped, cells: Object.values(byDate).reduce((a, r) => a + Object.keys(r).length, 0) }
+  }, [text, mode, period, meters, task, colDate])
+  return (
+    <Modal open={open} onCancel={onClose} getContainer={getContainer} width={760} title="從 Excel 貼上" okText="帶入（尚未存檔）"
+      okButtonProps={{ disabled: !parsed.cells }} onOk={() => { onApply(parsed.byDate); setText('') }}>
+      {task === 'building' ? (
+        <>
+          <Segmented value={mode} onChange={v => setMode(v as PasteMode)} style={{ marginBottom: 8 }} options={[
+            { label: '抄錶 Sheet 原樣（從 A 欄開始選）', value: 'sheet' }, { label: '空調箱電表 Sheet 原樣', value: 'acbox' }, { label: '依畫面欄序（第一欄日期）', value: 'screen' }]} />
+          <Alert type="info" showIcon style={{ marginBottom: 8 }} message={mode === 'screen'
+            ? '每列：日期、接著依畫面錶的順序（MOF、ACB3、ACB1…）的讀數；空白略過。'
+            : '在 Excel 從 A 欄（日期）選到最後一欄，含「日用量」欄也沒關係，系統只取讀數欄；表頭、上月起算列、Total 列會自動略過。日期可用 1、7/1 或 2026/7/1。'} />
+        </>
+      ) : (
+        <Space style={{ marginBottom: 8 }} wrap>
+          <Text>帶入日期</Text>
+          <Select style={{ width: 160 }} value={colDate} onChange={setColDate} placeholder="選畫面上的日期"
+            options={rows.map(r => ({ value: r.date, label: r.date }))} />
+          <Text type="secondary">（先按「＋抄表日」加日期）一列一個數字，依畫面錶的順序</Text>
+        </Space>
+      )}
+      <Input.TextArea rows={12} value={text} onChange={e => setText(e.target.value)} placeholder="在 Excel 選取 → 複製 → 貼到這裡" style={{ fontFamily: 'monospace', fontSize: 12 }} />
+      <div style={{ marginTop: 8 }}>
+        {parsed.cells > 0
+          ? <Text>可帶入 <Text strong>{parsed.cells}</Text> 格：{Object.keys(parsed.byDate).sort().map(d => <Tag key={d}>{d.slice(5)}（{Object.keys(parsed.byDate[d]).length}）</Tag>)}</Text>
+          : <Text type="secondary">尚無可帶入的資料</Text>}
+        {parsed.skipped.length > 0 && <div><Text type="secondary" style={{ fontSize: 12 }}>略過（非本月日期或表頭）：{parsed.skipped.slice(0, 8).join('、')}{parsed.skipped.length > 8 ? '…' : ''}</Text></div>}
+      </div>
+    </Modal>
+  )
+}

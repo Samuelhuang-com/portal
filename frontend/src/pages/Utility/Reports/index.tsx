@@ -1,0 +1,41 @@
+/**
+ * 商場與飯店水電管理 › 分析報表（SPEC §4.5）
+ * 上：請款與彙總；下：所有計算節點依群組（用量／校正／分攤／水費／專櫃…）逐項列出，與現行 Excel 儲存格對照。
+ */
+import { useEffect, useState } from 'react'
+import { Alert, Card, Segmented, Space, Typography, message } from 'antd'
+import { errMsg, fetchCalc, fetchReports, type CalcResp, type ReportsResp } from '@/api/utility'
+import { UtilityHeader, useUtilityPeriod } from '../common'
+import NodeTable from '../NodeTable'
+import TraceDrawer from '../TraceDrawer'
+
+const { Text } = Typography
+
+export default function UtilityReportsPage() {
+  const ps = useUtilityPeriod()
+  const [rep, setRep] = useState<ReportsResp | null>(null)
+  const [calc, setCalc] = useState<CalcResp | null>(null)
+  const [group, setGroup] = useState<string>('')
+  const [trace, setTrace] = useState<string | null>(null)
+  useEffect(() => {
+    if (!ps.period) return
+    Promise.all([fetchReports(ps.period), fetchCalc(ps.period)]).then(([a, b]) => { setRep(a); setCalc(b); setGroup(g => g || b.groups[0] || '') })
+      .catch(e => message.error(errMsg(e, '讀取失敗')))
+  }, [ps.period])
+  return (
+    <div>
+      <UtilityHeader title="分析報表" sub="請款彙總與完整計算過程；點列可追溯" periodState={ps} />
+      {calc?.snapshot && <Alert type="info" showIcon style={{ marginBottom: 12 }} message="本月已月結：計算明細為月結當下的快照" />}
+      {rep?.sections.filter(s => s.title !== 'ESG').map(s => (
+        <Card key={s.title} size="small" title={s.title} style={{ marginBottom: 12 }}><NodeTable nodes={s.items} onTrace={setTrace} /></Card>
+      ))}
+      {calc && (
+        <Card size="small" title={<Space>計算明細<Text type="secondary" style={{ fontSize: 12 }}>共 {calc.nodes.length} 個節點</Text></Space>}>
+          <Segmented value={group} onChange={v => setGroup(String(v))} options={calc.groups} style={{ marginBottom: 8, flexWrap: 'wrap' }} />
+          <NodeTable nodes={calc.nodes.filter(n => n.group === group)} onTrace={setTrace} showKey />
+        </Card>
+      )}
+      <TraceDrawer period={ps.period} nodeKey={trace} onClose={() => setTrace(null)} />
+    </div>
+  )
+}

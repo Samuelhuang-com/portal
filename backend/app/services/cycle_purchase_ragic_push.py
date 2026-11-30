@@ -72,7 +72,7 @@ sheet 57 自此**停用**——程式裡不再有任何地方指向它，既有�
    `-(總列數 - index)` 產生 key，讓第一列拿到最大的絕對值。純排版問題，不影響金額。
 
 ⚠️ ~~子表「單價(一)」沒有單價的列絕對不能送~~ → **2026-09-25 Samuel 裁示改為照送**：
-   請購單金額是採購在 Ragic 上填的，沒單價的列送空白單價、空白金額（該部門小計也留空）。
+   請購單金額是採購在 Ragic 上填的，沒單價的列送空白單價、空白金額；部門小計只合計有單價的列（2026-11-30）。
    前提是 Ragic sheet 58 子表「單價(一)」已改成非必填；若仍必填，Ragic API 會**整筆退**
    （不是跳過該列），會出現在 failed 清單，不會靜默成功。
    呼叫端（cycle_purchase_summary_service）仍會濾掉「沒有廠商」「調整量 0」
@@ -345,9 +345,19 @@ def build_payload(document: dict[str, Any]) -> dict[str, Any]:
         # 只填部門與金額，其餘一律留空 —— 一眼看得出不是品項，
         # Ragic 端也靠「料號為空」把它排除在小計／全案小計的加總之外。
         if line.get("is_subtotal"):
+            if s.RAGIC_CP_SF_SUBTOTAL:
+                # 2026-11-30：58 已新增「部門小計」欄（金額型）。小計金額只送這一欄，
+                #    金額(H) 公式在小計列取它；單價(G) 不再送，避免單價欄出現小計。
+                #    單價2／金額2 仍不送（小計列不能進全案小計，全案小計只加總 O 欄）。
+                rows[key] = {
+                    s.RAGIC_CP_SF_DEPT:     _text(line.get("department_name")),
+                    s.RAGIC_CP_SF_SUBTOTAL: _num(line.get("amount")),
+                }
+                continue
             # ⚠️ 2026-09-28：Ragic 子表「金額」改成公式 IF(B5.RAW='',G5,D5*G5)
             #    —— 料號空白（＝小計列）時金額取「單價」欄，所以小計金額要**同時送進單價**，
             #    否則 doFormula 重算後小計列金額會被洗成空白。單價2／金額2 不送（小計列不能進全案小計）。
+            #    （沒有「部門小計」欄的表單，如 OU、HO，仍走這段舊寫法。）
             rows[key] = {
                 s.RAGIC_CP_SF_DEPT:   _text(line.get("department_name")),
                 s.RAGIC_CP_SF_PRICE:  _num(line.get("amount")),
