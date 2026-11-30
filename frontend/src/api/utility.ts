@@ -56,7 +56,7 @@ export interface BillResp {
   data: Record<string, any>; tou_price_version: { effective_from: string; note: string | null } | null; sources: Record<string, ExcelLink | null>; updated_by: string | null; updated_at: string | null; closed: boolean
 }
 export interface InputField { key: string; label: string; value: number | null; note: string | null; source: ExcelLink | null; updated_by: string | null }
-export interface InputsResp { period: string; fields: InputField[]; overrides: InputField[]; closed: boolean }
+export interface InputsResp { period: string; fields: InputField[]; overrides: InputField[]; closed: boolean; ext_prices?: Record<string, number | null> }
 export interface EvResp { period: string; rows: { day: string; kwh: number | null; source: ExcelLink | null }[]; total: number; closed: boolean }
 
 export interface CalcNode {

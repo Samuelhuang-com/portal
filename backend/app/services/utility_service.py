@@ -412,7 +412,7 @@ def build_calc_input(db: Session, period: str) -> calc.CalcInput:
     # 專櫃電：含季節切換加抄的分段
     end_s = month_end_session(db, period, "tenant")
     prev_s = month_end_session(db, prev_period(period), "tenant")
-    mid_s = (db.query(UtilitySession).filter(UtilitySession.period == period, UtilitySession.task_type == "tenant_mid").first())
+    mid_s = None   # 2026-11-30 裁示：專櫃季節加抄不納入計費；季節一律依月底讀數的抄表日判斷（tenant_mid 資料已移除）
     cur, prv, mid = _readings_by_meter(db, end_s), _readings_by_meter(db, prev_s), _readings_by_meter(db, mid_s)
     segs: list[calc.TenantSegment] = []
     group_price: dict[str, float] = {}
@@ -507,12 +507,15 @@ WARN_TEXT = {
 }
 
 
-def previous_reading(db: Session, meter_id: int, before: date) -> Optional[tuple[UtilityReading, UtilitySession]]:
-    row = (db.query(UtilityReading, UtilitySession)
-           .join(UtilitySession, UtilitySession.id == UtilityReading.session_id)
-           .filter(UtilityReading.meter_id == meter_id, UtilitySession.read_date < before,
-                   UtilityReading.cumulative_value.isnot(None))
-           .order_by(UtilitySession.read_date.desc()).first())
+def previous_reading(db: Session, meter_id: int, before: date, task_type: Optional[str] = None) -> Optional[tuple[UtilityReading, UtilitySession]]:
+    """同一電錶、同一抄表類別的前一筆有效累計值（2026-11-30：不跨類別比對，避免全棟與台水互相干擾）。"""
+    q = (db.query(UtilityReading, UtilitySession)
+         .join(UtilitySession, UtilitySession.id == UtilityReading.session_id)
+         .filter(UtilityReading.meter_id == meter_id, UtilitySession.read_date < before,
+                 UtilityReading.cumulative_value.isnot(None)))
+    if task_type:
+        q = q.filter(UtilitySession.task_type == task_type)
+    row = q.order_by(UtilitySession.read_date.desc()).first()
     return (row[0], row[1]) if row else None
 
 
@@ -523,7 +526,7 @@ def evaluate_reading(db: Session, mt: UtilityMeter, sess: UtilitySession, rd: Ut
     if rd.face_value is None:
         return "empty", []
     codes: list[str] = []
-    prev = previous_reading(db, mt.id, sess.read_date)
+    prev = previous_reading(db, mt.id, sess.read_date, sess.task_type)
     cum = f(rd.cumulative_value)
     if prev:
         p_rd, p_sess = prev
@@ -536,10 +539,10 @@ def evaluate_reading(db: Session, mt: UtilityMeter, sess: UtilitySession, rd: Ut
         days = (sess.read_date - p_sess.read_date).days or 1
         if use is not None:
             if use == 0 and not mt.allow_zero:
-                pp = previous_reading(db, mt.id, p_sess.read_date)
+                pp = previous_reading(db, mt.id, p_sess.read_date, sess.task_type)
                 if pp and f(pp[0].cumulative_value) is not None and p_cum - f(pp[0].cumulative_value) > 0:
                     codes.append("R07")
-            pp = previous_reading(db, mt.id, p_sess.read_date)
+            pp = previous_reading(db, mt.id, p_sess.read_date, sess.task_type)
             if pp and f(pp[0].cumulative_value) is not None:
                 p_use = p_cum - f(pp[0].cumulative_value)
                 p_days = (p_sess.read_date - pp[1].read_date).days or 1
@@ -579,7 +582,7 @@ def apply_reading(db: Session, mt: UtilityMeter, sess: UtilitySession, face: Opt
         rd.source_ref = source_ref
     cum = face
     if face is not None and rollover:
-        prev = previous_reading(db, mt.id, sess.read_date)
+        prev = previous_reading(db, mt.id, sess.read_date, sess.task_type)
         mx = f(mt.max_reading)
         if prev and mx:
             p_rd = prev[0]

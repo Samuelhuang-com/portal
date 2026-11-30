@@ -83,8 +83,24 @@ export function ExcelRefTag({ link, withText }: { link: ExcelLink | null | undef
   const files = useExcelFiles()
   if (!link) return <Text type="secondary">—</Text>
   if (!link.file_key) {
+    // 沒有對應到可下載檔案時（只記錄檔名或 Portal 輸入）：一律顯示「?」，點開說明，不再顯示檔名標籤
     const portal = link.text.startsWith('Portal')
-    return <Tag color={portal ? 'blue' : 'default'} style={{ marginInlineEnd: 0 }}>{portal ? 'Portal 輸入' : link.text}</Tag>
+    const note = (
+      <div style={{ maxWidth: 460 }}>
+        <div><Text strong>{portal ? 'Portal 輸入' : '來源檔名（僅記錄）'}</Text></div>
+        {!portal && <div><Text>{link.text}</Text></div>}
+        <Text type="secondary" style={{ fontSize: 12 }}>
+          {portal ? '此數值由 Portal 人工輸入，不是直接來自 Excel 檔案。' : '此來源目前沒有對應到伺服器上可下載的檔案，只記錄檔名與來源說明。'}
+        </Text>
+      </div>
+    )
+    return (
+      <Popover content={note} title="來源說明" trigger={['hover', 'click']}>
+        <span style={{ cursor: 'pointer', whiteSpace: 'nowrap' }} aria-label={portal ? '來源說明：Portal 輸入' : `來源說明：${link.text}`}>
+          <QuestionCircleOutlined style={{ color: portal ? '#1677ff' : EXCEL_GREEN }} />
+        </span>
+      </Popover>
+    )
   }
   const f = files.find(x => x.key === link.file_key)
   const content = (

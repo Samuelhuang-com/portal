@@ -211,7 +211,7 @@ def tasks(period: str = Query(...), db: Session = Depends(get_db)):
 
 
 def _reading_row(db: Session, mt: UtilityMeter, ss: UtilitySession, rd: Optional[UtilityReading]) -> dict:
-    prev = S.previous_reading(db, mt.id, ss.read_date)
+    prev = S.previous_reading(db, mt.id, ss.read_date, ss.task_type)
     p_rd, p_ss = prev if prev else (None, None)
     use = None
     if rd is not None and rd.cumulative_value is not None and p_rd is not None and p_rd.cumulative_value is not None:
@@ -847,7 +847,8 @@ def get_inputs(period: str = Query(...), db: Session = Depends(get_db)):
     overrides = [{"key": k, "label": f"人工金額：{k.split(':', 1)[1]}", "value": S.f(r.value_num), "note": r.note,
                   "source": _excel_link(r.source_ref), "updated_by": r.updated_by}
                  for k, r in rows.items() if k.startswith("tenant_fee_override:")]
-    return {"period": period, "fields": out, "overrides": overrides, "closed": _closed(db, period)}
+    ext_prices = {k.split(":", 1)[1]: S.f(r.value_num) for k, r in rows.items() if k.startswith("ext_price:")}
+    return {"period": period, "fields": out, "overrides": overrides, "closed": _closed(db, period), "ext_prices": ext_prices}
 
 
 class InputIn(BaseModel):
@@ -863,7 +864,7 @@ def put_inputs(items: list[InputIn], period: str = Query(...), db: Session = Dep
     _guard_open(db, period)
     valid = {k for k, _ in S.INPUT_FIELDS}
     for it in items:
-        if it.key not in valid and not it.key.startswith("tenant_fee_override:"):
+        if it.key not in valid and not it.key.startswith(("tenant_fee_override:", "ext_price:")):
             raise HTTPException(422, f"不認得的欄位：{it.key}")
         r = db.query(UtilityMonthlyInput).filter(UtilityMonthlyInput.period == period, UtilityMonthlyInput.key == it.key).first()
         if r is None:

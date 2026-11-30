@@ -22,7 +22,7 @@ import {
 import dayjs from 'dayjs'
 import {
   errMsg, fetchMatrix, saveMatrix, type MatrixCell, type MatrixCellInput, type MatrixMeter, type MatrixResp, type MatrixSaveBody,
-  type TaskType,
+  type TaskType, fetchInputs, saveInputs,
 } from '@/api/utility'
 import { ACCENT, BRAND, ExcelRefTag, STATUS_META, StatusTag, UtilityHeader, fmt, useUtilityPeriod } from '../common'
 import MeterHistoryDrawer from '../MeterHistoryDrawer'
@@ -30,7 +30,7 @@ import ImportSheetModal from './ImportSheetModal'
 
 const { Text } = Typography
 const TASKS: { value: TaskType; label: string }[] = [
-  { value: 'building', label: '全棟' }, { value: 'tenant', label: '專櫃' }, { value: 'tenant_mid', label: '專櫃季節加抄' },
+  { value: 'building', label: '全棟' }, { value: 'tenant', label: '專櫃' },
   { value: 'external', label: '基地台' }, { value: 'water_bill', label: '台水計費' },
 ]
 const UNREADABLE = ['被遮蔽／無法進入', '錶面損壞', '錶已更換', '停用中', '其他（備註說明）']
@@ -74,7 +74,10 @@ export default function UtilityReadingsPage() {
   const [msg, msgCtx] = message.useMessage({ getContainer: popupRoot })
   const [modal, modalCtx] = Modal.useModal()
   const inputs = useRef<Record<string, HTMLInputElement | null>>({})
-  const transposed = task !== 'building'
+  // 基地台／台水計費：依 Excel 排法，列＝抄表日，每支錶兩欄「讀數｜日用量」
+  const splitGrid = task === 'external' || task === 'water_bill'
+  const unitLabel = task === 'water_bill' ? 'M³' : '度'
+  const transposed = task !== 'building' && !splitGrid
   const tenantGrid = task === 'tenant'   // 專櫃：列＝專櫃、欄＝抄表日×電錶
 
   const dirtyCount = useMemo(() => Object.values(edits).reduce((a, r) => a + Object.keys(r).length, 0)
@@ -87,6 +90,16 @@ export default function UtilityReadingsPage() {
     fetchMatrix(ps.period, task).then(r => { setData(r); reset() }).catch(e => msg.error(errMsg(e, '讀取失敗'))).finally(() => setLoading(false))
   }, [ps.period, task]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load() }, [load])
+
+  // ── 基地台單價（TAB＝基地台）：每月各業者單價手動輸入，存為當月 inputs（ext_price:{業者}）──
+  const [extPrices, setExtPrices] = useState<Record<string, number | null>>({})
+  const [extDraft, setExtDraft] = useState<Record<string, number | null>>({})
+  const [extClosed, setExtClosed] = useState(false)
+  const [extSaving, setExtSaving] = useState(false)
+  useEffect(() => {
+    if (task !== 'external' || !ps.period) return
+    fetchInputs(ps.period).then(x => { setExtPrices(x.ext_prices ?? {}); setExtDraft({}); setExtClosed(x.closed) }).catch(() => undefined)
+  }, [task, ps.period])
 
   useEffect(() => {
     const onChange = () => setNativeFs(!!wrapRef.current && document.fullscreenElement === wrapRef.current)
@@ -115,10 +128,11 @@ export default function UtilityReadingsPage() {
     const ex = data.rows.filter(r => !deletes.includes(r.date)).map(r => ({ key: r.date, date: moves[r.date] ?? r.date, isNew: false, orig: r.date }))
     const nw = added.map(d => ({ key: `new:${d}`, date: d, isNew: true }))
     // 上月月底缺任何一支電錶的讀數（含上月完全沒資料）：最上面加一列可輸入的「上月最後一天（起算）」，已有的值顯示在格內、缺的可直接填，存檔寫入上月（2026-11-30 15:57；2026-11-30 16:20 改為缺任一支即顯示）
-    const needStart = !data.start || tenantGrid || data.meters.some(m => data.start!.cells[String(m.id)]?.face == null)
+    // 基地台／台水計費（Excel 排法）一律保留「上月最後」可輸入列，對應 Excel 的月底那一列
+    const needStart = !data.start || tenantGrid || splitGrid || data.meters.some(m => data.start!.cells[String(m.id)]?.face == null)
     const st: ViewRow[] = needStart ? [{ key: 'start', date: dayjs(`${data.period}-01`).subtract(1, 'day').format('YYYY-MM-DD'), isNew: true, isStart: true }] : []
     return [...st, ...[...ex, ...nw].sort((a, b) => a.date.localeCompare(b.date))]
-  }, [data, added, moves, deletes, tenantGrid])
+  }, [data, added, moves, deletes, tenantGrid, splitGrid])
   const rowCells = useMemo(() => Object.fromEntries((data?.rows ?? []).map(r => [r.date, r.cells])), [data])
   const meters = useMemo(() => (data?.meters ?? []).filter(m => !q || `${m.code} ${m.name} ${m.brand_name ?? ''} ${m.tenant_code ?? ''}`.toLowerCase().includes(q.toLowerCase())), [data, q])
   // 專櫃：依專櫃代碼分列；欄＝MGL／MEL（電錶）與水（水錶）
@@ -276,7 +290,7 @@ export default function UtilityReadingsPage() {
     const tail = [skipped && `${skipped} 格不是數字已略過`, overflow && `${overflow} 格超出畫面（${transposed ? '電錶' : '日期'}不夠，請先「＋抄表日」）`].filter(Boolean).join('；')
     ;(overflow || skipped ? msg.warning : msg.success)(`已貼上 ${filled} 格（尚未存檔）${tail ? '；' + tail : ''}`)
   }
-  const renderCell = (r: ViewRow, m: MatrixMeter, idx: number) => {
+  const renderCell = (r: ViewRow, m: MatrixMeter, idx: number, part: 'both' | 'value' | 'diff' = 'both') => {
     const c = cellOf(r, m.id); const e = editOf(r, m.id)
     const st = e !== undefined ? null : (c?.status ?? null)
     const meta = st ? STATUS_META[st] : null
@@ -284,6 +298,14 @@ export default function UtilityReadingsPage() {
     const d = diffOf(idx, m)
     // 空白且可輸入的格子：淡藍底＋內框，並顯示「輸入」提示；已有值或已編輯的格子維持原樣
     const blank = !readOnly && !unread && e === undefined && faceOf(r, m.id) == null && !meta
+    if (part === 'diff') {
+      // 日用量欄：起算列以 ✕ 表示不計（同 Excel），其餘為與上一筆的差×倍率
+      return (
+        <div style={{ textAlign: 'right', lineHeight: '26px', color: d !== null && d < 0 ? '#cf1322' : undefined }}>
+          {r.isStart ? <Text type="secondary">✕</Text> : d === null ? <Text type="secondary">—</Text> : fmt(d, Math.abs(d) < 10 && !Number.isInteger(d) ? 1 : 0)}
+        </div>
+      )
+    }
     const tip = [c?.warn_text, unread && `無法抄讀：${unread}`, (e?.note ?? c?.note) && `備註：${e?.note ?? c?.note}`, e !== undefined && '未存檔'].filter(Boolean).join('；')
     return (
       <Tooltip key={keyOf(r.key, m.id)} title={tip || undefined} mouseEnterDelay={0.4}>
@@ -296,10 +318,12 @@ export default function UtilityReadingsPage() {
               onPressEnter={() => move(r.key, m.id, 1)}
               onKeyDown={ev => { if (ev.key === 'ArrowDown') { ev.preventDefault(); move(r.key, m.id, 1) } if (ev.key === 'ArrowUp') { ev.preventDefault(); move(r.key, m.id, -1) } }} />
           )}
+          {part === 'both' && (
           <div style={{ fontSize: 10, color: d !== null && d < 0 ? '#cf1322' : '#999', textAlign: 'right', lineHeight: '12px', minHeight: 12 }}>
             {d === null ? '' : `${d >= 0 ? '+' : ''}${fmt(d, Math.abs(d) < 10 && !Number.isInteger(d) ? 1 : 0)}`}
             {(c?.note || e?.note) && <span style={{ color: ACCENT, marginLeft: 3 }}>●</span>}
           </div>
+          )}
         </div>
       </Tooltip>
     )
@@ -419,6 +443,80 @@ export default function UtilityReadingsPage() {
       render: (_: unknown, m: MatrixMeter) => usageText(m) },
   ]
 
+  const splitColumns: ColumnsType<ViewRow> = [
+    buildingColumns[0],
+    ...meters.map(m => ({
+      title: renderHead(m), key: `g${m.id}`, width: 220,
+      children: [
+        { title: '讀數', key: `v${m.id}`, width: 110, align: 'right' as const,
+          render: (_: unknown, r: ViewRow, idx: number) => renderCell(r, m, idx, 'value') },
+        { title: `日用量(${unitLabel})`, key: `d${m.id}`, width: 110, align: 'right' as const,
+          render: (_: unknown, r: ViewRow, idx: number) => renderCell(r, m, idx, 'diff') },
+      ],
+    })),
+  ]
+  const splitSummary = () => (
+    <Table.Summary fixed="top">
+      <Table.Summary.Row style={{ background: '#f6ffed' }}>
+        <Table.Summary.Cell index={0}><Text strong style={{ color: BRAND }}>月用量</Text></Table.Summary.Cell>
+        {meters.flatMap((m, i) => [
+          <Table.Summary.Cell key={`v${m.id}`} index={1 + 2 * i} align="right"><Text type="secondary">—</Text></Table.Summary.Cell>,
+          <Table.Summary.Cell key={`d${m.id}`} index={2 + 2 * i} align="right">{usageText(m)}</Table.Summary.Cell>,
+        ])}
+      </Table.Summary.Row>
+    </Table.Summary>
+  )
+
+  // ── 基地台小計（TAB＝基地台）：依電信業者（billing_group）彙總月用量；金額＝合計度數×單價，四捨五入到元 ──
+  type ExtRow = { key: string; label: string; kind: 'meter' | 'sub' | 'total'; kwh: number | null; partial: boolean; group?: string }
+  const CARRIER: Record<string, string> = { CHT: '中華電信', TWM: '台灣大哥大' }
+  const extPriceOf = (g: string): number | null => (g in extDraft ? extDraft[g] : (extPrices[g] ?? null))
+  const extRows: ExtRow[] = []
+  {
+    const order: string[] = []
+    const by: Record<string, MatrixMeter[]> = {}
+    for (const mt of meters) { const g = mt.billing_group ?? mt.code; if (!by[g]) { by[g] = []; order.push(g) }; by[g].push(mt) }
+    for (const g of order) {
+      const items = by[g].map(mt => ({ mt, u: monthUsage(mt) }))
+      items.forEach(({ mt, u }) => extRows.push({ key: `m-${mt.id}`, kind: 'meter', label: mt.name, kwh: u.v, partial: u.partial }))
+      const vals = items.map(x => x.u.v).filter((v): v is number => v !== null)
+      extRows.push({ key: `sub-${g}`, kind: 'sub', group: g, label: `${CARRIER[g] ?? g} 小計`,
+        kwh: vals.length ? vals.reduce((a, b) => a + b, 0) : null, partial: items.some(x => x.u.v === null || x.u.partial) })
+    }
+  }
+  const extAmt = (r: ExtRow): number | null => {
+    if (r.group === undefined || r.kwh === null) return null
+    const p = extPriceOf(r.group)
+    return p === null ? null : Math.round(r.kwh * p)
+  }
+  const subRows = extRows.filter(r => r.kind === 'sub')
+  const subAmts = subRows.map(extAmt)
+  const extTotalAmt = subAmts.length && subAmts.every(a => a !== null) ? subAmts.reduce<number>((a, b) => a + (b as number), 0) : null
+  const extTotalKwh = subRows.some(r => r.kwh !== null) ? subRows.reduce((a, r) => a + (r.kwh ?? 0), 0) : null
+  const extRowsAll: ExtRow[] = [...extRows, { key: 'total', kind: 'total', label: '使用電力合計', kwh: extTotalKwh, partial: subRows.some(r => r.partial) }]
+  const saveExtPrices = async () => {
+    if (!ps.period) return
+    setExtSaving(true)
+    try {
+      const items = Object.entries(extDraft).map(([g, v]) => ({ key: `ext_price:${g}`, value: v }))
+      const x = await saveInputs(ps.period, items)
+      setExtPrices(x.ext_prices ?? {}); setExtDraft({}); msg.success('已存單價')
+    } catch (e) { msg.error(errMsg(e, '存檔失敗')) } finally { setExtSaving(false) }
+  }
+  const extCols: ColumnsType<ExtRow> = [
+    { title: '項目', key: 'label', render: (_: unknown, r: ExtRow) => r.kind === 'meter' ? <Text style={{ paddingLeft: 12 }}>{r.label}</Text> : <Text strong>{r.label}</Text> },
+    { title: '度數（度）', key: 'kwh', width: 150, align: 'right', render: (_: unknown, r: ExtRow) => r.kwh === null
+      ? <Text type="secondary">—</Text> : <Text strong={r.kind !== 'meter'}>{fmt(r.kwh, 0)}{r.partial ? '*' : ''}</Text> },
+    { title: '單價（元／度）', key: 'price', width: 170, align: 'right', render: (_: unknown, r: ExtRow) => r.kind !== 'sub' || r.group === undefined ? null : (
+      <InputNumber size="small" min={0} step={0.01} precision={2} style={{ width: 130 }} placeholder="手動輸入"
+        value={extPriceOf(r.group)} disabled={!!data?.closed || extClosed}
+        onChange={v => setExtDraft(d => ({ ...d, [r.group as string]: typeof v === 'number' ? v : null }))} />) },
+    { title: '金額（元）', key: 'amt', width: 140, align: 'right', render: (_: unknown, r: ExtRow) => {
+      const a = r.kind === 'total' ? extTotalAmt : extAmt(r)
+      return a === null ? <Text type="secondary">—</Text> : <Text strong>{`$${a.toLocaleString('en-US')}`}</Text>
+    } },
+  ]
+
   const startRow = data?.start
   const headerExtra: ReactNode = (
     <Space wrap>
@@ -470,13 +568,13 @@ export default function UtilityReadingsPage() {
           )}
           <Spin spinning={loading}>
             {!data ? <Empty /> : !transposed ? (
-              <Table<ViewRow> size="small" bordered rowKey="key" pagination={false} dataSource={rows} columns={buildingColumns}
+              <Table<ViewRow> size="small" bordered rowKey="key" pagination={false} dataSource={rows} columns={splitGrid ? splitColumns : buildingColumns}
                 scroll={{ x: 'max-content', y: isFs ? 'calc(100vh - 330px)' : 'calc(100vh - 440px)' }}
                 locale={{ emptyText: <Empty description="本月尚無抄表資料：按「＋抄表日」、從 Excel 貼上或匯入抄錶 Sheet" /> }}
                 title={() => startRow ? (
-                  <Text type="secondary" style={{ fontSize: 12 }}>起算值＝上月最後一筆 {startRow.date}（每格下方小字＝與上一筆的差×倍率，對應 Excel「日用量」）。可在任一格直接 Ctrl+V 貼上 Excel 的一長條或一塊數字，從該格往下／往右填。</Text>
+                  <Text type="secondary" style={{ fontSize: 12 }}>起算值＝上月最後一筆 {startRow.date}{splitGrid ? '（日用量欄＝與上一筆的差×倍率，對應 Excel「日用量」）' : '（每格下方小字＝與上一筆的差×倍率，對應 Excel「日用量」）'}。可在任一格直接 Ctrl+V 貼上 Excel 的一長條或一塊數字，從該格往下／往右填。</Text>
                 ) : <Text type="warning" style={{ fontSize: 12 }}>上月沒有資料：請在最上面「上月月底起算」列輸入（或 Ctrl+V 貼上 Excel 上月月底那一列）；月用量後面有 * 表示暫以本月首末筆計算。</Text>}
-                summary={() => (
+                summary={splitGrid ? splitSummary : () => (
                   <Table.Summary fixed="top">
                     {startRow && !rows.some(r => r.isStart) && (
                       <Table.Summary.Row style={{ background: '#fafafa' }}>
@@ -501,6 +599,16 @@ export default function UtilityReadingsPage() {
                 locale={{ emptyText: <Empty description="沒有電錶" /> }} />
             )}
           </Spin>
+          {task === 'external' && data && (
+            <div style={{ marginTop: 12 }}>
+              <Space style={{ marginBottom: 8 }} wrap>
+                <Text strong style={{ color: BRAND }}>基地台小計（依電信業者）</Text>
+                <Button type="primary" size="small" disabled={!Object.keys(extDraft).length || !!data.closed || extClosed} loading={extSaving} onClick={saveExtPrices}>存單價</Button>
+                <Text type="secondary" style={{ fontSize: 12 }}>單價先手動輸入（每月每業者一個值）；金額＝度數×單價，四捨五入到元。</Text>
+              </Space>
+              <Table<ExtRow> size="small" bordered pagination={false} rowKey="key" dataSource={extRowsAll} columns={extCols} />
+            </div>
+          )}
         </Card>
 
         <MeterHistoryDrawer meterId={hist?.id ?? null} taskType={task} onClose={() => setHist(null)} getContainer={popupRoot} />
