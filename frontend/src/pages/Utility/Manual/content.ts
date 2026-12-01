@@ -175,7 +175,6 @@ export const MANUAL: Section[] = [
   {
     id: 'ch2',
     title: '2. 抄表工作台',
-    route: '/utility/readings',
     intro: '所有需要人工輸入的讀數都在這裡，依 TAB 分類，每個 TAB 的排法對應現行 Excel。',
     subs: [
       {
@@ -297,7 +296,6 @@ export const MANUAL: Section[] = [
   {
     id: 'ch3',
     title: '3. 帳單與外部資料',
-    route: '/utility/bills',
     intro: '管理部在這裡輸入台電與台水帳單、充電樁電量與營業資料。系統會驗算，確認與帳單相符。',
     subs: [
       {
@@ -370,7 +368,6 @@ export const MANUAL: Section[] = [
   {
     id: 'ch4',
     title: '4. 電錶架構 Dashboard',
-    route: '/utility/dashboard',
     intro: '以「大西瓜圖」呈現選定月份每一顆錶的用量、狀態與驗證結果，是看全局用的頁面。',
     subs: [
       {
@@ -408,7 +405,6 @@ export const MANUAL: Section[] = [
   {
     id: 'ch5',
     title: '5. 月結與請款',
-    route: '/utility/close',
     intro: '月結是把當月資料鎖定、產出請款單的最後一步。只有檢核全部通過才能月結。',
     subs: [
       {
@@ -523,7 +519,6 @@ export const MANUAL: Section[] = [
   {
     id: 'ch7',
     title: '7. 主檔設定（系統管理員）',
-    route: '/utility/settings',
     intro: '電錶、專櫃、單價、比例與參數都在主檔設定。主檔的改動一定要設定生效日。',
     subs: [
       {
