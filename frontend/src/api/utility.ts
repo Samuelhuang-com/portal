@@ -130,7 +130,7 @@ export const fetchCloseVersions = (period: string) => g<CloseVersionsResp>('/clo
 export const compareCloseVersions = (period: string, a: string, b: string) => g<CompareResp>('/close-versions/compare', { period, a, b })
 export const reopenPeriod = (period: string, reason: string) => post<{ ok: boolean }>('/reopen', { reason }, { period })
 // ── 月表輸入（依日期登打，2026-11-30）───────────────────────────────────────
-export type TaskType = 'building' | 'tenant_power' | 'tenant_water' | 'tenant_mid' | 'external' | 'water_bill'
+export type TaskType = 'building' | 'tenant_power' | 'tenant_water' | 'tenant_mid' | 'external' | 'water_bill' | 'ev'
 export interface MatrixCell {
   face: number | null; cumulative: number | null; rollover: boolean; unreadable_reason: string | null; note: string | null
   status: ReadStatus; codes: string[]; warn_text: string; source: ExcelLink | null; entered_by: string | null; entered_at: string | null

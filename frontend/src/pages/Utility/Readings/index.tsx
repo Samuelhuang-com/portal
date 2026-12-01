@@ -27,11 +27,12 @@ import {
 import { ACCENT, BRAND, ExcelRefTag, STATUS_META, StatusTag, UtilityHeader, fmt, useUtilityPeriod } from '../common'
 import MeterHistoryDrawer from '../MeterHistoryDrawer'
 import ImportSheetModal from './ImportSheetModal'
+import EvPanel from './EvPanel'
 
 const { Text } = Typography
 const TASKS: { value: TaskType; label: string }[] = [
   { value: 'building', label: '全棟' }, { value: 'tenant_power', label: '專櫃電' }, { value: 'tenant_water', label: '專櫃水' },
-  { value: 'external', label: '基地台' }, { value: 'water_bill', label: '台水計費' },
+  { value: 'external', label: '基地台' }, { value: 'water_bill', label: '台水計費' }, { value: 'ev', label: '充電椿' },
 ]
 const UNREADABLE = ['被遮蔽／無法進入', '錶面損壞', '錶已更換', '停用中', '其他（備註說明）']
 const WD = '日一二三四五六'
@@ -64,6 +65,7 @@ export default function UtilityReadingsPage() {
   const [moves, setMoves] = useState<Record<string, string>>({})
   const [deletes, setDeletes] = useState<string[]>([])
   const [hist, setHist] = useState<MatrixMeter | null>(null)
+  const [evDirty, setEvDirty] = useState(0)   // 充電椿面板未存檔筆數（切換 TAB 前提醒）
   const [cellOpen, setCellOpen] = useState<{ row: ViewRow; meter: MatrixMeter } | null>(null)
   const [pasteOpen, setPasteOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
@@ -87,7 +89,7 @@ export default function UtilityReadingsPage() {
 
   const reset = () => { setEdits({}); setAdded([]); setMoves({}); setDeletes([]) }
   const load = useCallback(() => {
-    if (!ps.period) return
+    if (!ps.period || task === 'ev') return
     setLoading(true)
     fetchMatrix(ps.period, task).then(r => { setData(r); reset() }).catch(e => msg.error(errMsg(e, '讀取失敗'))).finally(() => setLoading(false))
   }, [ps.period, task]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -110,16 +112,16 @@ export default function UtilityReadingsPage() {
     return () => { document.removeEventListener('fullscreenchange', onChange); window.removeEventListener('keydown', onKey) }
   }, [])
   useEffect(() => {   // 離開頁面前提醒未存檔
-    const h = (e: BeforeUnloadEvent) => { if (dirtyCount) { e.preventDefault(); e.returnValue = '' } }
+    const h = (e: BeforeUnloadEvent) => { if (dirtyCount || evDirty) { e.preventDefault(); e.returnValue = '' } }
     window.addEventListener('beforeunload', h); return () => window.removeEventListener('beforeunload', h)
-  }, [dirtyCount])
+  }, [dirtyCount, evDirty])
   const toggleFs = async () => {
     if (isFs) { if (document.fullscreenElement) await document.exitFullscreen().catch(() => undefined); setPseudoFs(false); return }
     try { await wrapRef.current?.requestFullscreen(); return } catch { /* 改用頁內滿版 */ }
     setPseudoFs(true)
   }
 
-  const guard = (fn: () => void) => dirtyCount
+  const guard = (fn: () => void) => dirtyCount + evDirty
     ? modal.confirm({ title: '有未存檔的修改', content: '切換後未存檔的修改會遺失，確定嗎？', getContainer: popupRoot, onOk: fn })
     : fn()
   const setTask = (t: TaskType) => guard(() => { const n = new URLSearchParams(sp); n.set('task', t); n.delete('meter'); setSp(n) })
@@ -518,6 +520,22 @@ export default function UtilityReadingsPage() {
       return a === null ? <Text type="secondary">—</Text> : <Text strong>{`$${a.toLocaleString('en-US')}`}</Text>
     } },
   ]
+
+  // 充電椿：每日用電量（資料與抄表矩陣不同，獨立面板；不呼叫 matrix API）
+  if (task === 'ev') return (
+    <ConfigProvider getPopupContainer={popupRoot}>
+      <div ref={wrapRef} style={{ position: 'relative' }}>
+        {msgCtx}
+        <UtilityHeader title="抄表工作台" sub="充電椿：每日用電量（源點平台）；存檔即寫入，與「帳單與外部資料」的充電樁每日電量相同" periodState={ps} />
+        <Card size="small" bodyStyle={{ paddingBottom: 8 }}>
+          <Space wrap style={{ marginBottom: 8 }}>
+            <Segmented value={task} onChange={v => setTask(v as TaskType)} options={TASKS} />
+          </Space>
+          <EvPanel period={ps.period} onDirtyChange={setEvDirty} />
+        </Card>
+      </div>
+    </ConfigProvider>
+  )
 
   const startRow = data?.start
   const headerExtra: ReactNode = (

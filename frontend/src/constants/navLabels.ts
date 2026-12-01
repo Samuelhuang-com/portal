@@ -267,6 +267,7 @@ export const NAV_PAGE = {
   utilityEsg:                    'ESG／KPO',            // ← route /utility/esg（utility_view）
   utilityVerify:                 'Excel 對數',          // ← route /utility/verify（utility_view）
   utilitySettings:               '主檔設定',          // ← route /utility/settings
+  utilityManual:                 '使用須知',          // ← route /utility/manual（2026-12-01，商場與飯店水電管理使用須知）
 
   // 飯店班表（本地 SQLite 模組，飯店管理 → 飯店班表）
   // ⚠️ 這裡的顯示名稱必須與 role_permissions.py PERMISSION_DEFINITIONS 的 label 一致，

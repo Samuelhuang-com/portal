@@ -274,6 +274,8 @@ export const menuItems: MenuItem[] = [
       { key: '/utility/esg', icon: <BarChartOutlined />, label: NAV_PAGE.utilityEsg, permissionKeys: ['utility_view', 'utility_read_entry', 'utility_bill_entry', 'utility_close', 'utility_admin'] },
       { key: '/utility/verify', icon: <FileSearchOutlined />, label: NAV_PAGE.utilityVerify, permissionKeys: ['utility_view', 'utility_read_entry', 'utility_bill_entry', 'utility_close', 'utility_admin'] },
       { key: '/utility/settings', icon: <SettingOutlined />, label: NAV_PAGE.utilitySettings, permissionKey: 'utility_admin' },
+      // 使用須知（2026-12-01）：放最下方，任一水電權限都能看（比照庫存使用須知，不另立 key）
+      { key: '/utility/manual', icon: <BookOutlined />, label: NAV_PAGE.utilityManual, permissionKeys: ['utility_view', 'utility_read_entry', 'utility_bill_entry', 'utility_close', 'utility_admin'] },
     ],
   },
   // ── 稽核檢查（財#3 系統建置稽核，2026-09-20 新增）────────────────────────────

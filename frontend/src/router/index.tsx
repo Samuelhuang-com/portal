@@ -152,6 +152,7 @@ import UtilityReportsPage              from '@/pages/Utility/Reports'
 import UtilityEsgPage                  from '@/pages/Utility/Esg'
 import UtilityVerifyPage               from '@/pages/Utility/Verify'
 import UtilitySettingsPage             from '@/pages/Utility/Settings'
+import UtilityManualPage               from '@/pages/Utility/Manual'
 // ── 庫存管理（2026-11-17，docs/SPEC_stock_management.md）──────────────────────
 import StockBalancePage                from '@/pages/Stock/Balance'
 import StockSettingsPage               from '@/pages/Stock/Settings'
@@ -786,6 +787,14 @@ export default function AppRouter() {
             element={
               <PermissionGuard permissionKey="utility_admin" anyOf={['utility_admin']}>
                 <UtilitySettingsPage />
+              </PermissionGuard>
+            }
+          />
+          <Route
+            path="manual"
+            element={
+              <PermissionGuard permissionKey="utility_view" anyOf={['utility_view', 'utility_read_entry', 'utility_bill_entry', 'utility_close', 'utility_admin']}>
+                <UtilityManualPage />
               </PermissionGuard>
             }
           />
