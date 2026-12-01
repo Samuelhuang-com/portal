@@ -105,7 +105,7 @@ def _file_index_dep(db: Session = Depends(get_db)) -> None:
     _refresh_file_index(db)
 
 
-from app.models.utility import UtilityAuditLog, UtilityClose, UtilityTenantPrice  # noqa: E402  專櫃單價版本與異動紀錄
+from app.models.utility import UtilityAuditLog, UtilityClose, UtilityTenantPrice, UtilityTenantWaterPrice  # noqa: E402  專櫃單價版本與異動紀錄
 
 router = APIRouter(dependencies=[Depends(_allowlist), Depends(_file_index_dep)])
 
@@ -195,7 +195,8 @@ def _task_summary(db: Session, period: str) -> list[dict]:
 ROUTE_KINDS = {
     "building": ("building", ("power", "water", "ac_box")),
     "water_bill": (None, ("water",)),
-    "tenant": ("tenant", ("tenant_power", "tenant_water")),
+    "tenant_power": ("tenant", ("tenant_power",)),   # 2026-12-01 拆分：專櫃電
+    "tenant_water": ("tenant", ("tenant_water",)),   # 2026-12-01 拆分：專櫃水
     "tenant_mid": ("tenant", ("tenant_power",)),
     "external": ("external", ("external",)),
 }
@@ -307,6 +308,7 @@ class TenantCreateIn(BaseModel):
     price_summer: Optional[float] = Field(None, ge=0)     # 夏季電費單價（手動輸入）
     price_nonsummer: Optional[float] = Field(None, ge=0)  # 非夏季電費單價（手動輸入）
     water_price: Optional[float] = Field(None, ge=0)      # 水費單價
+    water_effective_date: Optional[str] = None           # 水費生效日 YYYY-MM-DD；未填＝生效月份 1 日
 
 
 class TenantStatusIn(BaseModel):
@@ -374,7 +376,9 @@ def create_tenant(body: TenantCreateIn, db: Session = Depends(get_db), user: Use
     db.add(UtilityTenantPrice(tenant_code=code, effective_from=period,
                               price_summer=body.price_summer if (body.has_mgl or body.has_mel) else None,
                               price_nonsummer=body.price_nonsummer if (body.has_mgl or body.has_mel) else None,
-                              water_price=body.water_price if body.has_water else None, updated_by=_uname(user)))
+                              water_price=None, updated_by=_uname(user)))
+    if body.has_water:
+        _upsert_water_price(db, code, _water_eff(body.water_effective_date, period), body.water_price, _uname(user))
     db.commit()
     return {"ok": True, "created": created}
 
@@ -426,10 +430,37 @@ def set_tenant_status(tenant_code: str, body: TenantStatusIn, db: Session = Depe
 
 
 class PriceVersionIn(BaseModel):
-    effective_from: str                          # 生效月份 YYYY-MM
+    effective_from: str                          # 生效月份 YYYY-MM（僅電費；水費見 WaterPriceIn）
     price_summer: Optional[float] = Field(None, ge=0)
     price_nonsummer: Optional[float] = Field(None, ge=0)
-    water_price: Optional[float] = Field(None, ge=0)
+
+
+class WaterPriceIn(BaseModel):
+    effective_date: str                          # 生效日 YYYY-MM-DD（2026-12-01：水費可到年月日）
+    water_price: float = Field(..., ge=0)
+
+
+def _water_eff(s: Optional[str], period: str) -> date:
+    """水費生效日：未填＝生效月份 1 日；格式須為 YYYY-MM-DD。"""
+    if not s:
+        return date(int(period[:4]), int(period[5:7]), 1)
+    try:
+        return date.fromisoformat(s)
+    except ValueError:
+        raise HTTPException(422, "水費生效日格式須為 YYYY-MM-DD")
+
+
+def _upsert_water_price(db: Session, tenant_code: str, eff: date, price: Optional[float], uname: str) -> None:
+    """專櫃水單價版本：同一生效日覆寫，否則新增；寫異動紀錄。"""
+    ver = (db.query(UtilityTenantWaterPrice).filter(UtilityTenantWaterPrice.tenant_code == tenant_code,
+                                                    UtilityTenantWaterPrice.effective_date == eff).first())
+    old = None if ver is None else S.f(ver.water_price)
+    if ver is None:
+        ver = UtilityTenantWaterPrice(tenant_code=tenant_code, effective_date=eff)
+        db.add(ver)
+    ver.water_price, ver.updated_by = price, uname
+    S.audit(db, "tenant_price", tenant_code, f"水費生效 {eff.isoformat()}", old, price, "專櫃水費單價版本", uname)
+    db.flush()
 
 
 class TenantUpdateIn(BaseModel):
@@ -443,13 +474,20 @@ def _last_closed_period(db: Session) -> Optional[str]:
 
 
 def _mirror_latest_prices(db: Session, tenant_code: str, ms: list[UtilityMeter], uname: str) -> None:
-    """電錶欄位＝最新單價版本（畫面與季節判斷用）；計費一律以生效月份的版本為準。"""
+    """電錶欄位＝最新單價版本（畫面用）；計費：電依生效月份版本，水依期末抄表日（tenant_water_price_map）。"""
     last = (db.query(UtilityTenantPrice).filter(UtilityTenantPrice.tenant_code == tenant_code)
             .order_by(UtilityTenantPrice.effective_from.desc(), UtilityTenantPrice.id.desc()).first())
-    if last is None:
-        return
+    last_w = (db.query(UtilityTenantWaterPrice).filter(UtilityTenantWaterPrice.tenant_code == tenant_code)
+              .order_by(UtilityTenantWaterPrice.effective_date.desc(), UtilityTenantWaterPrice.id.desc()).first())
     for m in ms:
-        want_s, want_n = (last.water_price, last.water_price) if m.kind == "tenant_water" else (last.price_summer, last.price_nonsummer)
+        if m.kind == "tenant_water":
+            if last_w is None:
+                continue
+            want_s = want_n = last_w.water_price
+        else:
+            if last is None:
+                continue
+            want_s, want_n = last.price_summer, last.price_nonsummer
         for field, val in (("price_summer", want_s), ("price_nonsummer", want_n)):
             if S.f(getattr(m, field)) != S.f(val):
                 S.audit(db, "meter", m.code, field, S.f(getattr(m, field)), S.f(val), "專櫃單價版本（最新）", uname)
@@ -478,20 +516,38 @@ def update_tenant(tenant_code: str, body: TenantUpdateIn, db: Session = Depends(
             raise HTTPException(422, f"{closed} 已月結，單價生效月須晚於 {closed}")
         if any(m.kind == "tenant_power" for m in ms) and (p.price_summer is None or p.price_nonsummer is None):
             raise HTTPException(422, "請輸入夏季與非夏季電費單價")
-        if any(m.kind == "tenant_water" for m in ms) and p.water_price is None:
-            raise HTTPException(422, "請輸入水費單價")
         ver = (db.query(UtilityTenantPrice).filter(UtilityTenantPrice.tenant_code == tenant_code,
                                                    UtilityTenantPrice.effective_from == eff).first())
-        old = None if ver is None else f"夏 {S.f(ver.price_summer)}／非夏 {S.f(ver.price_nonsummer)}／水 {S.f(ver.water_price)}"
+        old = None if ver is None else f"夏 {S.f(ver.price_summer)}／非夏 {S.f(ver.price_nonsummer)}"
         if ver is None:
             ver = UtilityTenantPrice(tenant_code=tenant_code, effective_from=eff)
             db.add(ver)
-        ver.price_summer, ver.price_nonsummer, ver.water_price = p.price_summer, p.price_nonsummer, p.water_price
+        ver.price_summer, ver.price_nonsummer, ver.water_price = p.price_summer, p.price_nonsummer, None
         ver.updated_by = uname
         S.audit(db, "tenant_price", tenant_code, f"生效 {eff}", old,
-                f"夏 {p.price_summer}／非夏 {p.price_nonsummer}／水 {p.water_price}", "專櫃單價版本", uname)
+                f"夏 {p.price_summer}／非夏 {p.price_nonsummer}", "專櫃電費單價版本", uname)
         db.flush()
         _mirror_latest_prices(db, tenant_code, ms, uname)
+    db.commit()
+    return {"ok": True}
+
+
+@router.put("/tenants/{tenant_code}/water-price")
+def put_tenant_water_price(tenant_code: str, body: WaterPriceIn, db: Session = Depends(get_db),
+                           user: User = Depends(_need("utility_admin"))):
+    """專櫃水單價版本（生效日到年月日，2026-12-01）。改價＝新增／覆寫該生效日的版本；已月結月份不可生效。"""
+    ms = db.query(UtilityMeter).filter(UtilityMeter.tenant_code == tenant_code).all()
+    if not ms:
+        raise HTTPException(404, f"找不到專櫃 {tenant_code}")
+    if not any(m.kind == "tenant_water" for m in ms):
+        raise HTTPException(422, f"專櫃 {tenant_code} 沒有水錶")
+    eff = _water_eff(body.effective_date, "")
+    closed = _last_closed_period(db)
+    if closed and eff.strftime("%Y-%m") <= closed:
+        raise HTTPException(422, f"{closed} 已月結，水費生效日須晚於 {closed} 月")
+    uname = _uname(user)
+    _upsert_water_price(db, tenant_code, eff, body.water_price, uname)
+    _mirror_latest_prices(db, tenant_code, ms, uname)
     db.commit()
     return {"ok": True}
 
@@ -502,6 +558,7 @@ class TenantMeterAddIn(BaseModel):
     price_summer: Optional[float] = Field(None, ge=0)
     price_nonsummer: Optional[float] = Field(None, ge=0)
     water_price: Optional[float] = Field(None, ge=0)
+    water_effective_date: Optional[str] = None   # 水費生效日 YYYY-MM-DD；未填＝生效月份 1 日
 
 
 @router.put("/tenants/{tenant_code}/meters")
@@ -554,23 +611,22 @@ def add_tenant_meters(tenant_code: str, body: TenantMeterAddIn, db: Session = De
         db.add(m)
         S.audit(db, "meter", code, "create", None, period, f"為既有專櫃新增電錶 {k}", uname)
         created.append(code)
-    # 單價版本：同月份覆寫新增的部分，其餘沿用生效月份前最近的版本，避免其他電錶單價被清空
-    ver = db.query(UtilityTenantPrice).filter(UtilityTenantPrice.tenant_code == tenant_code,
-                                              UtilityTenantPrice.effective_from == period).first()
-    prev = (db.query(UtilityTenantPrice).filter(UtilityTenantPrice.tenant_code == tenant_code,
-                                                UtilityTenantPrice.effective_from <= period)
-            .order_by(UtilityTenantPrice.effective_from.desc(), UtilityTenantPrice.id.desc()).first())
-    if ver is None:
-        ver = UtilityTenantPrice(tenant_code=tenant_code, effective_from=period, updated_by=uname,
-                                 price_summer=prev.price_summer if prev else None,
-                                 price_nonsummer=prev.price_nonsummer if prev else None,
-                                 water_price=prev.water_price if prev else None)
-        db.add(ver)
+    # 單價版本：電費依生效月份（同月覆寫，其餘沿用生效月前最近版本）；水費依生效日（獨立表）
     if power:
+        ver = db.query(UtilityTenantPrice).filter(UtilityTenantPrice.tenant_code == tenant_code,
+                                                  UtilityTenantPrice.effective_from == period).first()
+        prev = (db.query(UtilityTenantPrice).filter(UtilityTenantPrice.tenant_code == tenant_code,
+                                                    UtilityTenantPrice.effective_from <= period)
+                .order_by(UtilityTenantPrice.effective_from.desc(), UtilityTenantPrice.id.desc()).first())
+        if ver is None:
+            ver = UtilityTenantPrice(tenant_code=tenant_code, effective_from=period, updated_by=uname,
+                                     price_summer=prev.price_summer if prev else None,
+                                     price_nonsummer=prev.price_nonsummer if prev else None, water_price=None)
+            db.add(ver)
         ver.price_summer, ver.price_nonsummer = body.price_summer, body.price_nonsummer
+        ver.updated_by, ver.updated_at = uname, datetime.now()
     if water:
-        ver.water_price = body.water_price
-    ver.updated_by, ver.updated_at = uname, datetime.now()
+        _upsert_water_price(db, tenant_code, _water_eff(body.water_effective_date, period), body.water_price, uname)
     db.flush()
     _mirror_latest_prices(db, tenant_code, db.query(UtilityMeter).filter(UtilityMeter.tenant_code == tenant_code).all(), uname)
     db.commit()
@@ -586,6 +642,8 @@ def tenant_history(tenant_code: str, db: Session = Depends(get_db)):
         raise HTTPException(404, f"找不到專櫃 {tenant_code}")
     versions = (db.query(UtilityTenantPrice).filter(UtilityTenantPrice.tenant_code == tenant_code)
                 .order_by(UtilityTenantPrice.effective_from.desc(), UtilityTenantPrice.id.desc()).all())
+    water_versions = (db.query(UtilityTenantWaterPrice).filter(UtilityTenantWaterPrice.tenant_code == tenant_code)
+                      .order_by(UtilityTenantWaterPrice.effective_date.desc(), UtilityTenantWaterPrice.id.desc()).all())
     codes = [m.code for m in ms]
     logs = (db.query(UtilityAuditLog)
             .filter(UtilityAuditLog.entity.in_(["meter", "tenant_price"]),
@@ -593,9 +651,12 @@ def tenant_history(tenant_code: str, db: Session = Depends(get_db)):
             .order_by(UtilityAuditLog.at.desc(), UtilityAuditLog.id.desc()).limit(300).all())
     return {
         "versions": [{"id": v.id, "effective_from": v.effective_from, "price_summer": S.f(v.price_summer),
-                      "price_nonsummer": S.f(v.price_nonsummer), "water_price": S.f(v.water_price),
+                      "price_nonsummer": S.f(v.price_nonsummer),
                       "updated_by": v.updated_by, "updated_at": v.updated_at.isoformat() if v.updated_at else None}
                      for v in versions],
+        "water_versions": [{"id": w.id, "effective_date": w.effective_date.isoformat(), "water_price": S.f(w.water_price),
+                            "updated_by": w.updated_by, "updated_at": w.updated_at.isoformat() if w.updated_at else None}
+                           for w in water_versions],
         "changes": [{"at": l.at.isoformat() if l.at else None, "entity": l.entity, "entity_id": l.entity_id,
                      "field": l.field, "old_value": l.old_value, "new_value": l.new_value, "reason": l.reason,
                      "user_name": l.user_name} for l in logs],
@@ -667,7 +728,8 @@ async def matrix_import_commit(period: str = Form(...), sheet: Optional[str] = F
 
 
 # ── 單支錶的歷史度數（抄表工作台點錶號，2026-11-30 09:16） ──────────────────────
-HISTORY_TASKS = {"building": ("building",), "tenant": ("tenant", "tenant_mid"), "tenant_mid": ("tenant", "tenant_mid"),
+HISTORY_TASKS = {"building": ("building",), "tenant_power": ("tenant_power", "tenant_mid"), "tenant_water": ("tenant_water",),
+                 "tenant_mid": ("tenant_power", "tenant_mid"),
                  "external": ("external",), "water_bill": ("water_bill",)}
 
 

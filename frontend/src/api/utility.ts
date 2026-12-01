@@ -130,7 +130,7 @@ export const fetchCloseVersions = (period: string) => g<CloseVersionsResp>('/clo
 export const compareCloseVersions = (period: string, a: string, b: string) => g<CompareResp>('/close-versions/compare', { period, a, b })
 export const reopenPeriod = (period: string, reason: string) => post<{ ok: boolean }>('/reopen', { reason }, { period })
 // ── 月表輸入（依日期登打，2026-11-30）───────────────────────────────────────
-export type TaskType = 'building' | 'tenant' | 'tenant_mid' | 'external' | 'water_bill'
+export type TaskType = 'building' | 'tenant_power' | 'tenant_water' | 'tenant_mid' | 'external' | 'water_bill'
 export interface MatrixCell {
   face: number | null; cumulative: number | null; rollover: boolean; unreadable_reason: string | null; note: string | null
   status: ReadStatus; codes: string[]; warn_text: string; source: ExcelLink | null; entered_by: string | null; entered_at: string | null
@@ -170,26 +170,33 @@ export interface TenantGroup { tenant_code: string; brand_name: string | null; a
 export interface TenantCreateBody {
   tenant_code: string; brand_name: string | null; period: string; has_mgl: boolean; has_mel: boolean; has_water: boolean
   price_summer: number | null; price_nonsummer: number | null; water_price: number | null
+  water_effective_date?: string | null   // 水費生效日 YYYY-MM-DD（2026-12-01）；未填＝生效月份 1 日
 }
 export const fetchTenants = () => g<TenantGroup[]>('/tenants')
 export const createTenant = (body: TenantCreateBody) => post<{ ok: boolean; created: string[] }>('/tenants', body)
 export const setTenantStatus = (code: string, active_to: string | null) =>
   put<{ ok: boolean }>(`/tenants/${encodeURIComponent(code)}/status`, { active_to })
 export interface TenantPriceVersion {
-  id: number; effective_from: string; price_summer: number | null; price_nonsummer: number | null; water_price: number | null
+  id: number; effective_from: string; price_summer: number | null; price_nonsummer: number | null
   updated_by: string | null; updated_at: string | null
+}
+export interface TenantWaterVersion {
+  id: number; effective_date: string; water_price: number | null; updated_by: string | null; updated_at: string | null
 }
 export interface TenantChange {
   at: string | null; entity: string; entity_id: string; field: string | null; old_value: string | null; new_value: string | null
   reason: string | null; user_name: string | null
 }
-export interface TenantHistory { versions: TenantPriceVersion[]; changes: TenantChange[] }
+export interface TenantHistory { versions: TenantPriceVersion[]; water_versions: TenantWaterVersion[]; changes: TenantChange[] }
 export interface TenantUpdateBody {
   brand_name?: string | null
-  price?: { effective_from: string; price_summer: number | null; price_nonsummer: number | null; water_price: number | null } | null
+  price?: { effective_from: string; price_summer: number | null; price_nonsummer: number | null } | null
 }
 export const fetchTenantHistory = (code: string) => g<TenantHistory>(`/tenants/${encodeURIComponent(code)}/history`)
-export interface TenantMeterAddBody { kinds: string[]; period: string; price_summer?: number | null; price_nonsummer?: number | null; water_price?: number | null }
+export interface TenantMeterAddBody { kinds: string[]; period: string; price_summer?: number | null; price_nonsummer?: number | null; water_price?: number | null; water_effective_date?: string | null }
+export interface WaterPriceBody { effective_date: string; water_price: number }
+export const saveTenantWaterPrice = (code: string, body: WaterPriceBody) =>
+  put<{ ok: boolean }>(`/tenants/${encodeURIComponent(code)}/water-price`, body)
 export const addTenantMeters = (code: string, body: TenantMeterAddBody) =>
   put<{ ok: boolean; created: string[] }>(`/tenants/${encodeURIComponent(code)}/meters`, body)
 export const reorderTenants = (codes: string[]) => put<{ ok: boolean }>('/tenants-order', { codes })

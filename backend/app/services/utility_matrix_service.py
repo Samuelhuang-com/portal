@@ -20,15 +20,16 @@ from sqlalchemy.orm import Session
 from app.models.utility import UtilityClose, UtilityMeter, UtilityReading, UtilitySession
 from app.services import utility_service as S
 
-TASKS = ["building", "tenant", "tenant_mid", "external", "water_bill"]
+TASKS = ["building", "tenant_power", "tenant_water", "tenant_mid", "external", "water_bill"]
 ROUTE_KINDS = {
     "building": ("building", ("power", "water", "ac_box")),
     "water_bill": (None, ("water",)),
-    "tenant": ("tenant", ("tenant_power", "tenant_water")),
+    "tenant_power": ("tenant", ("tenant_power",)),   # 2026-12-01 拆分：專櫃電（MGL／MEL）
+    "tenant_water": ("tenant", ("tenant_water",)),   # 2026-12-01 拆分：專櫃水
     "tenant_mid": ("tenant", ("tenant_power",)),
     "external": ("external", ("external",)),
 }
-SUGGEST_DEFAULT = {"building": "1,15,25,L", "tenant": "25", "tenant_mid": "15", "external": "25", "water_bill": "L"}
+SUGGEST_DEFAULT = {"building": "1,15,25,L", "tenant_power": "25", "tenant_water": "25", "tenant_mid": "15", "external": "25", "water_bill": "L"}
 SHEET_CODE_ALIAS = {"泰市場另接": "THAI-EXT"}
 WATER_COLS = {"BA": "W-TOTAL", "BC": "W-MALL", "BE": "W-HOTEL", "BG": "W-THAI"}
 WEEKDAYS = "一二三四五六日"

@@ -1,6 +1,6 @@
 /**
  * 商場與飯店水電管理 › 主檔設定（SPEC §4.7）
- * TAB：電錶主檔（倍率、最大值、單價、收費群組、抄表順序）／三段式電費單價（依台電公告，依生效月份）／計算參數（依生效月份）／現行 Excel 檔／異動紀錄
+ * TAB：電錶主檔（倍率、最大值、單價、收費群組、抄表順序）／專櫃電主檔／專櫃水主檔（2026-12-01 拆分；水費依生效日）／三段式電費單價（依台電公告，依生效月份）／計算參數（依生效月份）／現行 Excel 檔／異動紀錄
  */
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -22,13 +22,15 @@ import TenantMaster from './TenantMaster'
 export default function UtilitySettingsPage() {
   const ps = useUtilityPeriod()
   const [sp, setSp] = useSearchParams()
-  const tab = sp.get('tab') || 'meters'
+  // 舊連結 tab=tenants 併入專櫃電主檔
+  const tab = (sp.get('tab') === 'tenants' ? 'tenants_power' : sp.get('tab')) || 'meters'
   return (
     <div>
       <UtilityHeader title="主檔設定" sub="電錶主檔、計算參數、現行 Excel、異動紀錄" periodState={ps} />
       <Tabs activeKey={tab} onChange={k => { const n = new URLSearchParams(sp); n.set('tab', k); setSp(n) }} destroyInactiveTabPane items={[
         { key: 'meters', label: '電錶主檔', children: <Meters /> },
-        { key: 'tenants', label: '專櫃主檔', children: <TenantMaster period={ps.period} /> },
+        { key: 'tenants_power', label: '專櫃電主檔', children: <TenantMaster period={ps.period} kind="power" /> },
+        { key: 'tenants_water', label: '專櫃水主檔', children: <TenantMaster period={ps.period} kind="water" /> },
         { key: 'tou', label: '三段式電費單價', children: <TouPrices period={ps.period} /> },
         { key: 'params', label: '計算參數', children: <Params period={ps.period} /> },
         { key: 'files', label: '現行 Excel 檔', children: <Files period={ps.period} /> },

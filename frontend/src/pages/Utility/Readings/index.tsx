@@ -3,7 +3,7 @@
  *
  * 依日期登打：不預先開日期，「＋抄表日」或貼上／匯入時才建立；月用量＝本月最後一筆 − 上月最後一筆。
  * 全棟：列＝日期、欄＝電錶（欄序與現行 Excel 抄錶 Sheet 相同），格子下方小字為與上一筆的差（＝Excel「日用量」）。
- * 專櫃：列＝專櫃，欄＝抄表日×電錶（MGL／MEL／水，同現行 Excel 1MGL 1MEL 排法；2026-11-30 17:30）；可貼上 Excel 一欄或一塊，抄表日可改。
+ * 專櫃電：列＝專櫃，欄＝抄表日×電錶（MGL／MEL，同現行 Excel 1MGL 1MEL 排法）；專櫃水：列＝專櫃，欄＝抄表日×水錶（2026-12-01 拆分，各自獨立場次）。可貼上 Excel 一欄或一塊，抄表日可改。
  * 基地台／台水：列＝電錶、欄＝日期（錶多日期少）。
  * 從 Excel 貼上整塊（抄錶 Sheet、空調箱電表 Sheet 原樣，或依畫面欄序）；匯入抄錶 Sheet（上傳→預覽→確認）。
  * 存檔即驗證（V-R）；雙擊格子看明細與設定已歸零／無法抄讀／備註；點錶號看歷史長條圖。
@@ -30,7 +30,7 @@ import ImportSheetModal from './ImportSheetModal'
 
 const { Text } = Typography
 const TASKS: { value: TaskType; label: string }[] = [
-  { value: 'building', label: '全棟' }, { value: 'tenant', label: '專櫃' },
+  { value: 'building', label: '全棟' }, { value: 'tenant_power', label: '專櫃電' }, { value: 'tenant_water', label: '專櫃水' },
   { value: 'external', label: '基地台' }, { value: 'water_bill', label: '台水計費' },
 ]
 const UNREADABLE = ['被遮蔽／無法進入', '錶面損壞', '錶已更換', '停用中', '其他（備註說明）']
@@ -52,7 +52,9 @@ const suffixRank = (s: string) => (s === 'MGL' ? 0 : s === 'MEL' ? 1 : s === '�
 export default function UtilityReadingsPage() {
   const ps = useUtilityPeriod()
   const [sp, setSp] = useSearchParams()
-  const task = (sp.get('task') as TaskType) || 'building'
+  // 2026-12-01：專櫃拆成專櫃電／專櫃水；舊連結 tenant_mid（季節加抄，僅電）併入專櫃電
+  const rawTask = (sp.get('task') as TaskType) || 'building'
+  const task: TaskType = rawTask === 'tenant_mid' ? 'tenant_power' : rawTask
   const focusMeter = sp.get('meter')
   const [data, setData] = useState<MatrixResp | null>(null)
   const [loading, setLoading] = useState(false)
@@ -78,7 +80,7 @@ export default function UtilityReadingsPage() {
   const splitGrid = task === 'external' || task === 'water_bill'
   const unitLabel = task === 'water_bill' ? 'M³' : '度'
   const transposed = task !== 'building' && !splitGrid
-  const tenantGrid = task === 'tenant'   // 專櫃：列＝專櫃、欄＝抄表日×電錶
+  const tenantGrid = task === 'tenant_power' || task === 'tenant_water'   // 專櫃電／專櫃水：列＝專櫃、欄＝抄表日×電錶（電：MGL／MEL；水：水）
 
   const dirtyCount = useMemo(() => Object.values(edits).reduce((a, r) => a + Object.keys(r).length, 0)
     + added.length + Object.keys(moves).length + deletes.length, [edits, added, moves, deletes])

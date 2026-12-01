@@ -28,7 +28,8 @@ METER_KINDS = ("power", "water", "ac_box", "tenant_power", "tenant_water", "exte
 SIDES = ("shared", "mall", "hotel", "external")
 TASK_TYPES = (
     "building",      # 全棟定期抄表（1、15、25 日、月底）
-    "tenant",        # 專櫃抄表（25 日）
+    "tenant_power",  # 專櫃電抄表（25 日；2026-12-01 由 tenant 拆分）
+    "tenant_water",  # 專櫃水抄表（25 日；2026-12-01 由 tenant 拆分）
     "tenant_mid",    # 專櫃季節切換加抄（5/15、10/15）
     "external",      # 基地台抄表（25 日）
     "water_bill",    # 台水計費讀數（飯店抄，帳單迄日）
@@ -250,3 +251,18 @@ class UtilityTenantPrice(Base):
     water_price     = Column(Numeric(10, 4), nullable=True)
     updated_by      = Column(String(120), nullable=True)
     updated_at      = Column(DateTime, nullable=False, server_default=func.now())
+
+
+class UtilityTenantWaterPrice(Base):
+    """專櫃水單價版本：生效日到「年月日」（2026-12-01 裁示，獨立於電費的月份版本）。
+    計費：依該期「期末抄表日」取生效日不晚於它的最新版本。"""
+    __tablename__ = "utility_tenant_water_prices"
+
+    id              = Column(Integer, primary_key=True, autoincrement=True)
+    tenant_code     = Column(String(40), nullable=False, index=True)
+    effective_date  = Column(Date, nullable=False, comment="生效日 YYYY-MM-DD")
+    water_price     = Column(Numeric(10, 4), nullable=True)
+    updated_by      = Column(String(120), nullable=True)
+    updated_at      = Column(DateTime, nullable=False, server_default=func.now())
+
+    __table_args__ = (UniqueConstraint("tenant_code", "effective_date", name="uq_tenant_water_price_from"),)

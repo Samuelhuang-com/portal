@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.models.utility import (
     UtilityAuditLog, UtilityBill, UtilityClose, UtilityEvDaily, UtilityExcelCheckpoint, UtilityMeter, UtilityTenantPrice,
-    UtilityMonthlyInput, UtilityParam, UtilityReading, UtilitySession,
+    UtilityMonthlyInput, UtilityParam, UtilityReading, UtilitySession, UtilityTenantWaterPrice,
 )
 from app.services import utility_calc_service as calc
 
@@ -58,12 +58,13 @@ DEFAULT_PARAMS: list[tuple[str, Any, str]] = [
     ("thr_water_pct", 0.05, "驗證：商場＋飯店水錶與總水錶差異比例警示"),
     # 建議抄表日（2026-11-30）：只提醒、不強制；逗號分隔日數，L＝月底
     ("suggest_days.building", "1,15,25,L", "建議抄表日：全棟定期抄表（L＝月底）"),
-    ("suggest_days.tenant", "25", "建議抄表日：專櫃抄表"),
+    ("suggest_days.tenant_power", "25", "建議抄表日：專櫃電抄表"),
+    ("suggest_days.tenant_water", "25", "建議抄表日：專櫃水抄表"),
     ("suggest_days.tenant_mid", "15", "建議抄表日：專櫃季節切換加抄（僅 5、10 月）"),
     ("suggest_days.external", "25", "建議抄表日：基地台抄表"),
     ("suggest_days.water_bill", "L", "建議抄表日：台水計費讀數"),
 ]
-TEXT_PARAMS = {"second_calibration", "power_tail_to", "esg_tail_to", "suggest_days.building", "suggest_days.tenant",
+TEXT_PARAMS = {"second_calibration", "power_tail_to", "esg_tail_to", "suggest_days.building", "suggest_days.tenant_power", "suggest_days.tenant_water",
                "suggest_days.tenant_mid", "suggest_days.external", "suggest_days.water_bill"}
 
 INPUT_FIELDS: list[tuple[str, str]] = [
@@ -99,7 +100,7 @@ TOU_BANDS = [
 ]
 
 TASK_LABELS = {
-    "building": "全棟定期抄表", "tenant": "專櫃抄表", "tenant_mid": "專櫃季節切換加抄",
+    "building": "全棟定期抄表", "tenant_power": "專櫃電抄表", "tenant_water": "專櫃水抄表", "tenant_mid": "專櫃季節切換加抄",
     "external": "基地台抄表", "water_bill": "台水計費讀數（飯店）",
 }
 
@@ -339,10 +340,25 @@ def tenant_price_map(db: Session, period: str) -> dict[str, tuple[Optional[float
         v = latest.get(m.tenant_code)
         if v is None:
             continue
-        if m.kind == "tenant_water":
-            out[m.code] = (f(v.water_price), f(v.water_price))
-        elif m.kind == "tenant_power":
+        if m.kind == "tenant_power":   # 2026-12-01：水費單價改由 utility_tenant_water_prices 管理（日期生效）
             out[m.code] = (f(v.price_summer), f(v.price_nonsummer))
+    return out
+
+
+def tenant_water_price_map(db: Session, period: str) -> dict[str, Optional[float]]:
+    """專櫃水單價：每個專櫃在該期適用的單價＝生效日不晚於「期末抄表日」的最新版本（2026-12-01 裁示）。
+    該期沒有專櫃水月底場次時，以該月最後一天為期末抄表日。"""
+    end_s = month_end_session(db, period, "tenant_water")
+    if end_s is not None:
+        ref = end_s.read_date
+    else:
+        y, mth = int(period[:4]), int(period[5:7])
+        ref = date(y, mth, calendar.monthrange(y, mth)[1])
+    rows = (db.query(UtilityTenantWaterPrice).filter(UtilityTenantWaterPrice.effective_date <= ref)
+            .order_by(UtilityTenantWaterPrice.effective_date.desc(), UtilityTenantWaterPrice.id.desc()).all())
+    out: dict[str, Optional[float]] = {}
+    for r in rows:
+        out.setdefault(r.tenant_code, f(r.water_price))
     return out
 
 
@@ -410,8 +426,8 @@ def build_calc_input(db: Session, period: str) -> calc.CalcInput:
     usage.update(meter_usage(db, period, "building", water_meters))
 
     # 專櫃電：含季節切換加抄的分段
-    end_s = month_end_session(db, period, "tenant")
-    prev_s = month_end_session(db, prev_period(period), "tenant")
+    end_s = month_end_session(db, period, "tenant_power")
+    prev_s = month_end_session(db, prev_period(period), "tenant_power")
     mid_s = None   # 2026-11-30 裁示：專櫃季節加抄不納入計費；季節一律依月底讀數的抄表日判斷（tenant_mid 資料已移除）
     cur, prv, mid = _readings_by_meter(db, end_s), _readings_by_meter(db, prev_s), _readings_by_meter(db, mid_s)
     segs: list[calc.TenantSegment] = []
@@ -459,14 +475,16 @@ def build_calc_input(db: Session, period: str) -> calc.CalcInput:
         overrides[r.key.split(":", 1)[1]] = f(r.value_num)
 
     # 專櫃水
-    tw_usage = meter_usage(db, period, "tenant", by_kind.get("tenant_water", []))
+    tw_usage = meter_usage(db, period, "tenant_water", by_kind.get("tenant_water", []))
+    tw_price = tenant_water_price_map(db, period)
     tw_groups: dict[str, dict] = {}
     for mt in by_kind.get("tenant_water", []):
         use = tw_usage.get(mt.code)
         if use is None:
             continue
         gname = mt.billing_group or mt.code
-        g = tw_groups.setdefault(gname, {"code": gname, "usage": 0.0, "price": _pn(mt) or 0.0,
+        wp = tw_price.get(mt.tenant_code) if mt.tenant_code else None
+        g = tw_groups.setdefault(gname, {"code": gname, "usage": 0.0, "price": (wp if wp is not None else _pn(mt)) or 0.0,
                                          "is_thai": mt.group_key == "thai_water"})
         g["usage"] += use
 
