@@ -327,7 +327,13 @@ function CaseDetailDrawer({
       width={520}
       destroyOnClose
     >
-      <Descriptions column={1} bordered size="small" labelStyle={{ width: 120, fontWeight: 500, background: '#f8f9fb' }}>
+      <Descriptions
+        column={1}
+        bordered
+        size="small"
+        labelStyle={{ width: 120, minWidth: 120, fontWeight: 500, background: '#f8f9fb', whiteSpace: 'nowrap' }}
+        contentStyle={{ minWidth: 0, whiteSpace: 'normal', wordBreak: 'break-word', overflowWrap: 'anywhere' }}
+      >
         <Descriptions.Item label="報修編號">{caseData.case_no || '-'}</Descriptions.Item>
         <Descriptions.Item label="標題"><strong>{caseData.title || '-'}</strong></Descriptions.Item>
         <Descriptions.Item label="報修人姓名">{caseData.reporter_name || '-'}</Descriptions.Item>

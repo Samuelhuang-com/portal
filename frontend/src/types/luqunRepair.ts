@@ -291,6 +291,17 @@ export interface FeeTotals {
   deduction_counter: number
 }
 
+export interface FeeSplitRow {
+  mall_outsource:      number   // 商場委外
+  mall_self:           number   // 商場自行維修
+  counter_outsource:   number   // 專櫃委外（報修類型＝專櫃）
+  counter_self:        number   // 專櫃自行維修
+  deduction_outsource: number   // 專櫃扣款（依委外：維修比例拆分之委外部分）
+  deduction_self:      number   // 專櫃扣款（依委外：維修比例拆分之自行部分）
+  ratio_outsource:     number | null   // 專櫃委外 ÷ 扣款委外 × 100
+  ratio_self:          number | null   // 專櫃自行 ÷ 扣款自行 × 100
+}
+
 export interface FeeStatsData {
   year:            number
   monthly_totals:  Record<number, FeeMonthRow>   // key = 1..12
@@ -299,4 +310,6 @@ export interface FeeStatsData {
   grand_total:     number
   monthly_detail:  Record<string, RepairCase[]>   // key = "{m}_{fk}"
   fee_labels:      Record<FeeKey, string>
+  fee_split:       Record<number, FeeSplitRow>   // 圖二版型，key = 1..12
+  fee_split_annual: FeeSplitRow
 }

@@ -1176,6 +1176,48 @@ FEE_LABELS = {
 }
 
 
+# ═════════════════════════════════════════════════════════════════════════════
+# 8-1. 金額統計（圖二版型）：商場／專櫃 × 委外／自行維修
+#   專櫃 = 報修類型「專櫃」，其餘歸商場。
+#   扣款費用：每筆已完成且有專櫃名稱的案件，依該案「委外費用 : 維修費用」比例拆分；
+#   兩者皆為 0 時整筆歸自行維修。
+# ═════════════════════════════════════════════════════════════════════════════
+
+FEE_SPLIT_KEYS = [
+    "mall_outsource", "mall_self",
+    "counter_outsource", "counter_self",
+    "deduction_outsource", "deduction_self",
+]
+
+
+def _case_split(c: "RepairCase") -> dict[str, float]:
+    """單一案件在六個切分欄位的金額。"""
+    prefix = "counter" if c.repair_type == "專櫃" else "mall"
+    res = {k: 0.0 for k in FEE_SPLIT_KEYS}
+    res[f"{prefix}_outsource"] = float(c.outsource_fee or 0)
+    res[f"{prefix}_self"] = float(c.maintenance_fee or 0)
+    if is_completed(c.status) and getattr(c, "deduction_counter_name", "") and c.deduction_fee > 0:
+        base = (c.outsource_fee or 0) + (c.maintenance_fee or 0)
+        ratio = c.outsource_fee / base if base > 0 else 0.0
+        res["deduction_outsource"] = c.deduction_fee * ratio
+        res["deduction_self"] = c.deduction_fee * (1 - ratio)
+    return res
+
+
+def _with_ratios(d: dict) -> dict:
+    """支出比例（%）：專櫃委外 ÷ 扣款委外、專櫃自行 ÷ 扣款自行；分母為 0 時回 None。"""
+    out = dict(d)
+    out["ratio_outsource"] = (
+        round(d["counter_outsource"] / d["deduction_outsource"] * 100, 2)
+        if d["deduction_outsource"] else None
+    )
+    out["ratio_self"] = (
+        round(d["counter_self"] / d["deduction_self"] * 100, 2)
+        if d["deduction_self"] else None
+    )
+    return out
+
+
 def compute_fee_stats(all_cases: list[RepairCase], year: int) -> dict:
     """
     金額統計：4 項費用 × 12 個月的交叉表。
@@ -1227,6 +1269,29 @@ def compute_fee_stats(all_cases: list[RepairCase], year: int) -> dict:
             if cases_with_fee:
                 monthly_detail[f"{m}_{fk}"] = [c.to_dict() for c in cases_with_fee]
 
+    # ── 圖二版型：商場／專櫃 × 委外／自行維修（扣款依比例拆分）──────────────
+    fee_split: dict[int, dict] = {}
+    for m in range(1, 13):
+        mc_split = filter_cases(all_cases, year, m)
+        sums = {k: 0.0 for k in FEE_SPLIT_KEYS}
+        split_cases: dict[str, list] = {k: [] for k in FEE_SPLIT_KEYS}
+        for c in mc_split:
+            parts = _case_split(c)
+            for k in FEE_SPLIT_KEYS:
+                if parts[k] > 0:
+                    sums[k] += parts[k]
+                    d = c.to_dict()
+                    d["amount"] = round(parts[k], 2)
+                    split_cases[k].append(d)
+        for k in FEE_SPLIT_KEYS:
+            if split_cases[k]:
+                split_cases[k].sort(key=lambda d: d["amount"], reverse=True)
+                monthly_detail[f"{m}_{k}"] = split_cases[k]
+        fee_split[m] = _with_ratios({k: round(v, 2) for k, v in sums.items()})
+    fee_split_annual = _with_ratios({
+        k: round(sum(fee_split[m][k] for m in range(1, 13)), 2) for k in FEE_SPLIT_KEYS
+    })
+
     # 全年唯一扣款專櫃家數（跨月去重，不能直接加總各月；只計已完成案件）
     _annual_fee_stores: set[str] = set()
     _year_cases_all = filter_cases(all_cases, year, None)
@@ -1261,6 +1326,8 @@ def compute_fee_stats(all_cases: list[RepairCase], year: int) -> dict:
         "grand_total": grand_total,
         "monthly_detail": monthly_detail,  # {"{m}_{fk}": [case, ...]}
         "fee_labels": FEE_LABELS,
+        "fee_split": fee_split,  # {month: {split_key..., ratio_outsource, ratio_self}}
+        "fee_split_annual": fee_split_annual,
     }
 
 
