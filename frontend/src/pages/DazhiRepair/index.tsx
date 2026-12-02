@@ -1252,150 +1252,93 @@ function RepairTypeTab({ year, month }: { year: number; month: number | null }) 
 
       {/* ── 柏拉圖 ── */}
       {(() => {
-        const sorted = [...data.rows]
-          .filter(r => r.row_total > 0)
-          .sort((a, b) => b.row_total - a.row_total)
-        const grandTotal = sorted.reduce((s, r) => s + r.row_total, 0)
-        let running = 0
-        const paretoData = sorted.map(r => {
-          running += r.row_total
-          return {
-            type: r.type,
-            count: r.row_total,
-            cumPct: grandTotal > 0 ? Math.round(running / grandTotal * 100) : 0,
-          }
+        // 2026-12-02：網頁改為「類別 × 月份」堆疊長條圖（與 PPT 3.3 同口徑：1～聚焦月、依該期件數取前 6 類＋其他）
+        const BAR_PALETTE = ['#1B3A5C', '#4BA8E8', '#2E6E9E', '#8FC9F0', '#5B7A99', '#B7D7EE']
+        const BAR_LIGHT = new Set(['#8FC9F0', '#B7D7EE', '#D9DEE5'])
+        const barMonths = Array.from({ length: focusM ?? 12 }, (_, i) => i + 1)
+        const barRows = data.rows
+          .map(r => ({ r, t: barMonths.reduce((s, m) => s + (r.monthly?.[m] ?? 0), 0) }))
+          .filter(x => x.t > 0)
+          .sort((a, b) => b.t - a.t)
+          .map(x => x.r)
+        const topRows = barRows.slice(0, 6)
+        const restRows = barRows.slice(6)
+        const barSeries = [
+          ...topRows.map((r, i) => ({ key: `s${i}`, name: r.type, color: BAR_PALETTE[i] })),
+          ...(restRows.length ? [{ key: 'sOther', name: '其他', color: '#D9DEE5' }] : []),
+        ]
+        const barData = barMonths.map(m => {
+          const row: Record<string, number | string> = { month: `${m}月` }
+          topRows.forEach((r, i) => { row[`s${i}`] = r.monthly?.[m] ?? 0 })
+          if (restRows.length) row.sOther = restRows.reduce((s, r) => s + (r.monthly?.[m] ?? 0), 0)
+          row.total = barSeries.reduce((s, sr) => s + Number(row[sr.key] ?? 0), 0)
+          return row
         })
-        const maxCount = sorted[0]?.row_total ?? 1
 
-        // 摘要卡數據
-        const top3Pct    = paretoData[2]?.cumPct ?? 0
-        const reach80Idx = paretoData.findIndex(d => d.cumPct >= 80)
-        const reach80Cnt = reach80Idx >= 0 ? reach80Idx + 1 : paretoData.length
-        const topType    = sorted[0]?.type ?? '—'
-        const topCount   = sorted[0]?.row_total ?? 0
-        const topPct     = grandTotal > 0 ? Math.round(topCount / grandTotal * 100) : 0
+        const barTotal = barData.reduce((s, r) => s + Number(r.total), 0)
+        const monthAvg = barMonths.length ? Math.round(barTotal / barMonths.length * 10) / 10 : 0
+        const peakRow = barData.reduce<Record<string, number | string> | null>(
+          (best, r) => (!best || Number(r.total) > Number(best.total) ? r : best), null)
+        const peakMonthLabel = peakRow ? String(peakRow.month) : '—'
+        const peakTotal = peakRow ? Number(peakRow.total) : 0
+        const topCatName = barRows[0]?.type ?? '—'
+        const topCatCount = barRows[0] ? barMonths.reduce((s, m) => s + (barRows[0].monthly?.[m] ?? 0), 0) : 0
+        const topCatPct = barTotal > 0 ? Math.round(topCatCount / barTotal * 100) : 0
 
         return (
           <Card
-            title="柏拉圖分析（年度報修類型）"
+            title="類別每月長條圖（年度報修類型）"
             size="small"
             style={{ marginBottom: 20 }}
           >
-            {/* 摘要卡 */}
+            {/* 摘要卡（長條圖口徑：1～聚焦月） */}
             <Row gutter={12} style={{ marginBottom: 14 }}>
               <Col span={8}>
                 <div style={{ background: '#f0f4f8', borderRadius: 8, padding: '10px 14px', textAlign: 'center' }}>
-                  <div style={{ fontSize: 13, color: '#888', marginBottom: 4 }}>前 3 類累計</div>
-                  <div style={{ fontSize: 26, fontWeight: 700, color: '#1B3A5C', lineHeight: 1.2 }}>{top3Pct}%</div>
-                  <div style={{ fontSize: 12, color: '#aaa', marginTop: 3 }}>{sorted.slice(0, 3).map(r => r.type).join('、')}</div>
+                  <div style={{ fontSize: 13, color: '#888', marginBottom: 4 }}>月均件數</div>
+                  <div style={{ fontSize: 26, fontWeight: 700, color: '#1B3A5C', lineHeight: 1.2 }}>{monthAvg} 件</div>
+                  <div style={{ fontSize: 12, color: '#aaa', marginTop: 3 }}>1～{barMonths.length} 月共 {barTotal} 件</div>
                 </div>
               </Col>
               <Col span={8}>
                 <div style={{ background: '#f0f4f8', borderRadius: 8, padding: '10px 14px', textAlign: 'center' }}>
-                  <div style={{ fontSize: 13, color: '#888', marginBottom: 4 }}>達 80% 需前幾類</div>
-                  <div style={{ fontSize: 26, fontWeight: 700, color: '#1B3A5C', lineHeight: 1.2 }}>{reach80Cnt} 類</div>
-                  <div style={{ fontSize: 12, color: '#aaa', marginTop: 3 }}>共 {sorted.length} 類中的 {Math.round(reach80Cnt / sorted.length * 100)}%</div>
+                  <div style={{ fontSize: 13, color: '#888', marginBottom: 4 }}>件數最多的月份</div>
+                  <div style={{ fontSize: 26, fontWeight: 700, color: '#1B3A5C', lineHeight: 1.2 }}>{peakMonthLabel}</div>
+                  <div style={{ fontSize: 12, color: '#aaa', marginTop: 3 }}>{peakTotal} 件</div>
                 </div>
               </Col>
               <Col span={8}>
                 <div style={{ background: '#f0f4f8', borderRadius: 8, padding: '10px 14px', textAlign: 'center' }}>
-                  <div style={{ fontSize: 13, color: '#888', marginBottom: 4 }}>最大改善槓桿</div>
-                  <div style={{ fontSize: 26, fontWeight: 700, color: '#1B3A5C', lineHeight: 1.2 }}>{topType}</div>
-                  <div style={{ fontSize: 12, color: '#aaa', marginTop: 3 }}>{topCount} 件，佔 {topPct}%</div>
+                  <div style={{ fontSize: 13, color: '#888', marginBottom: 4 }}>最大類別</div>
+                  <div style={{ fontSize: 26, fontWeight: 700, color: '#1B3A5C', lineHeight: 1.2 }}>{topCatName}</div>
+                  <div style={{ fontSize: 12, color: '#aaa', marginTop: 3 }}>{topCatCount} 件，佔 {topCatPct}%</div>
                 </div>
               </Col>
             </Row>
 
-            {/* 圖表 */}
+            {/* 圖表：類別每月堆疊長條（2026-12-02 由柏拉圖改為長條圖） */}
             <ResponsiveContainer width="100%" height={340}>
-              <ComposedChart
-                data={paretoData}
-                barCategoryGap="8%"
-                margin={{ top: 30, right: 55, left: 0, bottom: 48 }}
-              >
+              <ComposedChart data={barData} margin={{ top: 30, right: 20, left: 0, bottom: 10 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eee" />
-                <XAxis
-                  dataKey="type"
-                  tick={{ fontSize: 14 }}
-                  angle={-35}
-                  textAnchor="end"
-                  interval={0}
-                />
-                <YAxis
-                  yAxisId="left"
-                  allowDecimals={false}
-                  tick={{ fontSize: 14 }}
-                  domain={[0, Math.ceil(maxCount * 1.25)]}
-                  tickLine={false}
-                  axisLine={false}
-                />
-                <YAxis
-                  yAxisId="right"
-                  orientation="right"
-                  tick={{ fontSize: 14 }}
-                  domain={[0, 100]}
-                  tickFormatter={v => `${v}%`}
-                  tickLine={false}
-                  axisLine={false}
-                />
-                <RcTooltip
-                  formatter={(value, name) =>
-                    name === 'count'
-                      ? [`${value} 件`, '件數']
-                      : [`${value}%`, '累計佔比']
-                  }
-                />
-                <Bar yAxisId="left" dataKey="count" name="count" radius={[3, 3, 0, 0]}>
-                  {paretoData.map((entry, i) => (
-                    <Cell
-                      key={i}
-                      fill={entry.cumPct <= 80 ? '#1B3A5C' : '#4BA8E8'}
+                <XAxis dataKey="month" tick={{ fontSize: 14 }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 14 }} tickLine={false} axisLine={false} />
+                <RcTooltip formatter={(value, name) => [`${value} 件`, name]} />
+                <Legend wrapperStyle={{ fontSize: 13 }} />
+                {barSeries.map(sr => (
+                  <Bar key={sr.key} dataKey={sr.key} name={sr.name} stackId="cat" fill={sr.color} barSize={40}>
+                    <LabelList
+                      dataKey={sr.key}
+                      position="center"
+                      formatter={(v: number) => (v ? String(v) : '')}
+                      style={{ fontSize: 12, fill: BAR_LIGHT.has(sr.color) ? '#1B3A5C' : '#fff' }}
                     />
-                  ))}
-                </Bar>
-                <Line
-                  yAxisId="right"
-                  type="linear"
-                  dataKey="cumPct"
-                  name="cumPct"
-                  stroke="#c0392b"
-                  strokeWidth={2.5}
-                  dot={{ r: 4, fill: '#c0392b', strokeWidth: 0 }}
-                  activeDot={{ r: 6 }}
-                >
-                  <LabelList
-                    dataKey="cumPct"
-                    position="top"
-                    formatter={(v: number) => `${v}%`}
-                    style={{ fontSize: 13, fill: '#c0392b', fontWeight: 700 }}
-                  />
+                  </Bar>
+                ))}
+                <Line dataKey="total" stroke="none" dot={false} activeDot={false} legendType="none" isAnimationActive={false}>
+                  <LabelList dataKey="total" position="top" style={{ fontSize: 14, fill: '#1B3A5C', fontWeight: 700 }} />
                 </Line>
-                <ReferenceLine
-                  yAxisId="right"
-                  y={80}
-                  stroke="#e74c3c"
-                  strokeDasharray="5 4"
-                  strokeWidth={1.5}
-                  label={{ value: '80%', position: 'right', fontSize: 14, fill: '#e74c3c' }}
-                />
               </ComposedChart>
             </ResponsiveContainer>
-
-            {/* 圖例 */}
-            <div style={{ display: 'flex', gap: 20, fontSize: 13, color: '#888', marginTop: 4, paddingLeft: 8 }}>
-              <span>
-                <span style={{ display: 'inline-block', width: 11, height: 11, background: '#1B3A5C', borderRadius: 2, marginRight: 5, verticalAlign: 'middle' }} />
-                累計 ≤ 80%（重點類別）
-              </span>
-              <span>
-                <span style={{ display: 'inline-block', width: 11, height: 11, background: '#4BA8E8', borderRadius: 2, marginRight: 5, verticalAlign: 'middle' }} />
-                累計 &gt; 80%（次要類別）
-              </span>
-              <span>
-                <span style={{ display: 'inline-block', width: 18, height: 0, borderTop: '2px dashed #e74c3c', verticalAlign: 'middle', marginRight: 5 }} />
-                80% 基準線
-              </span>
-            </div>
           </Card>
         )
       })()}

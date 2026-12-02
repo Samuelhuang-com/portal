@@ -12,7 +12,7 @@
   0. Cover（封面，更新年月）
   1. 3.1 報修統計
   2. 3.2 結案時間
-  3. 3.3 報修類型圖：盧群＝類別每月堆疊長條（原生 PowerPoint 圖表）；大直＝柏拉圖（matplotlib 圖）
+  3. 3.3 報修類型圖：盧群、大直皆為類別每月堆疊長條（原生 PowerPoint 圖表，手動圖例）
   4. 3.3 報修類型各類別（表格）
   5. Dashboard 報修類型分布（matplotlib 圓餅）
   6. 3.4 本月客房報修表（≤20 列/頁）
@@ -477,16 +477,15 @@ def _add_monthly_category_native_chart(
         cd.add_series(label, [_v(monthly, m) for m in months])
     cd.add_series("合計", [0] * len(months))
 
+    LEG_W = 1.7  # 右側手動圖例寬度（英吋）
+    chart_w = w - LEG_W
     gf = slide.shapes.add_chart(
-        XL_CHART_TYPE.COLUMN_STACKED, Inches(x), Inches(y), Inches(w), Inches(h), cd
+        XL_CHART_TYPE.COLUMN_STACKED, Inches(x), Inches(y), Inches(chart_w), Inches(h), cd
     )
     chart = gf.chart
     chart.has_title = False
     chart.font.size = Pt(9)
-    chart.has_legend = True
-    chart.legend.position = XL_LEGEND_POSITION.RIGHT
-    chart.legend.include_in_layout = False
-    chart.legend.font.size = Pt(9)
+    chart.has_legend = False  # 圖例改為下方手動繪製（A 方案），不再用 legendEntry 刪除
 
     plot = chart.plots[0]
     plot.gap_width = 60
@@ -527,16 +526,38 @@ def _add_monthly_category_native_chart(
                 f.bold = True
                 f.color.rgb = RGBColor.from_string(BRAND)
 
-    # 圖例移除「合計」項目
-    legend_el = chart.legend._element
-    le = OxmlElement("c:legendEntry")
-    ix = OxmlElement("c:idx")
-    ix.set("val", str(len(series)))
-    de = OxmlElement("c:delete")
-    de.set("val", "1")
-    le.append(ix)
-    le.append(de)
-    legend_el.find(qn("c:legendPos")).addnext(le)
+    # 手動圖例（A 方案）：由上而下依堆疊反向排列（最後一個系列在最上），色塊與柱色一致；
+    # 不使用 c:legendEntry，因為不同軟體對其 idx 的解讀不一致，會刪錯系列。
+    from pptx.enum.shapes import MSO_SHAPE
+    legend_x = x + chart_w + 0.15
+    legend_y = y + 0.6
+    row_h = 0.26
+    head = slide.shapes.add_textbox(Inches(legend_x), Inches(legend_y - 0.3), Inches(LEG_W - 0.2), Inches(0.25))
+    head.text_frame.margin_left = 0
+    hr = head.text_frame.paragraphs[0].add_run()
+    hr.text = "類別"
+    hr.font.size = Pt(9)
+    hr.font.bold = True
+    hr.font.color.rgb = RGBColor.from_string(BRAND)
+    for k in range(len(series)):
+        idx = len(series) - 1 - k
+        label = series[idx][0]
+        hexclr = "D9DEE5" if label == "其他" else palette[idx % len(palette)]
+        yy = legend_y + k * row_h
+        sw = slide.shapes.add_shape(
+            MSO_SHAPE.RECTANGLE, Inches(legend_x), Inches(yy + 0.05), Inches(0.14), Inches(0.14)
+        )
+        sw.fill.solid()
+        sw.fill.fore_color.rgb = RGBColor.from_string(hexclr)
+        sw.line.fill.background()
+        tb = slide.shapes.add_textbox(Inches(legend_x + 0.2), Inches(yy), Inches(LEG_W - 0.3), Inches(row_h))
+        tf = tb.text_frame
+        tf.word_wrap = False
+        tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
+        r = tf.paragraphs[0].add_run()
+        r.text = label
+        r.font.size = Pt(9)
+        r.font.color.rgb = RGBColor.from_string("333333")
 
     va = chart.value_axis
     va.minimum_scale = 0
@@ -2958,20 +2979,14 @@ def _build_repair_pptx(module: str, year: int, month: int, db: Session) -> Bytes
     # 2026-11-25：3.3 表格、柏拉圖與分布圓餅只計到聚焦月份（選 10 月不得出現 11 月資料）；
     # 盧群與大直共用此段。
     type_rows = _cut_type_rows_to_month(type_rows, month)
-    # 2026-11-25：盧群（mall）改為「類別 × 月份」堆疊長條圖（前 6 類 + 其他）；
-    # 大直（飯店）共用此流程，維持原柏拉圖不動（受保護範圍）。
-    if module == "luqun":
-        type_chart_buf = None
-        type_native_chart = lambda s, x, y, w, h: _add_monthly_category_native_chart(
-            s, type_rows, month, x, y, w, h
-        )
-        type_title = "3.3 報修類型 — 類別每月長條圖"
-        type_subtitle = f"{period_str}　色塊＝各類別件數；柱頂＝當月合計；其餘合併為「其他」"
-    else:
-        type_chart_buf = _make_pareto_chart(type_rows)
-        type_native_chart = None
-        type_title = "3.3 報修類型 — 柏拉圖分析"
-        type_subtitle = f"{period_str}　深藍＝累計≤80%重點類別"
+    # 2026-12-02：盧群與大直統一改為「類別 × 月份」堆疊長條圖（原生圖表 + 手動圖例），
+    # 原柏拉圖（_make_pareto_chart）不再用於 3.3 投影片。
+    type_chart_buf = None
+    type_native_chart = lambda s, x, y, w, h: _add_monthly_category_native_chart(
+        s, type_rows, month, x, y, w, h
+    )
+    type_title = "3.3 報修類型 — 類別每月長條圖"
+    type_subtitle = f"{period_str}　色塊＝各類別件數；柱頂＝當月合計；其餘合併為「其他」"
     _add_chart_slide(
         prs,
         TMPL,
