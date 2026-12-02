@@ -1192,13 +1192,13 @@ FEE_SPLIT_KEYS = [
 
 
 def _is_counter_deduction(c: "RepairCase") -> bool:
-    """專櫃扣款條件：已完成 + 報修類型＝專櫃 + 扣款費用＞0 + 扣款專櫃有值。"""
-    return (
-        is_completed(c.status)
-        and c.repair_type == "專櫃"
-        and c.deduction_fee > 0
-        and bool(getattr(c, "deduction_counter_name", ""))
-    )
+    """扣款費用條件：已完成 + 扣款費用＞0；報修類型不限（ALL）。"""
+    return is_completed(c.status) and (c.deduction_fee or 0) > 0
+
+
+def _is_counter_store_case(c: "RepairCase") -> bool:
+    """扣款專櫃家數條件：已完成 + 扣款專櫃有值；報修類型不限（ALL），不論扣款費用是否為 0。"""
+    return is_completed(c.status) and bool(getattr(c, "deduction_counter_name", ""))
 
 
 def _counter_store_names(c: "RepairCase") -> list[str]:
@@ -1251,27 +1251,27 @@ def compute_fee_stats(all_cases: list[RepairCase], year: int) -> dict:
                 # is_completed gate：只算 completed_at 落在當月（stat_month == m）的已結案案件
                 _m_stores: set[str] = set()
                 for _c in mc:
-                    if is_completed(_c.status) and _c.deduction_fee > 0 and getattr(_c, 'deduction_counter_name', ''):
-                        _sl = getattr(_c, 'counter_stores', None) or [getattr(_c, 'deduction_counter_name', '')]
-                        for _s in _sl:
-                            if _s:
-                                _m_stores.add(_s)
+                    if _is_counter_store_case(_c):
+                        _m_stores.update(_counter_store_names(_c))
                 monthly_totals[m][fk] = len(_m_stores)
             elif fk == "deduction_fee":
                 # 扣款費用：口徑與扣款專櫃一致（is_completed + deduction_counter_name 必填）
                 monthly_totals[m][fk] = round(sum(
-                    c.deduction_fee for c in mc
-                    if is_completed(c.status) and getattr(c, 'deduction_counter_name', '')
+                    c.deduction_fee for c in mc if _is_counter_deduction(c)
                 ), 2)
             else:
                 monthly_totals[m][fk] = round(sum(getattr(c, fk) for c in mc), 2)
 
         # 明細：每個費用類型 × 月份，只取有值的案件
         for fk in FEE_KEYS:
-            if fk in ("deduction_counter", "deduction_fee"):
-                # 扣款相關：只取已完成且有專櫃名稱的案件
+            if fk == "deduction_counter":
                 cases_with_fee = sorted(
-                    [c for c in mc if is_completed(c.status) and getattr(c, 'deduction_counter_name', '') and c.deduction_fee > 0],
+                    [c for c in mc if _is_counter_store_case(c)],
+                    key=lambda c: c.deduction_fee, reverse=True,
+                )
+            elif fk == "deduction_fee":
+                cases_with_fee = sorted(
+                    [c for c in mc if _is_counter_deduction(c)],
                     key=lambda c: c.deduction_fee, reverse=True,
                 )
             else:
@@ -1297,7 +1297,7 @@ def compute_fee_stats(all_cases: list[RepairCase], year: int) -> dict:
                     d = c.to_dict()
                     d["amount"] = round(parts[k], 2)
                     split_cases[k].append(d)
-            if _is_counter_deduction(c):
+            if _is_counter_store_case(c):
                 month_stores.update(_counter_store_names(c))
         for k in FEE_SPLIT_KEYS:
             if split_cases[k]:
@@ -1309,7 +1309,7 @@ def compute_fee_stats(all_cases: list[RepairCase], year: int) -> dict:
 
     annual_stores: set[str] = set()
     for c in filter_cases(all_cases, year, None):
-        if _is_counter_deduction(c):
+        if _is_counter_store_case(c):
             annual_stores.update(_counter_store_names(c))
     fee_split_annual = _with_ratios({
         **{k: round(sum(fee_split[m][k] for m in range(1, 13)), 2) for k in FEE_SPLIT_KEYS},
@@ -1320,11 +1320,8 @@ def compute_fee_stats(all_cases: list[RepairCase], year: int) -> dict:
     _annual_fee_stores: set[str] = set()
     _year_cases_all = filter_cases(all_cases, year, None)
     for _c in _year_cases_all:
-        if is_completed(_c.status) and _c.deduction_fee > 0 and getattr(_c, 'deduction_counter_name', ''):
-            _sl2 = getattr(_c, 'counter_stores', None) or [getattr(_c, 'deduction_counter_name', '')]
-            for _s in _sl2:
-                if _s:
-                    _annual_fee_stores.add(_s)
+        if _is_counter_store_case(_c):
+            _annual_fee_stores.update(_counter_store_names(_c))
 
     # 全年小計（各費用類型）
     _MONEY_KEYS = [fk for fk in FEE_KEYS if fk != "deduction_counter"]

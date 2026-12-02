@@ -3370,8 +3370,8 @@ def _build_repair_pptx(module: str, year: int, month: int, db: Session) -> Bytes
             "專櫃維修費用總計": {"color": "52C41A", "bold": True},
             "支出比例-委外": {"color": "722ED1", "bold": False},
             "支出比例-自行維修": {"color": "722ED1", "bold": False},
-            "專櫃扣款費用": {"color": "FF4D4F", "bold": False},
-            "專櫃扣款家數": {"color": "FA8C16", "bold": True},
+            "扣款費用": {"color": "FF4D4F", "bold": False},
+            "扣款專櫃家數": {"color": "FA8C16", "bold": True},
         }
         _split_spec = [
             ("月份維修費用總計", lambda s: _mall(s) + _counter(s), "money"),
@@ -3383,8 +3383,8 @@ def _build_repair_pptx(module: str, year: int, month: int, db: Session) -> Bytes
             ("專櫃維修費用總計", _counter, "money"),
             ("支出比例-委外", lambda s: s.get("ratio_outsource"), "ratio"),
             ("支出比例-自行維修", lambda s: s.get("ratio_self"), "ratio"),
-            ("專櫃扣款費用", lambda s: _g(s, "counter_deduction"), "money"),
-            ("專櫃扣款家數", lambda s: _g(s, "counter_deduction_count"), "count"),
+            ("扣款費用", lambda s: _g(s, "counter_deduction"), "money"),
+            ("扣款專櫃家數", lambda s: _g(s, "counter_deduction_count"), "count"),
         ]
         fee_rows = []
         for _label, _fn, _kind in _split_spec:

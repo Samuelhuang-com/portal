@@ -2045,9 +2045,9 @@ function buildFeeRows(data: FeeStatsPayload): FeeRowDef[] {
       getValue: c => sp(c).ratio_outsource },
     { key: 'ratio_self', detailKey: '', label: '支出比例-自行維修', color: '#722ED1', kind: 'ratio', bold: false, drill: false,
       getValue: c => sp(c).ratio_self },
-    { key: 'counter_deduction', detailKey: 'counter_deduction', label: '專櫃扣款費用', color: '#FF4D4F', kind: 'money', bold: false, drill: true,
+    { key: 'counter_deduction', detailKey: 'counter_deduction', label: '扣款費用', color: '#FF4D4F', kind: 'money', bold: false, drill: true,
       getValue: c => sp(c).counter_deduction },
-    { key: 'deduction_counter', detailKey: 'counter_deduction', label: '專櫃扣款家數', color: '#FA8C16', kind: 'count', bold: true, drill: true,
+    { key: 'deduction_counter', detailKey: 'deduction_counter', label: '扣款專櫃家數', color: '#FA8C16', kind: 'count', bold: true, drill: true,
       getValue: c => sp(c).counter_deduction_count },
   ]
 }
@@ -2111,7 +2111,7 @@ function FeeStatsTab({ year }: { year: number }) {
     )
   }
 
-  // 「專櫃扣款費用」列上方加粗線做區隔
+  // 「扣款費用」列上方加粗線做區隔
   const rowTopLine = (row: FeeRowDef) => (row.key === 'counter_deduction' ? { borderTop: '2px solid #1B3A5C' } : {})
 
   const monthColumns = MONTH_NUMS.map(m => ({
@@ -2238,7 +2238,7 @@ function FeeStatsTab({ year }: { year: number }) {
 
       {/* 說明文字 */}
       <div style={{ color: '#999', fontSize: 12, marginTop: 4 }}>
-        💡 點擊有金額的格子可查看該月該費用類型的案件明細；專櫃＝報修類型「專櫃」，其餘為商場；專櫃扣款＝已完成且扣款專櫃有值的專櫃案件；支出比例＝專櫃委外（或自行）÷ 商場維修費用總計（商場委外＋商場自行維修）
+        💡 點擊有金額的格子可查看該月該費用類型的案件明細；專櫃＝報修類型「專櫃」，其餘為商場；扣款費用＝已完成案件的扣款費用（不分報修類型）；扣款專櫃家數＝已完成且扣款專櫃有值的案件之店家去重（不分報修類型，不論扣款費用是否為 0）；支出比例＝專櫃委外（或自行）÷ 商場維修費用總計（商場委外＋商場自行維修）
       </div>
     </div>
   )
