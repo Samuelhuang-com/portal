@@ -2002,18 +2002,21 @@ type FeeRowKind = 'money' | 'ratio' | 'count'
 type FeeCol = number | 'annual'
 
 interface FeeRowDef {
-  key:     string
-  label:   string
-  color:   string
-  kind:    FeeRowKind
-  bold:    boolean
-  drill:   boolean                       // 可點擊展開明細
-  getValue: (col: FeeCol) => number | null
+  key:       string
+  detailKey: string                       // 對應後端 monthly_detail 的 "{m}_{detailKey}"
+  label:     string
+  color:     string
+  kind:      FeeRowKind
+  bold:      boolean
+  drill:     boolean
+  getValue:  (col: FeeCol) => number | null
 }
+
 
 const ZERO_SPLIT: FeeSplitRow = {
   mall_outsource: 0, mall_self: 0, counter_outsource: 0, counter_self: 0,
-  deduction_outsource: 0, deduction_self: 0, ratio_outsource: null, ratio_self: null,
+  counter_deduction: 0, counter_deduction_count: 0, ratio_base: 0,
+  ratio_outsource: null, ratio_self: null,
 }
 
 // 圖二版型的列定義（順序與文字固定）
@@ -2022,34 +2025,30 @@ function buildFeeRows(data: FeeStatsPayload): FeeRowDef[] {
     col === 'annual' ? data.fee_split_annual : (data.fee_split[col] ?? ZERO_SPLIT)
   const mallOf    = (col: FeeCol) => sp(col).mall_outsource + sp(col).mall_self
   const counterOf = (col: FeeCol) => sp(col).counter_outsource + sp(col).counter_self
-  const counterCount = (col: FeeCol) =>
-    col === 'annual' ? data.fee_totals.deduction_counter : (data.monthly_totals[col]?.deduction_counter ?? 0)
 
   return [
-    { key: 'month_total', label: '月份維修費用總計', color: '#1B3A5C', kind: 'money', bold: true, drill: false,
+    { key: 'month_total', detailKey: '', label: '月份維修費用總計', color: '#1B3A5C', kind: 'money', bold: true, drill: false,
       getValue: c => mallOf(c) + counterOf(c) },
-    { key: 'mall_outsource', label: '維修費用-商場委外', color: '#1890ff', kind: 'money', bold: false, drill: true,
+    { key: 'mall_outsource', detailKey: 'mall_outsource', label: '維修費用-商場委外', color: '#1890ff', kind: 'money', bold: false, drill: true,
       getValue: c => sp(c).mall_outsource },
-    { key: 'mall_self', label: '維修費用-商場自行維修', color: '#1890ff', kind: 'money', bold: false, drill: true,
+    { key: 'mall_self', detailKey: 'mall_self', label: '維修費用-商場自行維修', color: '#1890ff', kind: 'money', bold: false, drill: true,
       getValue: c => sp(c).mall_self },
-    { key: 'mall_total', label: '商場維修費用總計', color: '#1890ff', kind: 'money', bold: true, drill: false,
+    { key: 'mall_total', detailKey: '', label: '商場維修費用總計', color: '#1890ff', kind: 'money', bold: true, drill: false,
       getValue: mallOf },
-    { key: 'counter_outsource', label: '專櫃維修費用-委外', color: '#52C41A', kind: 'money', bold: false, drill: true,
+    { key: 'counter_outsource', detailKey: 'counter_outsource', label: '專櫃維修費用-委外', color: '#52C41A', kind: 'money', bold: false, drill: true,
       getValue: c => sp(c).counter_outsource },
-    { key: 'counter_self', label: '專櫃維修費用-自行維修', color: '#52C41A', kind: 'money', bold: false, drill: true,
+    { key: 'counter_self', detailKey: 'counter_self', label: '專櫃維修費用-自行維修', color: '#52C41A', kind: 'money', bold: false, drill: true,
       getValue: c => sp(c).counter_self },
-    { key: 'counter_total', label: '專櫃維修費用總計', color: '#52C41A', kind: 'money', bold: true, drill: false,
+    { key: 'counter_total', detailKey: '', label: '專櫃維修費用總計', color: '#52C41A', kind: 'money', bold: true, drill: false,
       getValue: counterOf },
-    { key: 'ratio_outsource', label: '支出比例-委外', color: '#722ED1', kind: 'ratio', bold: false, drill: false,
+    { key: 'ratio_outsource', detailKey: '', label: '支出比例-委外', color: '#722ED1', kind: 'ratio', bold: false, drill: false,
       getValue: c => sp(c).ratio_outsource },
-    { key: 'ratio_self', label: '支出比例-自行維修', color: '#722ED1', kind: 'ratio', bold: false, drill: false,
+    { key: 'ratio_self', detailKey: '', label: '支出比例-自行維修', color: '#722ED1', kind: 'ratio', bold: false, drill: false,
       getValue: c => sp(c).ratio_self },
-    { key: 'deduction_outsource', label: '專櫃扣款費用-委外', color: '#FF4D4F', kind: 'money', bold: false, drill: true,
-      getValue: c => sp(c).deduction_outsource },
-    { key: 'deduction_self', label: '專櫃扣款費用-自行維修', color: '#FF4D4F', kind: 'money', bold: false, drill: true,
-      getValue: c => sp(c).deduction_self },
-    { key: 'deduction_counter', label: '專櫃扣款總計', color: '#FA8C16', kind: 'count', bold: true, drill: true,
-      getValue: counterCount },
+    { key: 'counter_deduction', detailKey: 'counter_deduction', label: '專櫃扣款費用', color: '#FF4D4F', kind: 'money', bold: false, drill: true,
+      getValue: c => sp(c).counter_deduction },
+    { key: 'deduction_counter', detailKey: 'counter_deduction', label: '專櫃扣款家數', color: '#FA8C16', kind: 'count', bold: true, drill: true,
+      getValue: c => sp(c).counter_deduction_count },
   ]
 }
 
@@ -2057,9 +2056,9 @@ function FeeStatsTab({ year }: { year: number }) {
   const [data,    setData]    = useState<FeeStatsPayload | null>(null)
   const [loading, setLoading] = useState(false)
   const [error,   setError]   = useState<string | null>(null)
-  // 明細 Modal 狀態：{ key 對應後端 monthly_detail 的 "{m}_{key}" }
+  // 明細 Modal 狀態：對應後端 monthly_detail 的 "{m}_{detailKey}"
   const [drilldown, setDrilldown] = useState<{
-    key: string; month: number; label: string; color: string; kind: FeeRowKind
+    detailKey: string; month: number; label: string; color: string; kind: FeeRowKind
   } | null>(null)
   const [drawerCase, setDrawerCase] = useState<RepairCase | null>(null)
 
@@ -2085,15 +2084,18 @@ function FeeStatsTab({ year }: { year: number }) {
 
   const renderCell = (row: FeeRowDef, v: number | null, col: FeeCol) => {
     if (v == null || v === 0) return <span style={{ color: '#ddd' }}>-</span>
-    const text = row.kind === 'ratio' ? `${v.toFixed(2)}%`
-               : row.kind === 'count' ? `${v} 家`
-               : fmtMoney(v)
+    if (row.kind === 'ratio') {
+      return <span style={{ color: row.color, fontWeight: 600 }}>{v.toFixed(2)}%</span>
+    }
+    const text = row.kind === 'count' ? `${v} 家` : fmtMoney(v)
+    const tip = undefined
     if (col === 'annual') {
-      return <strong style={{ color: row.color, fontSize: 13 }}>{text}</strong>
+      return <strong title={tip} style={{ color: row.color, fontSize: 13 }}>{text}</strong>
     }
     const clickable = row.drill
     return (
       <span
+        title={tip}
         style={{
           color: row.bold ? '#1B3A5C' : row.color,
           fontWeight: row.bold || clickable ? 600 : 400,
@@ -2101,7 +2103,7 @@ function FeeStatsTab({ year }: { year: number }) {
           transition: 'color .15s',
         }}
         onClick={clickable ? () => setDrilldown({
-          key: row.key, month: col, label: row.label, color: row.color, kind: row.kind,
+          detailKey: row.detailKey, month: col, label: row.label, color: row.color, kind: row.kind,
         }) : undefined}
       >
         {text}
@@ -2109,12 +2111,16 @@ function FeeStatsTab({ year }: { year: number }) {
     )
   }
 
+  // 「專櫃扣款費用」列上方加粗線做區隔
+  const rowTopLine = (row: FeeRowDef) => (row.key === 'counter_deduction' ? { borderTop: '2px solid #1B3A5C' } : {})
+
   const monthColumns = MONTH_NUMS.map(m => ({
     title: `${m}月`,
     key: `m${m}`,
     width: 84,
     align: 'right' as const,
     render: (_: unknown, row: FeeRowDef) => renderCell(row, row.getValue(m), m),
+    onCell: (row: FeeRowDef) => ({ style: rowTopLine(row) }),
   }))
 
   const columns = [
@@ -2122,6 +2128,7 @@ function FeeStatsTab({ year }: { year: number }) {
       title: '費用項目',
       key: 'label',
       width: 190,
+      onCell: (row: FeeRowDef) => ({ style: rowTopLine(row) }),
       render: (_: unknown, row: FeeRowDef) => (
         <span style={{ fontWeight: row.bold ? 700 : 600, color: row.color }}>{row.label}</span>
       ),
@@ -2132,15 +2139,16 @@ function FeeStatsTab({ year }: { year: number }) {
       key: 'annual',
       width: 120,
       align: 'right' as const,
+      onCell: (row: FeeRowDef) => ({ style: rowTopLine(row) }),
       render: (_: unknown, row: FeeRowDef) => renderCell(row, row.getValue('annual'), 'annual'),
     },
   ]
 
   // ── 明細 Modal ────────────────────────────────────────────────────────────
   const drillCases: FeeDetailCase[] = drilldown
-    ? ((data.monthly_detail[`${drilldown.month}_${drilldown.key}`] ?? []) as FeeDetailCase[])
+    ? ((data.monthly_detail[`${drilldown.month}_${drilldown.detailKey}`] ?? []) as FeeDetailCase[])
     : []
-  const drillRow = drilldown ? rows.find(r => r.key === drilldown.key) : undefined
+  const drillRow = drilldown ? rows.find(r => r.detailKey === drilldown.detailKey && r.label === drilldown.label) : undefined
   const drillTotal = drilldown && drillRow ? (drillRow.getValue(drilldown.month) ?? 0) : 0
 
   return (
@@ -2230,7 +2238,7 @@ function FeeStatsTab({ year }: { year: number }) {
 
       {/* 說明文字 */}
       <div style={{ color: '#999', fontSize: 12, marginTop: 4 }}>
-        💡 點擊有金額的格子可查看該月該費用類型的案件明細；專櫃＝報修類型「專櫃」，其餘為商場；扣款依各案「委外：維修費用」比例拆分
+        💡 點擊有金額的格子可查看該月該費用類型的案件明細；專櫃＝報修類型「專櫃」，其餘為商場；專櫃扣款＝已完成且扣款專櫃有值的專櫃案件；支出比例＝專櫃委外（或自行）÷ 商場維修費用總計（商場委外＋商場自行維修）
       </div>
     </div>
   )

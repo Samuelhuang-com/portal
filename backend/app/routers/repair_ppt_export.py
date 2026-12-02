@@ -6,13 +6,13 @@
 
 支援模組：
   module="dazhi"  → 大直工務部
-  module="luqun"  → 盧群商場工務報修
+  module="luqun"  → 樂群商場工務報修
 
 投影片順序（固定）：
   0. Cover（封面，更新年月）
   1. 3.1 報修統計
   2. 3.2 結案時間
-  3. 3.3 報修類型圖：盧群、大直皆為類別每月堆疊長條（原生 PowerPoint 圖表，手動圖例）
+  3. 3.3 報修類型圖：樂群、大直皆為類別每月堆疊長條（原生 PowerPoint 圖表，手動圖例）
   4. 3.3 報修類型各類別（表格）
   5. Dashboard 報修類型分布（matplotlib 圓餅）
   6. 3.4 本月客房報修表（≤20 列/頁）
@@ -407,7 +407,7 @@ def _fmt_money(v) -> str:
 
 
 def _cut_type_rows_to_month(type_rows: list, month: int) -> list:
-    """盧群 3.3 類別表／分布圓餅：只計 1 月～聚焦月份，不含之後月份。
+    """樂群 3.3 類別表／分布圓餅：只計 1 月～聚焦月份，不含之後月份。
 
     monthly 只保留 ≤ month 的件數，row_total 與 monthly_detail 同步截斷，
     cum_pct 改為「該類件數 ÷ 期間總件數」（期間＝1 月～聚焦月份）。
@@ -680,6 +680,20 @@ def _set_cell_bottom_border(cell, width_pt: float = 2.5, color_hex: str = "1B3A5
     tcPr.insert(0, lnB)
 
 
+def _fee_split_cell_style(st: dict, ci: int, n_cols: int, raw: str):
+    """網頁「金額統計」配色：標籤與全年欄用列色粗體；「-」灰色；粗體列的月份數值用深藍。"""
+    from pptx.dml.color import RGBColor
+
+    row_c = RGBColor.from_string(st["color"])
+    if ci == 0 or ci == n_cols - 1:
+        return row_c, True
+    if raw == "-":
+        return RGBColor(0xDD, 0xDD, 0xDD), False
+    if st.get("bold"):
+        return RGBColor(0x1B, 0x3A, 0x5C), True
+    return row_c, False
+
+
 def _add_table_slides(
     prs,
     template_idx: int,
@@ -693,6 +707,7 @@ def _add_table_slides(
     max_rows: int = ROWS_PER_SLIDE,
     sep_after_rows: list = None,
     title_fn=None,
+    font_pt: int = 12,
 ):
     """Clone 1+ slides, build generic table (≤ max_rows per page).
     sep_after_rows: 0-based data row indices (not counting header) that get a thick bottom border.
@@ -779,7 +794,7 @@ def _add_table_slides(
 
         for ci, col in enumerate(columns):
             _pptx_cell(tbl, 0, ci, col.get("label", col["key"]), bold=True)
-        _pptx_header_row(tbl, n_cols, size=12)
+        _pptx_header_row(tbl, n_cols, size=font_pt)
 
         for ri, row in enumerate(pg_rows, 1):
             # 支援列級別顏色覆寫（_row_bg / _row_fg），不覆寫則用預設交替色
@@ -796,8 +811,13 @@ def _add_table_slides(
                 align = _ALIGN.get(col.get("align", "left"))
                 # 第一欄（統計項目）：使用 bold，其餘正常
                 is_first = ci == 0
+                _st = row.get("_style")
+                fg_c, is_first = (
+                    _fee_split_cell_style(_st, ci, n_cols, raw) if _st else (fg, is_first)
+                )
+                bg_c = None if _st else bg
                 _pptx_cell(
-                    tbl, ri, ci, raw, fg=fg, bg=bg, size=12, align=align, bold=is_first
+                    tbl, ri, ci, raw, fg=fg_c, bg=bg_c, size=font_pt, align=align, bold=is_first
                 )
 
         tbl.rows[0].height = Pt(34)
@@ -836,6 +856,8 @@ def _add_fee_counter_combo_slide(
     SW: float,
     SH: float,
     title_fn=None,
+    sep_after_rows: list = None,
+    fee_font_pt: int = 12,
 ):
     """一頁兩表：上半「報修金額統計」、下半「扣款專櫃明細」。
 
@@ -881,7 +903,9 @@ def _add_fee_counter_combo_slide(
             color=RGBColor(0x00, 0x00, 0x00),
         )
 
-    def _draw(y: float, columns: list, rows: list) -> float:
+    def _draw(
+        y: float, columns: list, rows: list, sep_after_rows: list = None, font_pt: int = 12
+    ) -> float:
         """在指定 y 座標畫一張表，回傳其高度（吋）。"""
         n_cols, n_rows = len(columns), len(rows) + 1
         h = (HDR_PT + len(rows) * ROW_PT) / 72.0
@@ -897,27 +921,40 @@ def _add_fee_counter_combo_slide(
             used += w
         for ci, col in enumerate(columns):
             _pptx_cell(tbl, 0, ci, col.get("label", col["key"]), bold=True)
-        _pptx_header_row(tbl, n_cols, size=12)
+        _pptx_header_row(tbl, n_cols, size=font_pt)
         for ri, row in enumerate(rows, 1):
-            bg = C_ROW_ALT if ri % 2 == 0 else None
+            _st = row.get("_style")
+            bg = None if _st else (C_ROW_ALT if ri % 2 == 0 else None)
             for ci, col in enumerate(columns):
+                raw = _sanitize(row.get(col["key"], ""))
+                fg_c, b = (
+                    _fee_split_cell_style(_st, ci, n_cols, raw) if _st else (C_DARK, ci == 0)
+                )
                 _pptx_cell(
                     tbl,
                     ri,
                     ci,
-                    _sanitize(row.get(col["key"], "")),
-                    fg=C_DARK,
+                    raw,
+                    fg=fg_c,
                     bg=bg,
-                    size=12,
+                    size=font_pt,
                     align=_ALIGN.get(col.get("align", "left")),
-                    bold=(ci == 0),
+                    bold=b,
                 )
         tbl.rows[0].height = Pt(HDR_PT)
         for ri in range(1, n_rows):
             tbl.rows[ri].height = Pt(ROW_PT)
+        # 分隔粗線：在指定資料列底部加粗線（0-based，不含 header）
+        if sep_after_rows:
+            for sep_idx in sep_after_rows:
+                if 0 <= sep_idx < len(rows):
+                    for ci in range(n_cols):
+                        _set_cell_bottom_border(
+                            tbl.cell(sep_idx + 1, ci), width_pt=2.5, color_hex="1B3A5C"
+                        )
         return h
 
-    fee_h = _draw(TOP_Y, fee_cols, fee_rows)
+    fee_h = _draw(TOP_Y, fee_cols, fee_rows, sep_after_rows, font_pt=fee_font_pt)
 
     # 下表可容納幾列；連一列都放不下就整批丟到續頁
     dc_y = TOP_Y + fee_h + GAP + CAP_H
@@ -2767,7 +2804,7 @@ def _build_repair_pptx(module: str, year: int, month: int, db: Session) -> Bytes
         from app.models.luqun_repair import LuqunRepairCase as CaseModel
         import app.services.luqun_repair_service as svc
 
-        module_label = "盧群商場工務報修"
+        module_label = "樂群商場工務報修"
 
     from app.services import repair_report_service as rr_svc
 
@@ -2977,9 +3014,9 @@ def _build_repair_pptx(module: str, year: int, month: int, db: Session) -> Bytes
     type_stats = svc.compute_type_stats(all_cases, year)
     type_rows = type_stats.get("rows", [])
     # 2026-11-25：3.3 表格、柏拉圖與分布圓餅只計到聚焦月份（選 10 月不得出現 11 月資料）；
-    # 盧群與大直共用此段。
+    # 樂群與大直共用此段。
     type_rows = _cut_type_rows_to_month(type_rows, month)
-    # 2026-12-02：盧群與大直統一改為「類別 × 月份」堆疊長條圖（原生圖表 + 手動圖例），
+    # 2026-12-02：樂群與大直統一改為「類別 × 月份」堆疊長條圖（原生圖表 + 手動圖例），
     # 原柏拉圖（_make_pareto_chart）不再用於 3.3 投影片。
     type_chart_buf = None
     type_native_chart = lambda s, x, y, w, h: _add_monthly_category_native_chart(
@@ -3295,6 +3332,73 @@ def _build_repair_pptx(module: str, year: int, month: int, db: Session) -> Bytes
     fee_cols.append({"key": "total", "label": "全年合計", "align": "right"})
 
     # ── 本月扣款專櫃明細（luqun 專用；dazhi 的 Ragic Sheet 無扣款專櫃欄位）──────
+    # 網頁「金額統計」版型（luqun）：列序與 LuqunRepair FeeStatsTab 相同；
+    # 「專櫃扣款費用」上方加粗線 = 第 8 列（支出比例-自行維修）底線
+    fee_sep_rows: list = []
+    fee_font_pt = 12
+    if module == "luqun":
+        fee_font_pt = 10
+        fs_m = fee_stats.get("fee_split", {})
+        fs_a = fee_stats.get("fee_split_annual", {})
+
+        def _g(s: dict, k: str) -> float:
+            return float(s.get(k, 0) or 0)
+
+        def _mall(s: dict) -> float:
+            return _g(s, "mall_outsource") + _g(s, "mall_self")
+
+        def _counter(s: dict) -> float:
+            return _g(s, "counter_outsource") + _g(s, "counter_self")
+
+        def _fmt_split(kind: str, v) -> str:
+            if v is None or v == 0:
+                return "-"
+            if kind == "ratio":
+                return f"{v:.2f}%"
+            if kind == "count":
+                return f"{int(v)} 家"
+            return _fmt_money(v)
+
+        # 與網頁 FeeStatsTab 的列色、粗體一致
+        _SPLIT_STYLE = {
+            "月份維修費用總計": {"color": "1B3A5C", "bold": True},
+            "維修費用-商場委外": {"color": "1890FF", "bold": False},
+            "維修費用-商場自行維修": {"color": "1890FF", "bold": False},
+            "商場維修費用總計": {"color": "1890FF", "bold": True},
+            "專櫃維修費用-委外": {"color": "52C41A", "bold": False},
+            "專櫃維修費用-自行維修": {"color": "52C41A", "bold": False},
+            "專櫃維修費用總計": {"color": "52C41A", "bold": True},
+            "支出比例-委外": {"color": "722ED1", "bold": False},
+            "支出比例-自行維修": {"color": "722ED1", "bold": False},
+            "專櫃扣款費用": {"color": "FF4D4F", "bold": False},
+            "專櫃扣款家數": {"color": "FA8C16", "bold": True},
+        }
+        _split_spec = [
+            ("月份維修費用總計", lambda s: _mall(s) + _counter(s), "money"),
+            ("維修費用-商場委外", lambda s: _g(s, "mall_outsource"), "money"),
+            ("維修費用-商場自行維修", lambda s: _g(s, "mall_self"), "money"),
+            ("商場維修費用總計", _mall, "money"),
+            ("專櫃維修費用-委外", lambda s: _g(s, "counter_outsource"), "money"),
+            ("專櫃維修費用-自行維修", lambda s: _g(s, "counter_self"), "money"),
+            ("專櫃維修費用總計", _counter, "money"),
+            ("支出比例-委外", lambda s: s.get("ratio_outsource"), "ratio"),
+            ("支出比例-自行維修", lambda s: s.get("ratio_self"), "ratio"),
+            ("專櫃扣款費用", lambda s: _g(s, "counter_deduction"), "money"),
+            ("專櫃扣款家數", lambda s: _g(s, "counter_deduction_count"), "count"),
+        ]
+        fee_rows = []
+        for _label, _fn, _kind in _split_spec:
+            _row: dict = {"item": _label, "_style": _SPLIT_STYLE[_label]}
+            for m in range(1, 13):
+                _row[f"m{m}"] = _fmt_split(_kind, _fn(fs_m.get(m, {})))
+            _row["total"] = _fmt_split(_kind, _fn(fs_a))
+            fee_rows.append(_row)
+        fee_sep_rows = [8]
+        fee_cols = [{"key": "item", "label": "費用項目", "width": 1.95, "align": "left"}]
+        for m in range(1, 13):
+            fee_cols.append({"key": f"m{m}", "label": f"{m}月", "width": 0.78, "align": "right"})
+        fee_cols.append({"key": "total", "label": "全年小計", "align": "right"})
+
     _dc_rows: list = []
     _dc_stores = 0
     _dc_cols = [
@@ -3345,6 +3449,8 @@ def _build_repair_pptx(module: str, year: int, month: int, db: Session) -> Bytes
             subtitle=f"{period_str}",
             fee_cols=fee_cols,
             fee_rows=fee_rows,
+            sep_after_rows=fee_sep_rows,
+            fee_font_pt=fee_font_pt,
             dc_caption=f"▌ 扣款專櫃明細　{month}月　共 {len(_dc_rows)} 筆　{_dc_stores} 家",
             dc_cols=_dc_cols,
             dc_rows=_dc_rows,
@@ -3377,6 +3483,8 @@ def _build_repair_pptx(module: str, year: int, month: int, db: Session) -> Bytes
             subtitle=f"{period_str}",
             columns=fee_cols,
             rows=fee_rows,
+            sep_after_rows=fee_sep_rows,
+            font_pt=fee_font_pt,
             now_str=now_str,
             SW=SW,
             SH=SH,

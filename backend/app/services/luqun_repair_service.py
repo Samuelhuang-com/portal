@@ -1177,44 +1177,57 @@ FEE_LABELS = {
 
 
 # ═════════════════════════════════════════════════════════════════════════════
-# 8-1. 金額統計（圖二版型）：商場／專櫃 × 委外／自行維修
-#   專櫃 = 報修類型「專櫃」，其餘歸商場。
-#   扣款費用：每筆已完成且有專櫃名稱的案件，依該案「委外費用 : 維修費用」比例拆分；
-#   兩者皆為 0 時整筆歸自行維修。
+# 8-1. 金額統計（圖二版型）
+#   商場／專櫃：僅以報修類型「專櫃」區分，其餘為商場。
+#   專櫃扣款（一列）：已完成 + 報修類型＝專櫃 + 扣款費用＞0 + 扣款專櫃有值。
+#   扣款專櫃家數：同一組案件，依扣款專櫃欄位以「、」拆開計算店名（去重）。
+#   支出比例：專櫃委外（或自行）÷ 商場維修費用總計（商場委外＋商場自行維修）× 100。
 # ═════════════════════════════════════════════════════════════════════════════
 
 FEE_SPLIT_KEYS = [
     "mall_outsource", "mall_self",
     "counter_outsource", "counter_self",
-    "deduction_outsource", "deduction_self",
+    "counter_deduction",
 ]
 
 
+def _is_counter_deduction(c: "RepairCase") -> bool:
+    """專櫃扣款條件：已完成 + 報修類型＝專櫃 + 扣款費用＞0 + 扣款專櫃有值。"""
+    return (
+        is_completed(c.status)
+        and c.repair_type == "專櫃"
+        and c.deduction_fee > 0
+        and bool(getattr(c, "deduction_counter_name", ""))
+    )
+
+
+def _counter_store_names(c: "RepairCase") -> list[str]:
+    """扣款專櫃店家清單：一般依「、」拆開；「多櫃」沿用財務備註解析結果。"""
+    import re
+    raw = (c.deduction_counter_name or "").strip()
+    if raw == "多櫃":
+        return [s for s in (c.counter_stores or []) if s]
+    return [s.strip() for s in re.split(r"[、，,]", raw) if s.strip()]
+
+
 def _case_split(c: "RepairCase") -> dict[str, float]:
-    """單一案件在六個切分欄位的金額。"""
+    """單一案件在各切分欄位的金額。"""
     prefix = "counter" if c.repair_type == "專櫃" else "mall"
     res = {k: 0.0 for k in FEE_SPLIT_KEYS}
     res[f"{prefix}_outsource"] = float(c.outsource_fee or 0)
     res[f"{prefix}_self"] = float(c.maintenance_fee or 0)
-    if is_completed(c.status) and getattr(c, "deduction_counter_name", "") and c.deduction_fee > 0:
-        base = (c.outsource_fee or 0) + (c.maintenance_fee or 0)
-        ratio = c.outsource_fee / base if base > 0 else 0.0
-        res["deduction_outsource"] = c.deduction_fee * ratio
-        res["deduction_self"] = c.deduction_fee * (1 - ratio)
+    if _is_counter_deduction(c):
+        res["counter_deduction"] = float(c.deduction_fee)
     return res
 
 
 def _with_ratios(d: dict) -> dict:
-    """支出比例（%）：專櫃委外 ÷ 扣款委外、專櫃自行 ÷ 扣款自行；分母為 0 時回 None。"""
+    """支出比例（%）＝專櫃委外（自行）÷ 商場維修費用總計 × 100；分母為 0 時回 None。"""
     out = dict(d)
-    out["ratio_outsource"] = (
-        round(d["counter_outsource"] / d["deduction_outsource"] * 100, 2)
-        if d["deduction_outsource"] else None
-    )
-    out["ratio_self"] = (
-        round(d["counter_self"] / d["deduction_self"] * 100, 2)
-        if d["deduction_self"] else None
-    )
+    base = d["mall_outsource"] + d["mall_self"]
+    out["ratio_base"] = round(base, 2)
+    out["ratio_outsource"] = round(d["counter_outsource"] / base * 100, 2) if base else None
+    out["ratio_self"] = round(d["counter_self"] / base * 100, 2) if base else None
     return out
 
 
@@ -1269,12 +1282,13 @@ def compute_fee_stats(all_cases: list[RepairCase], year: int) -> dict:
             if cases_with_fee:
                 monthly_detail[f"{m}_{fk}"] = [c.to_dict() for c in cases_with_fee]
 
-    # ── 圖二版型：商場／專櫃 × 委外／自行維修（扣款依比例拆分）──────────────
+    # ── 圖二版型：商場／專櫃 × 委外／自行維修；專櫃扣款一列；家數依店名拆分 ──
     fee_split: dict[int, dict] = {}
     for m in range(1, 13):
         mc_split = filter_cases(all_cases, year, m)
         sums = {k: 0.0 for k in FEE_SPLIT_KEYS}
         split_cases: dict[str, list] = {k: [] for k in FEE_SPLIT_KEYS}
+        month_stores: set[str] = set()
         for c in mc_split:
             parts = _case_split(c)
             for k in FEE_SPLIT_KEYS:
@@ -1283,13 +1297,23 @@ def compute_fee_stats(all_cases: list[RepairCase], year: int) -> dict:
                     d = c.to_dict()
                     d["amount"] = round(parts[k], 2)
                     split_cases[k].append(d)
+            if _is_counter_deduction(c):
+                month_stores.update(_counter_store_names(c))
         for k in FEE_SPLIT_KEYS:
             if split_cases[k]:
                 split_cases[k].sort(key=lambda d: d["amount"], reverse=True)
                 monthly_detail[f"{m}_{k}"] = split_cases[k]
-        fee_split[m] = _with_ratios({k: round(v, 2) for k, v in sums.items()})
+        row = {k: round(v, 2) for k, v in sums.items()}
+        row["counter_deduction_count"] = len(month_stores)
+        fee_split[m] = _with_ratios(row)
+
+    annual_stores: set[str] = set()
+    for c in filter_cases(all_cases, year, None):
+        if _is_counter_deduction(c):
+            annual_stores.update(_counter_store_names(c))
     fee_split_annual = _with_ratios({
-        k: round(sum(fee_split[m][k] for m in range(1, 13)), 2) for k in FEE_SPLIT_KEYS
+        **{k: round(sum(fee_split[m][k] for m in range(1, 13)), 2) for k in FEE_SPLIT_KEYS},
+        "counter_deduction_count": len(annual_stores),  # 全年去重，不可直接加總各月
     })
 
     # 全年唯一扣款專櫃家數（跨月去重，不能直接加總各月；只計已完成案件）

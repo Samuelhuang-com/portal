@@ -4,7 +4,7 @@
  *
  * 支援模組：
  *   module="dazhi"  → 大直工務部
- *   module="luqun"  → 盧群商場工務報修
+ *   module="luqun"  → 樂群商場工務報修
  */
 
 export type RepairModule = 'dazhi' | 'luqun'

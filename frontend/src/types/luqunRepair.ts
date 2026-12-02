@@ -292,14 +292,15 @@ export interface FeeTotals {
 }
 
 export interface FeeSplitRow {
-  mall_outsource:      number   // 商場委外
-  mall_self:           number   // 商場自行維修
-  counter_outsource:   number   // 專櫃委外（報修類型＝專櫃）
-  counter_self:        number   // 專櫃自行維修
-  deduction_outsource: number   // 專櫃扣款（依委外：維修比例拆分之委外部分）
-  deduction_self:      number   // 專櫃扣款（依委外：維修比例拆分之自行部分）
-  ratio_outsource:     number | null   // 專櫃委外 ÷ 扣款委外 × 100
-  ratio_self:          number | null   // 專櫃自行 ÷ 扣款自行 × 100
+  mall_outsource:          number   // 商場委外（報修類型≠專櫃）
+  mall_self:               number   // 商場自行維修
+  counter_outsource:       number   // 專櫃委外（報修類型＝專櫃）
+  counter_self:            number   // 專櫃自行維修
+  counter_deduction:       number   // 專櫃扣款費用（已完成＋專櫃＋扣款費用＞0＋扣款專櫃有值）
+  counter_deduction_count: number   // 扣款專櫃家數（同一組案件，依「、」拆開去重）
+  ratio_base:              number   // 分母：商場維修費用總計（商場委外＋商場自行維修）
+  ratio_outsource:         number | null   // 專櫃委外 ÷ ratio_base × 100
+  ratio_self:              number | null   // 專櫃自行 ÷ ratio_base × 100
 }
 
 export interface FeeStatsData {
