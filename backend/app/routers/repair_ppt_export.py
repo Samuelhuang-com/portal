@@ -492,13 +492,13 @@ def _add_monthly_category_native_chart(
     plot.overlap = 100
 
     BRAND = "1B3A5C"
-    palette = ["1B3A5C", "4BA8E8", "2E6E9E", "8FC9F0", "5B7A99", "B7D7EE"]
-    dark_text = {"8FC9F0", "B7D7EE", "D9DEE5"}
+    palette = ["E53935", "FB8C00", "FDD835", "43A047", "1E88E5", "9E9E9E", "8E24AA"]
+    dark_text = {"FDD835"}
 
     for idx, s in enumerate(plot.series):
         if idx < len(series):
             is_other = series[idx][0] == "其他"
-            hexclr = "D9DEE5" if is_other else palette[idx % len(palette)]
+            hexclr = palette[6] if is_other else palette[idx % len(palette)]
             s.format.fill.solid()
             s.format.fill.fore_color.rgb = RGBColor.from_string(hexclr)
             s.format.line.fill.background()
@@ -542,7 +542,7 @@ def _add_monthly_category_native_chart(
     for k in range(len(series)):
         idx = len(series) - 1 - k
         label = series[idx][0]
-        hexclr = "D9DEE5" if label == "其他" else palette[idx % len(palette)]
+        hexclr = palette[6] if label == "其他" else palette[idx % len(palette)]
         yy = legend_y + k * row_h
         sw = slide.shapes.add_shape(
             MSO_SHAPE.RECTANGLE, Inches(legend_x), Inches(yy + 0.05), Inches(0.14), Inches(0.14)

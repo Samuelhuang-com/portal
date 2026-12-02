@@ -1643,8 +1643,8 @@ function RepairTypeTab({ year, focusMonth }: { year: number; focusMonth: number 
       {/* ── 柏拉圖 ── */}
       {(() => {
         // 2026-12-02：網頁改為「類別 × 月份」堆疊長條圖（與 PPT 3.3 同口徑：1～聚焦月、依該期件數取前 6 類＋其他）
-        const BAR_PALETTE = ['#1B3A5C', '#4BA8E8', '#2E6E9E', '#8FC9F0', '#5B7A99', '#B7D7EE']
-        const BAR_LIGHT = new Set(['#8FC9F0', '#B7D7EE', '#D9DEE5'])
+        const BAR_PALETTE = ['#E53935', '#FB8C00', '#FDD835', '#43A047', '#1E88E5', '#9E9E9E', '#8E24AA']
+        const BAR_LIGHT = new Set(['#FDD835'])
         const barMonths = Array.from({ length: focusMonth ?? 12 }, (_, i) => i + 1)
         const barRows = data.rows
           .map(r => ({ r, t: barMonths.reduce((s, m) => s + (r.monthly?.[m] ?? 0), 0) }))
@@ -1655,7 +1655,7 @@ function RepairTypeTab({ year, focusMonth }: { year: number; focusMonth: number 
         const restRows = barRows.slice(6)
         const barSeries = [
           ...topRows.map((r, i) => ({ key: `s${i}`, name: r.type, color: BAR_PALETTE[i] })),
-          ...(restRows.length ? [{ key: 'sOther', name: '其他', color: '#D9DEE5' }] : []),
+          ...(restRows.length ? [{ key: 'sOther', name: '其他', color: BAR_PALETTE[6] }] : []),
         ]
         const barData = barMonths.map(m => {
           const row: Record<string, number | string> = { month: `${m}月` }
