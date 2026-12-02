@@ -2094,6 +2094,12 @@ function MatrixDetailModal({
     { title: '執行人員', dataIndex: 'executor_name', width: 90, ellipsis: true },
     { title: '備註', dataIndex: 'result_note', ellipsis: true,
       render: (v: string) => <Typography.Text style={{ fontSize: 11 }}>{v || '—'}</Typography.Text> },
+    // 2026-12-02 新增：Ragic 連結，開啟 Sheet 24 該筆保養項目，方便對照原始資料
+    { title: 'Ragic', dataIndex: 'ragic_link', width: 56, align: 'center' as const,
+      render: (v: string) => v
+        ? <a href={v} target="_blank" rel="noopener noreferrer"
+             style={{color:'#4BA8E8'}}><LinkOutlined /></a>
+        : '—' },
   ]
 
   // ── 匯出 Excel（2026-09-06 新增）───────────────────────────────────────────

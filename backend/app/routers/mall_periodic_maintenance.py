@@ -243,6 +243,28 @@ def _should_schedule(item: MallPeriodicMaintenanceItem, year: int, month: int) -
     return _should_schedule_by_frequency(freq, month)
 
 
+def _period_due(item, month: int) -> bool:
+    """
+    本期應做判定（2026-12-02 裁示：本期統計以「執行月份」為準）。
+    Ragic 每月批次會帶出所有項目（含半年、季等非本月項目），不能只看批次月份。
+      1. 該列已有開始／結束時間（已執行）→ 一律計入，避免漏計非排定月的完成紀錄
+      2. 執行月份有值 → 該月在執行月份內才計入（累計未結案的項目不進本期）
+      3. 執行月份為空 → 依頻率公式判斷；頻率為空或未知 → 無從判斷，保留計入
+    """
+    if (item.start_time or "").strip() or (item.end_time or "").strip():
+        return True
+    try:
+        exec_months = json.loads(item.exec_months_json or "[]")
+    except Exception:
+        exec_months = []
+    if exec_months:
+        return month in exec_months
+    freq = (item.frequency or "").strip()
+    if freq in _FREQ_INTERVAL:
+        return _should_schedule_by_frequency(freq, month)
+    return True
+
+
 _RAGIC_BASE = "https://ap12.ragic.com/soutlet001/periodic-maintenance/18"
 
 # ── Ragic 連結（2026-08-03 修正）──────────────────────────────────────────────
@@ -573,9 +595,11 @@ def _calc_period_stats_core(
         is_done  = bool(item.end_time and item.end_time.strip())
         end_date = _parse_end_date(item.end_time)
 
+        due = _period_due(item, batch_month)
         entry = {
             "item":      item,
             "batch":     batch,
+            "due":       due,
             "full_date": full_date,
             "end_date":  end_date,
             "is_done":   is_done,
@@ -590,7 +614,7 @@ def _calc_period_stats_core(
             if not done_before:
                 prev_carry_over_list.append(entry)
 
-        if period_start <= full_date <= period_end:
+        if period_start <= full_date <= period_end and due:
             period_items_list.append(entry)
 
     prev_resolved_list = [
@@ -718,6 +742,7 @@ def _calc_year_matrix(db: Session, year: int, frequency_type: Optional[str] = No
         end_date = _parse_end_date(item.end_time)
         processed.append({
             "item":      item,
+            "due":       _period_due(item, batch_month),
             "full_date": full_date,
             "end_date":  end_date,
             "is_done":   is_done,
@@ -740,7 +765,7 @@ def _calc_year_matrix(db: Session, year: int, frequency_type: Optional[str] = No
                 if not done_before:
                     prev_carry_over_list.append(e)
 
-            if p_start <= fd <= p_end:
+            if p_start <= fd <= p_end and e["due"]:
                 period_items_list.append(e)
 
         prev_resolved_list = [
@@ -1460,6 +1485,10 @@ def get_year_matrix_items(
         end_date = _parse_end_date(item.end_time) if item.end_time else None
 
         # ── 依 metric 篩選 ────────────────────────────────────────────────────
+        # 2026-12-02：本期三個 metric 只計本期應做（執行月份規則）
+        due = _period_due(item, batch_month)
+        if metric.startswith('period_') and not due:
+            continue
         if metric == 'prev_carry_over':
             # 截至上月底：full_date ≤ 上月底，且尚未完成（end_time 空，或結案日期 > 上月底）
             if full_date > prev_end:
@@ -1516,7 +1545,8 @@ def get_year_matrix_items(
             "result_note":         item.result_note or "",
             "abnormal_flag":       bool(item.abnormal_flag),
             "abnormal_note":       item.abnormal_note or "",
-            "ragic_link":          "",
+            # 2026-12-02 新增：Ragic 連結指向 Sheet 24 該筆項目（與年度計劃表 _item_ragic_url 一致）
+            "ragic_link":          _item_ragic_url(item.ragic_id, item.sheet24_id),
         })
 
     return {"total": len(results), "items": results}
