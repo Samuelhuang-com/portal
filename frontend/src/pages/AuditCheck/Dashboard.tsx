@@ -85,6 +85,10 @@ export default function AuditOverviewDashboard() {
     })
     return Array.from(m.entries())
   }, [rows, kinds])
+  // 分數矩陣只顯示「至少一個部門有分數」的月份欄；全部沒有分數的月份不出現（2026-12-03）
+  const visibleMonths = useMemo(() => MONTHS.filter((mo) =>
+    byCompany.some(([, grp]) => grp.rows.some((r) => kinds.some((k) => r[k].months[String(mo)]?.avg != null)))),
+    [byCompany, kinds])
 
   // 摘要／趨勢／最低分隨公司篩選連動（前端依 rows 重算；財#1、財#3 各自計）
   const stat = useMemo(() => {
@@ -152,7 +156,7 @@ export default function AuditOverviewDashboard() {
 
   const lineCells = (k: Kind, ln: OverviewLine) => (
     <>
-      {MONTHS.map((mo) => <FragmentCell key={mo} node={cell(k, ln.months[String(mo)])} />)}
+      {visibleMonths.map((mo) => <FragmentCell key={mo} node={cell(k, ln.months[String(mo)])} />)}
       <td style={CELL}>{ln.count || ''}</td>
     </>
   )
@@ -235,7 +239,7 @@ export default function AuditOverviewDashboard() {
                   <tr>
                     <th style={{ ...HEAD, left: 0, zIndex: 4, minWidth: DEPT_W, width: DEPT_W, textAlign: 'left' }}>部門</th>
                     <th style={{ ...HEAD, left: DEPT_W, zIndex: 4, minWidth: KIND_W, width: KIND_W, boxShadow: '2px 0 0 #e8e8e8' }}>稽核類型</th>
-                    {MONTHS.map((m) => <th key={m} style={{ ...HEAD, zIndex: 3 }}>{m} 月</th>)}
+                    {visibleMonths.map((m) => <th key={m} style={{ ...HEAD, zIndex: 3 }}>{m} 月</th>)}
                     <th style={{ ...HEAD, zIndex: 3 }}>期別數</th>
                     <th style={{ ...HEAD, zIndex: 3 }}>合併分數</th>
                   </tr>
@@ -244,7 +248,7 @@ export default function AuditOverviewDashboard() {
                   {byCompany.map(([cid, grp]) => (
                     <FragmentRows key={cid}>
                       <tr onClick={() => toggle(cid)} style={{ cursor: 'pointer' }}>
-                        <td colSpan={15} style={{ ...CELL, padding: 0, background: '#eef3f8', textAlign: 'left' }}>
+                        <td colSpan={visibleMonths.length + 4} style={{ ...CELL, padding: 0, background: '#eef3f8', textAlign: 'left' }}>
                           <div style={{ position: 'sticky', left: 0, display: 'inline-block', padding: '4px 8px', fontWeight: 600, color: '#1B3A5C' }}>
                             <BankOutlined /> {collapsed.has(cid) ? '▸' : '▾'} {grp.name}
                             <Text type="secondary" style={{ marginLeft: 8, fontWeight: 400, fontSize: 12 }}>{grp.rows.length} 個部門</Text>
