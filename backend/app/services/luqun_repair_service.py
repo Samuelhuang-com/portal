@@ -1178,7 +1178,7 @@ FEE_LABELS = {
 
 # ═════════════════════════════════════════════════════════════════════════════
 # 8-1. 金額統計（圖二版型）
-#   商場／專櫃：僅以報修類型「專櫃」區分，其餘為商場。
+#   商場／專櫃：報修類型＝「專櫃」，或已完成且扣款專櫃有值（扣款費用 ≥ 0）者為專櫃，其餘為商場。
 #   專櫃扣款（一列）：已完成 + 報修類型＝專櫃 + 扣款費用＞0 + 扣款專櫃有值。
 #   扣款專櫃家數：同一組案件，依扣款專櫃欄位以「、」拆開計算店名（去重）。
 #   支出比例：專櫃委外（或自行）÷ 商場維修費用總計（商場委外＋商場自行維修）× 100。
@@ -1210,9 +1210,22 @@ def _counter_store_names(c: "RepairCase") -> list[str]:
     return [s.strip() for s in re.split(r"[、，,]", raw) if s.strip()]
 
 
+def _is_counter_case(c: "RepairCase") -> bool:
+    """專櫃案件判定（金額統計的商場／專櫃分類）。
+    條件：報修類型＝專櫃，或「已完成 且 扣款專櫃有值 且 扣款費用 ≥ 0」。
+    與「扣款專櫃家數」同口徑（不限報修類型、不以扣款金額 > 0 過濾）。
+    扣款費用空白在 _float() 轉為 0，故 ≥ 0 實際上恆成立。
+    """
+    if c.repair_type == "專櫃":
+        return True
+    return (is_completed(c.status)
+            and bool(getattr(c, "deduction_counter_name", ""))
+            and (c.deduction_fee or 0) >= 0)
+
+
 def _case_split(c: "RepairCase") -> dict[str, float]:
     """單一案件在各切分欄位的金額。"""
-    prefix = "counter" if c.repair_type == "專櫃" else "mall"
+    prefix = "counter" if _is_counter_case(c) else "mall"
     res = {k: 0.0 for k in FEE_SPLIT_KEYS}
     res[f"{prefix}_outsource"] = float(c.outsource_fee or 0)
     res[f"{prefix}_self"] = float(c.maintenance_fee or 0)
