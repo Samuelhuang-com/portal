@@ -8,11 +8,18 @@ from collections import defaultdict
 from datetime import date
 from typing import Optional
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models.return_stats import ReturnStatsRecord, ReturnStatsStep
+from app.models.return_stats import ReturnStatsRecord, ReturnStatsSource, ReturnStatsStep
 
 RETURNED = ("rejected", "withdrawn")
+
+
+def active_only(q, db: Session):
+    """只計入啟用中的表單來源（停用後不計入統計，與退件明細頁一致；2026-12-04 修正）。"""
+    return q.filter(ReturnStatsRecord.source_key.in_(
+        select(ReturnStatsSource.source_key).where(ReturnStatsSource.is_active == True)))  # noqa: E712
 
 
 def approver_filter(q, db: Session, name: Optional[str]):
@@ -30,6 +37,11 @@ def _with_rate(c: dict) -> dict:
     """月退件率 ＝ 退件 ÷ 送件；送件為 0 → None（顯示「—」，不計入全年）。"""
     c["rate"] = (c["returned"] / c["sent"]) if c["sent"] else None
     return c
+
+
+def _weighted_rate(sent: int, returned: int) -> Optional[float]:
+    """全年退件率（加權）＝ 全年退件數 ÷ 全年送件數；送件為 0 → None。（2026-12-04 改為加權，與各分頁一致）"""
+    return (returned / sent) if sent else None
 
 
 def _avg_rate(cells: list) -> Optional[float]:
@@ -51,6 +63,7 @@ def build_matrix(db: Session, year: int, form_type: Optional[str] = None,
         q = q.filter(ReturnStatsRecord.form_type == form_type)
     if companies:
         q = q.filter(ReturnStatsRecord.company.in_(companies))
+    q = active_only(q, db)
     q = approver_filter(q, db, rejection_approver)  # 送件母體：流程中有此簽核人（含尚未處理）
     # 退件（選定簽核人時）：此簽核人有 REJ 步驟（他拒絕的）；未選簽核人時＝簽核狀態 REJ
     rej_by = None
@@ -85,7 +98,7 @@ def build_matrix(db: Session, year: int, form_type: Optional[str] = None,
         companies_map[comp].append({
             "department": dept, "cells": cells,
             "year_sent": sent_y, "year_returned": ret_y,
-            "year_rate": _avg_rate(cells),
+            "year_rate": _weighted_rate(sent_y, ret_y),
         })
 
     order = {"樂群": 1, "日曜": 2, "台中": 3}
@@ -100,7 +113,7 @@ def build_matrix(db: Session, year: int, form_type: Optional[str] = None,
         blocks.append({
             "company": comp, "rows": rows, "months": months_tot,
             "year_sent": sent_y, "year_returned": ret_y,
-            "year_rate": _avg_rate(months_tot),
+            "year_rate": _weighted_rate(sent_y, ret_y),
         })
 
     grand_sent = sum(b["year_sent"] for b in blocks)
@@ -115,5 +128,5 @@ def build_matrix(db: Session, year: int, form_type: Optional[str] = None,
         "months": grand_months,
         "year_sent": grand_sent,
         "year_returned": grand_ret,
-        "year_rate": _avg_rate(grand_months),
+        "year_rate": _weighted_rate(grand_sent, grand_ret),
     }

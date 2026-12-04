@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -17,7 +18,7 @@ from app.core.time import twnow
 from app.dependencies import require_permission
 from app.models.return_stats import ReturnStatsRecord, ReturnStatsStep
 from app.routers.return_stats import EXPORT_MAX_ROWS, OUTCOME_LABEL, _ragic_url
-from app.services.return_dashboard_service import RETURNED, approver_filter, build_matrix
+from app.services.return_dashboard_service import RETURNED, active_only, approver_filter, build_matrix
 from app.services.return_stats_parser import html_to_text
 from app.services.return_stats_sync import rejection_approver_of, rejection_note_of
 
@@ -72,6 +73,7 @@ def get_detail(
                 ReturnStatsStep.approver_text == rejection_approver)))
         else:
             q = q.filter(ReturnStatsRecord.ragic_status == "REJ")  # 未選簽核人：簽核狀態 REJ
+    q = active_only(q, db)
     q = approver_filter(q, db, rejection_approver)
     total = q.count()
     recs = (q.order_by(ReturnStatsRecord.company, ReturnStatsRecord.dept_display,
@@ -91,6 +93,11 @@ def get_detail(
         "ragic_status": r.ragic_status,
     } for r in recs]
     return {"total": total, "truncated": total > DETAIL_LIMIT, "items": items}
+
+
+def _dept_short(d: str) -> str:
+    """部門名稱去掉結尾的「部」（營業部 → 營業），與月份統計表頭一致。"""
+    return d[:-1] if d.endswith("部") else d
 
 
 MATRIX_HEADERS_TAIL = ["全年送件", "全年退件", "退件率"]
@@ -118,6 +125,7 @@ def export_matrix(
         q = q.filter(ReturnStatsRecord.form_type == form_type)
     if company:
         q = q.filter(ReturnStatsRecord.company.in_(company))
+    q = active_only(q, db)
     q = approver_filter(q, db, rejection_approver)
     total = q.count()
     if total > EXPORT_MAX_ROWS:
@@ -205,5 +213,105 @@ def export_matrix(
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": (
             f'attachment; filename="return_dashboard_{year}_{stamp}.xlsx"; '
+            f"filename*=UTF-8''{quote(cn_name, safe='')}")},
+    )
+
+
+@router.get("/monthly/export", summary="月份統計表匯出 Excel（依公司分開；單一月份＋明細）")
+def export_monthly(
+    year: int = Query(..., ge=2000, le=2100),
+    month: int = Query(..., ge=1, le=12),
+    form_type: Optional[str] = Query(None, pattern="^(purchase|claim|seal)$"),
+    company: list[str] = Query(default=[]),
+    rejection_approver: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
+    _=Depends(require_permission(VIEW)),
+):
+    data = build_matrix(db, year, form_type, company or None, rejection_approver or None)
+    first = date(year, month, 1)
+    last = date(year, month, calendar.monthrange(year, month)[1])
+
+    q = db.query(ReturnStatsRecord).filter(
+        ReturnStatsRecord.is_deleted == False,  # noqa: E712
+        ReturnStatsRecord.apply_date >= first,
+        ReturnStatsRecord.apply_date <= last,
+    )
+    if form_type:
+        q = q.filter(ReturnStatsRecord.form_type == form_type)
+    if company:
+        q = q.filter(ReturnStatsRecord.company.in_(company))
+    q = active_only(q, db)
+    q = approver_filter(q, db, rejection_approver or None)
+    total = q.count()
+    if total > EXPORT_MAX_ROWS:
+        raise HTTPException(status_code=400, detail=f"筆數 {total} 超過匯出上限 {EXPORT_MAX_ROWS}，請縮小篩選範圍")
+    recs = q.order_by(ReturnStatsRecord.company, ReturnStatsRecord.dept_display,
+                      ReturnStatsRecord.apply_date, ReturnStatsRecord.id).all()
+
+    header_fill = PatternFill("solid", fgColor="1B3A5C")
+    header_font = Font(bold=True, color="FFFFFF")
+    center = Alignment(horizontal="center", vertical="center")
+    m_idx = month - 1
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = f"{month}月退件率"
+    ws.append([f"{month}月退件率（{year} 年）"])
+    ws["A1"].font = Font(bold=True, size=14, color="1D4ED8")
+    for b in data["blocks"]:
+        ws.append([])
+        ws.append([b["company"]])
+        ws[ws.max_row][0].font = Font(bold=True, size=12)
+        if not b["rows"]:
+            ws.append(["無資料"])
+            continue
+        ws.append([f"{month}月"] + [_dept_short(r["department"]) for r in b["rows"]])
+        for c in ws[ws.max_row]:
+            c.font, c.fill, c.alignment = header_font, header_fill, center
+        series = [
+            ("送件數", [r["cells"][m_idx]["sent"] for r in b["rows"]], None),
+            ("退件數", [r["cells"][m_idx]["returned"] for r in b["rows"]], None),
+            ("退件率", [r["cells"][m_idx]["rate"] for r in b["rows"]], "0.0%"),
+            # 年度平均退件率：全年加權（全年退件 ÷ 全年送件），與網頁月份統計一致
+            ("年度平均退件率", [(r["year_returned"] / r["year_sent"]) if r["year_sent"] else None
+                          for r in b["rows"]], "0.0%"),
+        ]
+        for label, values, fmt in series:
+            ws.append([label] + [v if v is not None else "—" for v in values])
+            for c in ws[ws.max_row][1:]:
+                c.alignment = center
+                if fmt:
+                    c.number_format = fmt
+    ws.column_dimensions["A"].width = 18
+    for col in range(2, 12):
+        ws.column_dimensions[get_column_letter(col)].width = 12
+
+    ws2 = wb.create_sheet("明細")
+    ws2.append(DETAIL_HEADERS)
+    for c in ws2[1]:
+        c.font, c.fill, c.alignment = header_font, header_fill, center
+    ws2.freeze_panes = "A2"
+    for r in recs:
+        ws2.append([xlsx_safe(v) for v in [
+            r.company, r.dept_display, FORM_LABEL.get(r.form_type, r.form_type), r.form_name,
+            r.ragic_record_id, r.applicant or "",
+            r.apply_date.isoformat() if r.apply_date else "", r.apply_date.month if r.apply_date else "",
+            r.amount, OUTCOME_LABEL.get(r.outcome, r.outcome),
+            rejection_approver_of(db, r), rejection_note_of(db, r), r.next_approver or "",
+            _ragic_url(r),
+        ]])
+    for col, width in zip("ABCDEFGHIJKLMN", [8, 12, 8, 16, 12, 12, 12, 8, 12, 10, 14, 50, 16, 40]):
+        ws2.column_dimensions[col].width = width
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    stamp = twnow().strftime("%Y%m%d")
+    cn_name = f"退件月份統計_{year}{month:02d}_{stamp}.xlsx"
+    return StreamingResponse(
+        buf,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": (
+            f'attachment; filename="return_monthly_{year}{month:02d}_{stamp}.xlsx"; '
             f"filename*=UTF-8''{quote(cn_name, safe='')}")},
     )

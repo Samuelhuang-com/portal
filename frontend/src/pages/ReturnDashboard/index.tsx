@@ -8,6 +8,7 @@ import {
 } from '@/api/returnDashboard'
 
 import ReturnChartsPage from './ChartsPage'
+import MonthlyStatsPage from './MonthlyStatsPage'
 import { getReturnStatsFilters } from '@/api/returnRejectStats'
 
 const { Title, Text, Link } = Typography
@@ -307,6 +308,11 @@ export default function ReturnDashboardPage() {
                 />
               </Spin>
             ),
+          },
+          {
+            key: 'monthly',
+            label: '月份統計',
+            children: <MonthlyStatsPage year={year} formType={formType} companies={companies} approver={approver} />,
           },
         ]}
       />

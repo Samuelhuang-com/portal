@@ -468,6 +468,19 @@ class SyncApp(tk.Tk):
         )
         self._btn_sync.pack(side=tk.LEFT, padx=(0, 10))
 
+        # ■ 停止同步（2026-12-03）：不中斷正在執行的 SQL，之後的 SQL 與剩餘模組一律停止
+        self._btn_stop = tk.Button(
+            ctrl,
+            text="■  停止同步",
+            bg="#c0392b", fg="white",
+            activebackground="#a93226", activeforeground="white",
+            font=("Microsoft JhengHei UI", 11, "bold"),
+            relief=tk.FLAT, padx=18, pady=5,
+            command=self._on_stop_sync,
+            cursor="hand2", state=tk.DISABLED,
+        )
+        self._btn_stop.pack(side=tk.LEFT, padx=(0, 10))
+
         tk.Button(
             ctrl, text="清除 Log",
             bg="#3c3c3c", fg=C_TEXT,
@@ -941,6 +954,51 @@ class SyncApp(tk.Tk):
         suffix = f"（{active}/{total}）" if self._disabled_modules else ""
         self._btn_sync.config(text=f"▶  立即同步所有模組{suffix}")
 
+    def _refresh_stop_btn(self):
+        """停止按鈕：全體或單一同步進行中才可按。"""
+        busy = self._running or bool(self._single_syncing)
+        self._btn_stop.config(state=tk.NORMAL if busy else tk.DISABLED, text="■  停止同步")
+
+    def _ensure_poll(self):
+        """啟動進度輪詢（已在排程中就不重複排程）。"""
+        if getattr(self, "_poll_job", None) is None:
+            self._poll_job = self.after(500, self._poll_progress)
+
+    def _poll_progress(self):
+        """每 0.5 秒讀取模組進度，表格列隨寫入逐筆更新（寫完一張表就顯示一張）。"""
+        from app.core.sync_progress import snapshot
+        self._poll_job = None
+        for name, st in snapshot().items():
+            iid = self._tree_ids.get(name)
+            if not iid:
+                continue
+            vals = self._tree.item(iid, "values")
+            triggered = vals[8] if len(vals) > 8 else ""
+            elapsed = (datetime.now() - st["started"]).total_seconds()
+            total = st["total"]
+            status_txt = f"⟳ {st['done']}/{total}" if total else "⟳ 進行中"
+            self._tree.item(
+                iid,
+                values=(name, self._sched_cell(name), status_txt,
+                        st["started"].strftime("%H:%M:%S"), f"{elapsed:.1f}",
+                        st["fetched"], st["upserted"], str(st["errors"]),
+                        triggered, "⟳"),
+                tags=("running",),
+            )
+            if st.get("detail"):
+                self._lbl_module.config(text=f"{name}：{st['detail']}")
+        if self._running or self._single_syncing:
+            self._ensure_poll()
+
+    def _on_stop_sync(self):
+        """■ 停止同步：正在執行的 SQL 完成後中止，之後不再送出新的 SQL。"""
+        from app.core.sync_stop import request_stop
+        request_stop()
+        self._btn_stop.config(state=tk.DISABLED, text="停止中…")
+        self._lbl_status.config(text="停止中（正在執行的 SQL 完成後中止）…", fg=C_ACCENT)
+        logging.getLogger(__name__).warning(
+            "■ 使用者要求停止同步：正在執行的 SQL 完成後中止，之後不再送出新的 SQL")
+
     def _on_sync(self):
         self._trigger_sync("手動")
 
@@ -949,6 +1007,10 @@ class SyncApp(tk.Tk):
             return
         self._running = True
         self._btn_sync.config(state=tk.DISABLED, text="同步中…")
+        from app.core.sync_stop import clear as _clear_stop
+        _clear_stop()
+        self._btn_stop.config(state=tk.NORMAL, text="■  停止同步")
+        self._ensure_poll()
         self._progress.start(12)
         self._lbl_status.config(text="同步中…", fg=C_ACCENT)
         # 重置表格狀態（已暫停模組保持灰色，不改為「⟳」）
@@ -1009,6 +1071,8 @@ class SyncApp(tk.Tk):
         except Exception as exc:
             logger.error(f"同步主流程異常：{exc}", exc_info=True)
         finally:
+            from app.core.sync_stop import clear as _clear_stop
+            _clear_stop()
             loop.close()
             sa_logger.setLevel(prev_sa)
             root.removeHandler(fh)
@@ -1039,6 +1103,10 @@ class SyncApp(tk.Tk):
         total = len(active_modules)
 
         for i, (name, mod_path, func_name) in enumerate(active_modules, 1):
+            from app.core.sync_stop import is_stop_requested
+            if is_stop_requested():
+                logger.warning(f"■ 已停止，略過剩餘模組（從 {name} 起）")
+                break
             self.after(0, self._lbl_module.config,
                        {"text": f"[{i}/{total}]  {name}"})
             self.after(0, self._lbl_status.config, {"text": f"{name}…"})
@@ -1084,13 +1152,21 @@ class SyncApp(tk.Tk):
                         f"upserted={upserted}, {duration}s"
                     )
 
+                if isinstance(result, dict) and result.get("stopped") and status != "error":
+                    status = "stopped"
             except Exception as exc:
                 duration  = round((datetime.now() - t0).total_seconds(), 2)
-                status    = "error"
-                err_count = 1
-                logger.error(f"  ✗ {name} 異常：{exc}", exc_info=True)
+                from app.core.sync_stop import SyncStopped
+                if isinstance(exc, SyncStopped):
+                    status    = "stopped"
+                    err_count = 0
+                    logger.warning(f"  ■ {name} 已停止（正在執行的 SQL 已完成，之後的 SQL 未送出）")
+                else:
+                    status    = "error"
+                    err_count = 1
+                    logger.error(f"  ✗ {name} 異常：{exc}", exc_info=True)
 
-            if status != "error":
+            if status not in ("error", "stopped"):
                 await asyncio.to_thread(_stock_refresh_hook, name)
 
             results.append({
@@ -1101,7 +1177,7 @@ class SyncApp(tk.Tk):
             })
 
             # 更新表格
-            status_txt = {"success": "✓ 成功", "partial": "~ 部分", "error": "✗ 失敗"}[status]
+            status_txt = {"success": "✓ 成功", "partial": "~ 部分", "error": "✗ 失敗", "stopped": "■ 已停止"}[status]
             start_str  = t0.strftime("%H:%M:%S")
             self.after(0, self._update_tree_row, name, status, status_txt,
                        start_str, f"{duration:.1f}", fetched, upserted,
@@ -1126,6 +1202,7 @@ class SyncApp(tk.Tk):
                              fetched: int, upserted: int, err_count: int):
         """單一模組同步完成後的 UI 更新。"""
         self._single_syncing.discard(name)
+        self._refresh_stop_btn()
         self._update_tree_row(
             name, tag, status_txt, start_str, dur,
             fetched, upserted, err_count, "手動",
@@ -1136,6 +1213,7 @@ class SyncApp(tk.Tk):
                       log_path: pathlib.Path, results: list[dict]):
         self._running = False
         self._btn_sync.config(state=tk.NORMAL)
+        self._refresh_stop_btn()
         self._update_sync_btn_label()
         self._progress.stop()
         self._lbl_module.config(text="")
@@ -1273,6 +1351,10 @@ class SyncApp(tk.Tk):
     def _trigger_single_module_sync(self, name: str):
         """觸發單一模組同步（背景執行）。"""
         self._single_syncing.add(name)
+        from app.core.sync_stop import clear as _clear_stop
+        _clear_stop()
+        self._refresh_stop_btn()
+        self._ensure_poll()
         # 更新操作欄顯示
         iid = self._tree_ids.get(name)
         if iid:
@@ -1325,17 +1407,25 @@ class SyncApp(tk.Tk):
                 if err_count > 0:
                     status = "partial"
                     _log_sync_errors(name, _e)
+            if isinstance(result, dict) and result.get("stopped") and status != "error":
+                status = "stopped"
         except Exception as exc:
             duration  = round((datetime.now() - t0).total_seconds(), 2)
-            status    = "error"
-            err_count = 1
-            logger.error("單一同步 ✗ %s：%s", name, exc, exc_info=True)
+            from app.core.sync_stop import SyncStopped
+            if isinstance(exc, SyncStopped):
+                status    = "stopped"
+                err_count = 0
+                logger.warning("單一同步 ■ %s 已停止（正在執行的 SQL 已完成，之後的 SQL 未送出）", name)
+            else:
+                status    = "error"
+                err_count = 1
+                logger.error("單一同步 ✗ %s：%s", name, exc, exc_info=True)
         finally:
             loop.close()
-        if status != "error":
+        if status not in ("error", "stopped"):
             _stock_refresh_hook(name)
 
-        status_txt = {"success": "✓ 成功", "partial": "~ 部分", "error": "✗ 失敗"}[status]
+        status_txt = {"success": "✓ 成功", "partial": "~ 部分", "error": "✗ 失敗", "stopped": "■ 已停止"}[status]
         start_str  = t0.strftime("%H:%M:%S")
         logger.info(
             "單一同步 %s %s fetched=%d upserted=%d dur=%.1fs",
@@ -2097,6 +2187,10 @@ class SyncApp(tk.Tk):
             logger.info("[排程] 已等待全體同步 %d 秒，開始執行：%s", wait, name)
 
         self._single_syncing.add(name)
+        from app.core.sync_stop import clear as _clear_stop
+        _clear_stop()
+        self._refresh_stop_btn()
+        self._ensure_poll()
         mod_path, func_name = entry
         t0       = datetime.now()
         status   = "success"
@@ -2135,7 +2229,7 @@ class SyncApp(tk.Tk):
         if status != "error":
             _stock_refresh_hook(name)
 
-        status_txt = {"success": "✓ 成功", "partial": "~ 部分", "error": "✗ 失敗"}[status]
+        status_txt = {"success": "✓ 成功", "partial": "~ 部分", "error": "✗ 失敗", "stopped": "■ 已停止"}[status]
         logger.info("[排程] 同步完成 %s %s fetched=%d upserted=%d dur=%.1fs",
                     name, status_txt, fetched, upserted, duration)
         start_str = t0.strftime("%H:%M:%S")

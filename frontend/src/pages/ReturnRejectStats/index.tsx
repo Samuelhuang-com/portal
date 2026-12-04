@@ -1,3 +1,4 @@
+import RagicRichText from '@/components/RagicRichText'
 /**
  * 退件統計（規格 docs/SPEC_return_reject_stats.md §7）
  * 篩選：公司、部門、表單類型、表單名稱、狀態、期間（StandardRangePicker，anchor=資料最後一天）、簽核人、申請人、關鍵字
@@ -170,14 +171,57 @@ export default function ReturnRejectStatsPage() {
     }
   }
 
+  // 表頭篩選選項：由目前清單的實際值產生（去重、排序）
+  const srcFilters = (pick: (r: RRSourceRow) => string, label?: (v: string) => string) =>
+    Array.from(new Set(sources.map(pick).filter(Boolean)))
+      .sort((x, y) => x.localeCompare(y, 'zh-Hant'))
+      .map((v) => ({ text: label ? label(v) : v, value: v }))
+
   const sourceColumns: ColumnsType<RRSourceRow> = [
-    { title: '公司', dataIndex: 'company', width: 80 },
-    { title: '類型', dataIndex: 'form_type', width: 80, render: (v: string) => FORM_TYPE_LABEL[v] ?? v },
-    { title: '部門', dataIndex: 'dept_display', width: 110 },
-    { title: '表單名稱', dataIndex: 'form_name', ellipsis: true },
-    { title: '筆數', dataIndex: 'record_count', width: 80, align: 'right' },
+    {
+      title: '公司', dataIndex: 'company', width: 80,
+      sorter: (x, y) => x.company.localeCompare(y.company, 'zh-Hant'),
+      filters: srcFilters((r) => r.company),
+      onFilter: (v, r) => r.company === v,
+    },
+    {
+      title: '類型', dataIndex: 'form_type', width: 90,
+      render: (v: string) => FORM_TYPE_LABEL[v] ?? v,
+      sorter: (x, y) => x.form_type.localeCompare(y.form_type),
+      filters: srcFilters((r) => r.form_type, (v) => FORM_TYPE_LABEL[v] ?? v),
+      onFilter: (v, r) => r.form_type === v,
+    },
+    {
+      title: '部門', dataIndex: 'dept_display', width: 110,
+      sorter: (x, y) => x.dept_display.localeCompare(y.dept_display, 'zh-Hant'),
+      filters: srcFilters((r) => r.dept_display),
+      onFilter: (v, r) => r.dept_display === v,
+    },
+    {
+      title: '表單名稱', dataIndex: 'form_name', ellipsis: true,
+      sorter: (x, y) => x.form_name.localeCompare(y.form_name, 'zh-Hant'),
+      filters: srcFilters((r) => r.form_name),
+      onFilter: (v, r) => r.form_name === v,
+    },
+    {
+      title: 'Ragic 路徑', dataIndex: 'ragic_path', width: 400,
+      sorter: (x, y) => x.ragic_path.localeCompare(y.ragic_path),
+      filters: srcFilters((r) => r.ragic_path, (v) => `soutlet001/${v}`),
+      filterSearch: true,
+      onFilter: (v, r) => r.ragic_path === v,
+      render: (_: string, row) => row.ragic_url
+        ? <a href={row.ragic_url} target="_blank" rel="noopener noreferrer" style={{ color: '#4BA8E8' }}>{`soutlet001/${row.ragic_path}`}</a>
+        : '—',
+    },
+    {
+      title: '筆數', dataIndex: 'record_count', width: 80, align: 'right',
+      sorter: (x, y) => x.record_count - y.record_count,
+    },
     {
       title: '統計', dataIndex: 'is_active', width: 90, align: 'center',
+      filters: [{ text: '啟用', value: true }, { text: '停用', value: false }],
+      onFilter: (v, r) => r.is_active === v,
+      sorter: (x, y) => Number(x.is_active) - Number(y.is_active),
       render: (_: boolean, row) => (
         <Switch checked={row.is_active} checkedChildren="啟用" unCheckedChildren="停用"
           onChange={(checked) => onToggleSource(row, checked)} />
@@ -312,7 +356,7 @@ export default function ReturnRejectStatsPage() {
             value={rejectionApprover} onChange={(v) => setRejectionApprover(v)}
             options={(filters?.rejection_approvers ?? []).map((n) => ({ label: n, value: n }))} />
           <Input allowClear placeholder="申請人" style={{ width: 120 }} value={applicant} onChange={(e) => setApplicant(e.target.value)} />
-          <Input allowClear placeholder="關鍵字（事由／回應）" style={{ width: 180 }} value={keyword} onChange={(e) => setKeyword(e.target.value)} />
+          <Input allowClear placeholder="關鍵字（事由／回應／單號）" style={{ width: 180 }} value={keyword} onChange={(e) => setKeyword(e.target.value)} />
           <Button onClick={() => {
             setCompany([]); setDept([]); setFormType([]); setFormName([]); setOutcome([])
             setRange(null); setDateField('apply'); setApprover(''); setRagicRej(false); setRejectionApprover(undefined); setApplicant(''); setKeyword('')
@@ -327,7 +371,7 @@ export default function ReturnRejectStatsPage() {
           <Modal
             title="表單啟用設定（停用後不同步、不計入統計）"
             open={sourceOpen}
-            width={820}
+            width={1000}
             footer={null}
             onCancel={() => setSourceOpen(false)}
           >
@@ -414,11 +458,21 @@ export default function ReturnRejectStatsPage() {
               <Descriptions.Item label="申請人">{detail.applicant || '—'}</Descriptions.Item>
               <Descriptions.Item label="申請日期">{detail.apply_date || '—'}</Descriptions.Item>
               <Descriptions.Item label="金額">{detail.amount == null ? '—' : `$${detail.amount.toLocaleString()}`}</Descriptions.Item>
-              <Descriptions.Item label="事由"><span style={{ whiteSpace: 'pre-wrap' }}>{detail.purpose || '—'}</span></Descriptions.Item>
+              <Descriptions.Item label="事由"><RagicRichText value={detail.detail['事由'] || detail.detail['說明'] || detail.purpose} /></Descriptions.Item>
               <Descriptions.Item label="送簽人">{detail.submitter || '—'}</Descriptions.Item>
               <Descriptions.Item label="下一位簽核人">{detail.next_approver || '—'}</Descriptions.Item>
               <Descriptions.Item label="Ragic 狀態">{detail.ragic_status || '—'}</Descriptions.Item>
               <Descriptions.Item label="判定依據">{detail.outcome_reason}</Descriptions.Item>
+              <Descriptions.Item label="表單啟用狀態">
+                {detail.source_active == null ? '—' : (
+                  <Tag color={detail.source_active ? 'green' : 'default'}>{detail.source_active ? '啟用' : '停用'}</Tag>
+                )}
+              </Descriptions.Item>
+              <Descriptions.Item label="Ragic 完整連結">
+                {detail.ragic_url
+                  ? <a href={detail.ragic_url} target="_blank" rel="noopener noreferrer" style={{ color: '#4BA8E8', wordBreak: 'break-all' }}>{detail.ragic_url}</a>
+                  : '—'}
+              </Descriptions.Item>
             </Descriptions>
 
             <Space style={{ marginBottom: 6 }}>
@@ -438,7 +492,7 @@ export default function ReturnRejectStatsPage() {
                 { title: '簽核人', dataIndex: 'approver', width: 100,
                   render: (v: string, s) => (s.inferred_last ? <span>{v}（推斷）</span> : v || '—') },
                 { title: '簽署日期', dataIndex: 'sign_date', width: 100, render: (v: string | null) => v || '—' },
-                { title: '回應／備註', dataIndex: 'remark', render: (v: string) => (v ? <span style={{ whiteSpace: 'pre-wrap' }}>{v}</span> : '—') },
+                { title: '回應／備註', dataIndex: 'remark', render: (v: string) => (v ? <RagicRichText value={v} /> : '—') },
               ]}
             />
 
@@ -446,7 +500,7 @@ export default function ReturnRejectStatsPage() {
             <Descriptions size="small" column={1} bordered>
               {Object.entries(detail.detail).map(([k, v]) => (
                 <Descriptions.Item key={k} label={k}>
-                  <span style={{ whiteSpace: 'pre-wrap' }}>{v}</span>
+                  {/說明|回應/.test(k) ? <RagicRichText value={v} /> : <span style={{ whiteSpace: 'pre-wrap' }}>{v}</span>}
                 </Descriptions.Item>
               ))}
             </Descriptions>

@@ -88,6 +88,7 @@ export interface RRStep {
 
 export interface RRDetail extends Omit<RRListItem, 'rejection_note' | 'amount'> {
   amount: number | null
+  source_active: boolean | null
   submitter: string | null
   steps: RRStep[]
   detail: Record<string, string>
@@ -147,6 +148,7 @@ export interface RRSourceRow {
   dept_display: string
   form_name: string
   ragic_path: string
+  ragic_url: string
   is_active: boolean
   record_count: number
 }

@@ -112,3 +112,15 @@ export async function fetchReturnDetail(q: DetailQuery): Promise<DetailResult> {
   })
   return res.data
 }
+
+export async function exportReturnMonthlyExcel(year: number, month: number, formType: string, companies: string[], rejectionApprover = '') {
+  return apiClient.get<Blob>('/return-dashboard/monthly/export', {
+    params: {
+      year, month, form_type: formType || undefined, company: companies.length ? companies : undefined,
+      rejection_approver: rejectionApprover || undefined,
+    },
+    responseType: 'blob',
+    timeout: 120_000,
+    ...LIST_PARAMS,
+  })
+}

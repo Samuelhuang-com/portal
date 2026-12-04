@@ -43,6 +43,16 @@ engine = create_engine(
     pool_pre_ping=True,
 )
 
+# 同步停止（2026-12-03）：sync_tool 按「■ 停止同步」後，「新的」SQL 在送出前被攔下；
+# 正在資料庫執行中的 SQL 不受影響、會正常完成。旗標只在 sync_tool 行程內設定。
+from app.core import sync_stop as _sync_stop  # noqa: E402
+
+
+@event.listens_for(engine, "before_cursor_execute")
+def _block_new_sql_after_sync_stop(conn, cursor, statement, parameters, context, executemany):
+    _sync_stop.check_stop()
+
+
 # 啟用 WAL（Write-Ahead Logging）模式：
 #   - 讀寫互不阻塞（讀不擋寫、寫不擋讀）
 #   - 大幅降低 "database is locked" 機率

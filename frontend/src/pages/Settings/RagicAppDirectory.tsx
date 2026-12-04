@@ -490,6 +490,7 @@ const RAGIC_APPS_STATIC: Omit<RagicApp, 'portalName' | 'portalUrl' | 'localTable
   { itemNo: 434, module: '週期採購（台中）', name: '★週期請購單', url: 'https://ap12.ragic.com/soutlet001/taichung-public-form/38', type: '表單/作業', note: '2026-11-25 台中拋轉（HO）改指此表單；欄位代號已逐欄讀取（子表 key 1022743）' },
   { itemNo: 435, module: '週期採購（台中）', name: '★週採採購單', url: 'https://ap12.ragic.com/soutlet001/taichung-public-form/39', type: '表單/作業', note: '2026-11-25 台中拋轉採購單目標表單；「來源請購單號」1022773 供防重複比對' },
   { itemNo: 436, module: '週期採購（台中）', name: '★週期請款單', url: 'https://ap12.ragic.com/soutlet001/taichung-public-form/40', type: '表單/作業', note: '2026-11-25 手工建立；尚未串接 Portal，欄位代號未核對' },
+  { itemNo: 437, module: '待確認', name: '維春樂群簽呈', url: 'https://ap12.ragic.com/soutlet001/new-tab/13', type: '表單/作業', note: '退件統計來源（公司＝樂群、類型 memo）；2026-12-03 登錄。部門待確認' },
 ]
 
 // ── 本地 DB 表對應（Ragic sheet 路徑 → 本地 SQLite table name(s)）────────────

@@ -24,6 +24,8 @@ from app.core.config import settings
 from app.core.database import SessionLocal
 from app.core.time import twnow
 from app.models.ragic_signoff_scan import RagicScanFingerprint, RagicScanHit, RagicScanSheet
+from app.core.sync_stop import is_stop_requested  # 2026-12-03 同步停止
+from app.core.sync_progress import finish as progress_finish, start as progress_start, update as progress_update  # 2026-12-03 進度
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +33,7 @@ HOST = "ap12.ragic.com"          # soutlet001 所在伺服器（與 settings.RAG
 ACCOUNT = "soutlet001"
 BASE_LINK = f"https://{HOST}/{ACCOUNT}/"
 APPROVER = "楊國鼎"
+PROGRESS_KEY = "Ragic簽核掃描"  # 與 sync_tool MODULES 的中文名稱一致
 STATUS_WORDS = ["同意", "退簽", "退件", "退回", "駁回"]
 EXCLUDE_PREFIX = ("ragicsystem/", "ragic-setup/")
 DATA_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "ragic_all_forms.txt")
@@ -91,7 +94,10 @@ def _flatten(obj, prefix: str = "") -> list[tuple[str, str]]:
 
 
 def _fingerprint(rec: dict) -> str:
-    return hashlib.sha256(json.dumps(rec, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
+    # 2026-12-03：排除 Ragic 系統欄位（以 "_" 開頭，例如 _dataTimestamp，每次請求都會變）。
+    # 否則每筆紀錄每天都被判定為變動，每天對全部紀錄打歷史 API，掃描要好幾個小時。
+    business = {k: v for k, v in rec.items() if not str(k).startswith("_")}
+    return hashlib.sha256(json.dumps(business, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
 
 
 def _to_taipei_naive(value) -> datetime | None:
@@ -148,16 +154,24 @@ def sync_from_ragic() -> dict:
     fetched = 0
     ok_sheets = 0
     errors: list[str] = []
+    stopped = False
+    progress_start(PROGRESS_KEY, total=len(sheets))
     db = SessionLocal()
     try:
-        for path, typ, name in sheets:
+        for sheet_idx, (path, typ, name) in enumerate(sheets, 1):
+            if is_stop_requested():
+                stopped = True
+                errors.append("使用者要求停止，略過剩餘表單")
+                break
             now = twnow()
             try:
                 recs = _fetch_all(key, path)
             except Exception as exc:
                 errors.append(f"{path}：{str(exc)[:160]}")
+                logger.warning("[%d/%d] %s 讀取失敗：%s", sheet_idx, len(sheets), path, str(exc)[:120])
                 continue
             fetched += len(recs)
+            progress_update(PROGRESS_KEY, fetched=fetched, detail=f"{path}：{len(recs)} 筆")
 
             prev_fp = {r.record_id: r.fp for r in db.query(RagicScanFingerprint)
                        .filter(RagicScanFingerprint.sheet_path == path)}
@@ -188,14 +202,23 @@ def sync_from_ragic() -> dict:
                                  "status_values": "；".join(status_vals)[:300], "scanned_at": now})
 
             last_edit = prev_last_edit
-            for rid in changed_ids:
+            for hist_no, rid in enumerate(changed_ids, 1):
+                if is_stop_requested():
+                    stopped = True
+                    break
                 try:
+                    progress_update(PROGRESS_KEY, detail=f"{path} 查歷史 {hist_no}/{len(changed_ids)}")
+                    if hist_no % 10 == 0:
+                        logger.info("  ↳ %s 歷史查詢 %d/%d", path, hist_no, len(changed_ids))
                     hist = _get_json(key, f"{path}/{rid}", {"api": "", "v": "3", "history": "true"})
                     t = _latest_edit_time(hist)
                     if t and (last_edit is None or t > last_edit):
                         last_edit = t
                 except Exception as exc:
                     errors.append(f"{path} 記錄 {rid} 歷史：{str(exc)[:120]}")
+
+            if stopped:
+                break  # 停止：這張表不寫入，保留上次快照
 
             # 依表單整批取代快照與命中
             # 2026-11-17：寫入失敗（例如連線被斷）只記這張表的錯誤，rollback 後繼續下一張；
@@ -219,6 +242,10 @@ def sync_from_ragic() -> dict:
                 db.execute(stmt)
                 db.commit()  # 每張表獨立提交，失敗不影響其他表
                 ok_sheets += 1
+                logger.info("[%d/%d] %s（%s）：記錄 %d 筆、變動 %d 筆，寫入完成",
+                            sheet_idx, len(sheets), path, name, len(recs), len(changed_ids))
+                progress_update(PROGRESS_KEY, done=sheet_idx, upserted=ok_sheets,
+                                errors=len(errors), detail=f"{path} 寫入完成")
             except Exception as exc:
                 db.rollback()
                 logger.exception("Ragic 簽核掃描：%s 寫入失敗", path)
@@ -228,7 +255,8 @@ def sync_from_ragic() -> dict:
         logger.exception("Ragic 簽核掃描失敗")
         errors.append(f"整體錯誤：{str(exc)[:200]}")
     finally:
+        progress_finish(PROGRESS_KEY)
         db.close()
 
     logger.info("Ragic 簽核掃描：%d 張表成功、%d 筆記錄、%d 項錯誤", ok_sheets, fetched, len(errors))
-    return {"fetched": fetched, "upserted": ok_sheets, "errors": errors}
+    return {"fetched": fetched, "upserted": ok_sheets, "errors": errors, "stopped": stopped}

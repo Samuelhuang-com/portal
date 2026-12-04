@@ -124,7 +124,7 @@ export default function ReturnChartsPage({ year, formType, companies, rejectionA
               {[
                 { label: '全年送件', value: data.year_sent.toLocaleString(), color: INK_PRIMARY },
                 { label: '全年退件', value: data.year_returned.toLocaleString(), color: RETURN_COLOR },
-                { label: '全年退件率（月平均）', value: pct(data.year_rate), color: INK_PRIMARY },
+                { label: '全年退件率（加權）', value: pct(data.year_rate), color: INK_PRIMARY },
                 { label: '退件率最高部門', value: top ? `${top.name}　${top.rate.toFixed(1)}%` : '—', color: RETURN_COLOR, small: true },
               ].map(k => (
                 <Col xs={12} md={6} key={k.label}>

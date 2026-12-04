@@ -96,6 +96,7 @@ def _filtered(
             ReturnStatsStep.remark.like(f"%{keyword}%"))
         q = q.filter(or_(ReturnStatsRecord.purpose.like(f"%{keyword}%"),
                          ReturnStatsRecord.applicant.like(f"%{keyword}%"),
+                         ReturnStatsRecord.raw_json.like(f"%{keyword}%"),  # 2026-12-04：可用單號搜尋
                          ReturnStatsRecord.id.in_(step_ids)))
     return q
 
@@ -241,6 +242,12 @@ def _doc_no(r: ReturnStatsRecord) -> str:
     return r.ragic_record_id
 
 
+def _source_active(db, r: ReturnStatsRecord):
+    """表單啟用設定（return_stats_source.is_active）；找不到來源時回傳 None。"""
+    src = db.query(ReturnStatsSource).filter_by(source_key=r.source_key).first()
+    return bool(src.is_active) if src else None
+
+
 def _ragic_url(r: ReturnStatsRecord) -> str:
     src = r.source_key.split("|")
     path = src[2] if len(src) == 3 else ""
@@ -290,6 +297,7 @@ def get_record(record_id: int, db: Session = Depends(get_db), _=Depends(require_
             "response_code": s.response_code,
         } for s in steps],
         "detail": _detail_fields(r.raw_json),
+        "source_active": _source_active(db, r),
     }
 
 
@@ -421,6 +429,7 @@ def list_sources(db: Session = Depends(get_db), _=Depends(require_permission(MAN
         "id": s.id, "source_key": s.source_key, "company": s.company, "form_type": s.form_type,
         "dept_display": s.dept_display, "form_name": s.form_name, "ragic_path": s.ragic_path,
         "is_active": bool(s.is_active), "record_count": counts.get(s.source_key, 0),
+        "ragic_url": f"https://ap12.ragic.com/soutlet001/{s.ragic_path}" if s.ragic_path else "",
     } for s in rows]
 
 
