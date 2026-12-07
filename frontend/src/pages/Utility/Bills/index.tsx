@@ -1,14 +1,14 @@
 /**
  * 商場與飯店水電管理 › 帳單與外部資料（SPEC §4.3）
- * TAB：台電帳單（七段時間電價）／台水帳單／充電樁每日電量／營業與其他資料
+ * TAB：台電帳單（七段時間電價）／台水帳單／營業與其他資料（充電樁每日電量已移至抄表工作台）
  * 每個欄位右側顯示來源（Excel 儲存格或 Portal 輸入）；所有修改寫入稽核紀錄。
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Alert, Button, Card, Descriptions, Input, InputNumber, Modal, Space, Table, Tabs, Typography, message } from 'antd'
-import { SaveOutlined, SnippetsOutlined } from '@ant-design/icons'
+import { Alert, Button, Card, Descriptions, Input, InputNumber, Space, Table, Tabs, Typography, message } from 'antd'
+import { SaveOutlined } from '@ant-design/icons'
 import {
-  errMsg, fetchBill, fetchEv, fetchInputs, saveBill, saveEv, saveInputs, type BillResp, type EvResp, type InputsResp,
+  errMsg, fetchBill, fetchInputs, saveBill, saveInputs, type BillResp, type InputsResp,
 } from '@/api/utility'
 import { ExcelRefTag, UtilityHeader, fmt, useUtilityPeriod } from '../common'
 
@@ -24,7 +24,6 @@ export default function UtilityBillsPage() {
       <Tabs activeKey={tab} onChange={k => { const n = new URLSearchParams(sp); n.set('tab', k); setSp(n) }} destroyInactiveTabPane items={[
         { key: 'power', label: '台電帳單', children: ps.period && <BillForm type="power" period={ps.period} /> },
         { key: 'water', label: '台水帳單', children: ps.period && <BillForm type="water" period={ps.period} /> },
-        { key: 'ev', label: '充電樁每日電量', children: ps.period && <EvForm period={ps.period} /> },
         { key: 'inputs', label: '營業與其他資料', children: ps.period && <InputsForm period={ps.period} /> },
       ]} />
     </div>
@@ -92,40 +91,6 @@ function BillForm({ type, period }: { type: 'power' | 'water'; period: string })
           </Descriptions.Item>
         ))}
       </Descriptions>
-    </Card>
-  )
-}
-
-function EvForm({ period }: { period: string }) {
-  const [ev, setEv] = useState<EvResp | null>(null)
-  const [vals, setVals] = useState<Record<string, number | null>>({})
-  const [paste, setPaste] = useState(false)
-  const [txt, setTxt] = useState('')
-  const load = () => fetchEv(period).then(r => { setEv(r); setVals({}) }).catch(e => message.error(errMsg(e, '讀取失敗')))
-  useEffect(() => { load() }, [period]) // eslint-disable-line react-hooks/exhaustive-deps
-  const total = useMemo(() => (ev?.rows ?? []).reduce((a, r) => a + ((r.day in vals ? vals[r.day] : r.kwh) ?? 0), 0), [ev, vals])
-  if (!ev) return <Card loading />
-  const save = async () => {
-    try { const r = await saveEv(period, Object.entries(vals).map(([day, kwh]) => ({ day, kwh }))); setEv(r); setVals({}); message.success('已存檔') }
-    catch (e) { message.error(errMsg(e, '存檔失敗')) }
-  }
-  return (
-    <Card size="small" title={<Space>源點充電樁每日電量<Text type="secondary">月合計 {fmt(total, 2)} 度（× 6.13 元＋回饋 1 元/度）</Text></Space>}
-      extra={!ev.closed && <Space>
-        <Button icon={<SnippetsOutlined />} onClick={() => setPaste(true)}>從 Excel 貼上</Button>
-        <Button type="primary" icon={<SaveOutlined />} disabled={!Object.keys(vals).length} onClick={save}>存檔</Button></Space>}>
-      <Table size="small" rowKey="day" pagination={false} dataSource={ev.rows} scroll={{ y: 480 }} columns={[
-        { title: '日期', dataIndex: 'day', width: 120 },
-        { title: '電量（度）', dataIndex: 'kwh', width: 160, render: (v, r) => <InputNumber disabled={ev.closed} min={0} step={0.01} style={{ width: '100%' }}
-            value={r.day in vals ? vals[r.day] : v} onChange={x => setVals({ ...vals, [r.day]: x === null ? null : Number(x) })} /> },
-        { title: '來源', dataIndex: 'source', render: s => <ExcelRefTag link={s} /> },
-      ]} />
-      <Modal open={paste} title="貼上每日電量（1 日到月底，一行一天）" onCancel={() => setPaste(false)} onOk={() => {
-        const nums = txt.split(/\r?\n/).map(s => s.trim().replace(/,/g, ''))
-        const v: Record<string, number | null> = { ...vals }
-        ev.rows.forEach((r, i) => { if (nums[i] && !Number.isNaN(Number(nums[i]))) v[r.day] = Number(nums[i]) })
-        setVals(v); setPaste(false); setTxt('')
-      }}><Input.TextArea rows={14} value={txt} onChange={e => setTxt(e.target.value)} /></Modal>
     </Card>
   )
 }

@@ -526,7 +526,7 @@ export default function UtilityReadingsPage() {
     <ConfigProvider getPopupContainer={popupRoot}>
       <div ref={wrapRef} style={{ position: 'relative' }}>
         {msgCtx}
-        <UtilityHeader title="抄表工作台" sub="充電椿：每日用電量（源點平台）；存檔即寫入，與「帳單與外部資料」的充電樁每日電量相同" periodState={ps} />
+        <UtilityHeader title="抄表工作台" sub="充電椿：每日用電量（源點平台）；存檔即寫入" periodState={ps} />
         <Card size="small" bodyStyle={{ paddingBottom: 8 }}>
           <Space wrap style={{ marginBottom: 8 }}>
             <Segmented value={task} onChange={v => setTask(v as TaskType)} options={TASKS} />

@@ -36,6 +36,8 @@ logger = logging.getLogger(__name__)
 # ── Ragic 中文欄位 key（主表）────────────────────────────────────────────────
 CK_JOURNAL_NO   = "編號"
 CK_PERIOD_MONTH = "日期"
+# 2026/12 起 Ragic 新增「排程月份」（欄位ID 1020767），作為批次月份備援
+CK_SCHED_MONTH = "排程月份"
 
 # ── Ragic 中文欄位 key（子表格列）──────────────────────────────────────────
 CK_SEQ_NO      = "項次"
@@ -200,12 +202,39 @@ def _normalize_journal_no(raw: str) -> str:
     return f"棟週保{year}{month}-{seq}"
 
 
+_PERIOD_FROM_JOURNAL_RE = re.compile(
+    r"(\d{4})/(\d{2})\*?棟週保-\d+|棟週保(\d{4})(\d{2})-\d+"
+)
+
+def _period_from_journal(raw_no: str) -> str:
+    """從編號取年月：'2026/12棟週保-001' 與 '棟週保202612-001' 皆可解析為 '2026/12'。"""
+    m = _PERIOD_FROM_JOURNAL_RE.search(raw_no or "")
+    if not m:
+        return ""
+    if m.group(1):
+        return f"{m.group(1)}/{m.group(2)}"
+    return f"{m.group(3)}/{m.group(4)}"
+
+
+def _resolve_period_month(raw: dict[str, Any], raw_no: str) -> str:
+    """批次月份判定順序：日期 → 編號年月 → 排程月份。
+    2026-12-07：Ragic 12 月批次「日期」為空，原本只讀日期會導致月份為空而被年度篩選濾掉。
+    舊單「日期」有值者結果與原本相同。"""
+    p = _normalize_period_month(_stringify(raw.get(CK_PERIOD_MONTH, "")))
+    if p:
+        return p
+    p = _period_from_journal(raw_no)
+    if p:
+        return p
+    return _normalize_period_month(_stringify(raw.get(CK_SCHED_MONTH, "")))
+
+
 def _ragic_batch_to_model(ragic_id: str, raw: dict[str, Any]) -> FullBldgPMBatch:
     rec = FullBldgPMBatch(ragic_id=ragic_id)
     raw_no = _stringify(raw.get(CK_JOURNAL_NO, ""))
     rec.journal_no_raw = raw_no
     rec.journal_no   = _normalize_journal_no(raw_no)
-    rec.period_month = _normalize_period_month(_stringify(raw.get(CK_PERIOD_MONTH, "")))
+    rec.period_month = _resolve_period_month(raw, raw_no)
     ts = raw.get("_dataTimestamp")
     if ts:
         try:
@@ -273,6 +302,11 @@ async def sync_batches_from_ragic() -> dict:
         for ragic_id, raw in raw_data.items():
             try:
                 new_rec = _ragic_batch_to_model(str(ragic_id), raw)
+                if not new_rec.period_month:
+                    logger.warning(
+                        f"[FullBldgPMSync][Batch] ragic_id={ragic_id} 無法判定批次月份"
+                        f"（日期／編號／排程月份皆空），此批次不會出現在年度清單"
+                    )
                 existing = db.get(FullBldgPMBatch, str(ragic_id))
                 if existing:
                     existing.journal_no       = new_rec.journal_no

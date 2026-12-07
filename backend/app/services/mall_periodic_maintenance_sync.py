@@ -38,6 +38,7 @@ logger = logging.getLogger(__name__)
 # ── Ragic 中文欄位 key（主表）────────────────────────────────────────────────
 CK_JOURNAL_NO   = "編號"
 CK_PERIOD_MONTH = "日期"
+CK_SCHED_MONTH = "排程月份"  # 2026/12 起 Ragic 新增，作為批次月份備援
 
 # ── Ragic 中文欄位 key（子表格列）──────────────────────────────────────────
 CK_SEQ_NO      = "項次"
@@ -185,6 +186,33 @@ def _parse_exec_months(raw: str) -> list[int]:
     return sorted(set(months))
 
 
+_PERIOD_FROM_JOURNAL_RE = re.compile(
+    r"(\d{4})/(\d{2})\*?(?:棟週保|春週保)-\d+|(?:棟週保|春週保)(\d{4})(\d{2})-\d+"
+)
+
+def _period_from_journal(raw_no: str) -> str:
+    """從編號取年月：'2026/12春週保-001' / '春週保202612-001' 皆解析為 '2026/12'。"""
+    m = _PERIOD_FROM_JOURNAL_RE.search(raw_no or "")
+    if not m:
+        return ""
+    if m.group(1):
+        return f"{m.group(1)}/{m.group(2)}"
+    return f"{m.group(3)}/{m.group(4)}"
+
+
+def _resolve_period_month(raw: dict, raw_no: str) -> str:
+    """批次月份判定：編號年月（權威，與 Ragic 單號一致）→ 日期 → 排程月份。
+    2026-12-07：商場 2026/12 春週保-001 的「日期」為 2026/11，與編號不一致，
+    原本只讀日期導致月份錯植。編號可解析時以編號為準；舊單編號格式可解析者結果與原本一致。"""
+    p = _period_from_journal(raw_no)
+    if p:
+        return p
+    p = _normalize_period_month(_stringify(raw.get(CK_PERIOD_MONTH, "")))
+    if p:
+        return p
+    return _normalize_period_month(_stringify(raw.get(CK_SCHED_MONTH, "")))
+
+
 def _normalize_period_month(raw_date: str) -> str:
     """'2026/04/01' → '2026/04'"""
     parts = raw_date.strip().split("/")
@@ -196,7 +224,7 @@ def _normalize_period_month(raw_date: str) -> str:
 def _ragic_batch_to_model(ragic_id: str, raw: dict[str, Any]) -> MallPeriodicMaintenanceBatch:
     rec = MallPeriodicMaintenanceBatch(ragic_id=ragic_id)
     rec.journal_no   = _stringify(raw.get(CK_JOURNAL_NO, ""))
-    rec.period_month = _normalize_period_month(_stringify(raw.get(CK_PERIOD_MONTH, "")))
+    rec.period_month = _resolve_period_month(raw, rec.journal_no)
     ts = raw.get("_dataTimestamp")
     if ts:
         try:
@@ -262,6 +290,8 @@ async def sync_batches_from_ragic() -> dict:
         for ragic_id, raw in raw_data.items():
             try:
                 new_rec = _ragic_batch_to_model(str(ragic_id), raw)
+                if not new_rec.period_month:
+                    logger.warning(f"[MallPMSync][Batch] ragic_id={ragic_id} 無法判定批次月份（編號／日期／排程月份皆空）")
                 existing = db.get(MallPeriodicMaintenanceBatch, str(ragic_id))
                 if existing:
                     existing.journal_no       = new_rec.journal_no
