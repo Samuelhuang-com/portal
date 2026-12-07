@@ -470,6 +470,9 @@ def generate_summary_from_requests(db: Session, request_ids: list[int]) -> list[
             .first()
         )
         if existing:
+            _item_for_vendor = db.query(CyclePurchaseItem).filter(CyclePurchaseItem.id == item_id).first()
+            if _item_for_vendor and _item_for_vendor.default_vendor_id:
+                existing.vendor_id = _item_for_vendor.default_vendor_id
             existing.demand_qty = (existing.demand_qty or 0) + demand_qty
             # 調整量若還沒被人工改過（等於舊的需求量），跟著累加；
             # 若已經被人工調整過（不等於舊需求量），保留人工調整的結果，
@@ -522,7 +525,9 @@ def generate_summary_from_requests(db: Session, request_ids: list[int]) -> list[
             item_id=item_id,
             department_id=department_id,
             item_mapping_id=mapping.id if mapping else None,
-            vendor_id=mapping.vendor_id if mapping else None,
+            # 2026-12-07：供應商先用料號主檔的預設供應商（default_vendor_id），沒有設定時才退回對照表的叫貨供應商。
+            # 彙整列若已存在且仍是草稿，之後再累加時也會同步更新供應商。
+            vendor_id=(item_obj.default_vendor_id or (mapping.vendor_id if mapping else None)),
             item_code=item_obj.item_code,
             item_name=item_obj.item_name,
             unit=item_obj.unit,
