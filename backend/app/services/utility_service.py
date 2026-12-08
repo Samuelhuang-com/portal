@@ -738,3 +738,35 @@ def full_verify(db: Session, period: str) -> dict[str, Any]:
         "sum_checks": checks,
         "excel": compare_checkpoints(db, period, nodes),
     }
+
+
+# ── 專櫃名稱依生效月份（2026-12-08）────────────────────────────────────────────
+def tenant_name_versions(db: Session, tenant_code: str) -> list:
+    from app.models.utility import UtilityTenantName
+    return (db.query(UtilityTenantName).filter(UtilityTenantName.tenant_code == tenant_code)
+            .order_by(UtilityTenantName.effective_from, UtilityTenantName.id).all())
+
+
+def name_at(versions: list, period: str, fallback: Optional[str] = None) -> Optional[str]:
+    """某月份適用的名稱：生效月份不晚於該月的最近版本；早於第一筆版本者沿用最早版本。"""
+    if not versions:
+        return fallback
+    hit = [v for v in versions if v.effective_from <= period]
+    return (hit[-1] if hit else versions[0]).brand_name
+
+
+def tenant_name_map(db: Session, period: str) -> dict[str, Optional[str]]:
+    """全部專櫃在某月份的名稱（月表、報表用）。沒有名稱版本的專櫃沿用電錶上的名稱。"""
+    from app.models.utility import UtilityMeter, UtilityTenantName
+    out: dict[str, Optional[str]] = {}
+    for v in db.query(UtilityTenantName).order_by(UtilityTenantName.tenant_code, UtilityTenantName.effective_from, UtilityTenantName.id).all():
+        out.setdefault(v.tenant_code, None)
+    by_code: dict[str, list] = {}
+    for v in db.query(UtilityTenantName).order_by(UtilityTenantName.effective_from, UtilityTenantName.id).all():
+        by_code.setdefault(v.tenant_code, []).append(v)
+    for code, vs in by_code.items():
+        out[code] = name_at(vs, period)
+    for m in db.query(UtilityMeter).filter(UtilityMeter.tenant_code.isnot(None)).all():
+        if m.tenant_code not in by_code:
+            out.setdefault(m.tenant_code, m.brand_name)
+    return out

@@ -34,10 +34,11 @@ function CellView({ c }: { c: MeterSheetCell | undefined }) {
   return c.t ? <span>{c.t}</span> : null
 }
 
-function SheetGrid({ cells, firstCol, lastCol, lastRow }: { cells: Record<string, MeterSheetCell>; firstCol: number; lastCol: number; lastRow: number }) {
+function SheetGrid({ cells, firstCol, lastCol, lastRow, hiddenRows = [] }: { cells: Record<string, MeterSheetCell>; firstCol: number; lastCol: number; lastRow: number; hiddenRows?: number[] }) {
   const cols = Array.from({ length: lastCol - firstCol + 1 }, (_, i) => firstCol + i)
   const rows: JSX.Element[] = []
   for (let r = 1; r <= lastRow; r++) {
+    if (hiddenRows.includes(r)) continue  // 不呈現的列（與匯出檔一致，隱藏而非刪除）
     const has = cols.some(c => cells[`${colName(c)}${r}`] !== undefined)
     if (!has) continue
     rows.push(
@@ -99,7 +100,7 @@ export default function MeterFeeSheet({ period }: { period: string }) {
       </Space>
       <Text strong style={{ color: BRAND }}>一、抄錶 ACB123（Sheet：{SHEET_A}）</Text>
       <div style={{ marginTop: 8 }}>
-        <SheetGrid cells={data.sheets[SHEET_A] ?? {}} firstCol={1} lastCol={60} lastRow={49} />
+        <SheetGrid cells={data.sheets[SHEET_A] ?? {}} firstCol={1} lastCol={60} lastRow={49} hiddenRows={[17, 18, 19, 20, 21, 22]} />
       </div>
       <Text type="secondary" style={{ fontSize: 12 }}>
         抄表數值來自 Portal 抄表工作台（全棟）。Excel 的 #REF! 已改為正確參照；水錶欄（BA～BH）已接入 Portal 水錶抄表。

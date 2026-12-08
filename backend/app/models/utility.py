@@ -266,3 +266,18 @@ class UtilityTenantWaterPrice(Base):
     updated_at      = Column(DateTime, nullable=False, server_default=func.now())
 
     __table_args__ = (UniqueConstraint("tenant_code", "effective_date", name="uq_tenant_water_price_from"),)
+
+
+class UtilityTenantName(Base):
+    """專櫃名稱版本：名稱依生效月份變更（2026-12-08）。某月份的名稱＝該月份（含）以前最近的版本；
+    早於第一筆版本的月份沿用最早版本。同一專櫃同一生效月份只會有一筆（同月覆寫）。"""
+    __tablename__ = "utility_tenant_names"
+
+    id             = Column(Integer, primary_key=True, autoincrement=True)
+    tenant_code    = Column(String(40), nullable=False, index=True)
+    effective_from = Column(String(7), nullable=False, comment="生效月份 YYYY-MM")
+    brand_name     = Column(String(120), nullable=True)
+    updated_by     = Column(String(120), nullable=True)
+    updated_at     = Column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (UniqueConstraint("tenant_code", "effective_from", name="uq_tenant_name_from"),)

@@ -11,8 +11,10 @@ import type { ColumnsType } from 'antd/es/table'
 import { EditOutlined, MenuOutlined, PlusOutlined, RedoOutlined, SaveOutlined, StopOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import {
-  addTenantMeters, createTenant, errMsg, fetchTenantHistory, fetchTenants, reorderTenants, saveTenantWaterPrice, setTenantStatus, updateTenant,
-  type TenantChange, type TenantCreateBody, type TenantGroup, type TenantHistory, type TenantPriceVersion, type TenantWaterVersion,
+  addTenantMeters, createTenant, errMsg, fetchTenantHistory, fetchTenants, reorderTenants, saveTenantMeterEffective, saveTenantWaterPrice,
+  setTenantStatus, updateTenant,
+  type TenantChange, type TenantCreateBody, type TenantGroup, type TenantHistory, type TenantMeterInfo, type TenantNameVersion,
+  type TenantPriceVersion, type TenantWaterVersion,
 } from '@/api/utility'
 
 const { Text } = Typography
@@ -34,6 +36,13 @@ interface MeterForm {
 }
 interface PriceForm { effective: dayjs.Dayjs; price_summer?: number | null; price_nonsummer?: number | null; water_price?: number | null }
 
+// 名稱依生效月份：desc 為新→舊；某月份適用的名稱＝生效月份不晚於該月的最近版本，早於第一筆者沿用最早版本
+function nameAtPeriod(desc: TenantNameVersion[], p: string): string | null | undefined {
+  if (!desc.length) return undefined
+  const hit = desc.find(v => v.effective_from <= p)
+  return (hit ?? desc[desc.length - 1]).brand_name
+}
+
 const num = (v: number | null | undefined) => (v === null || v === undefined ? '—' : String(v))
 const stamp = (v: string | null | undefined) => String(v ?? '').replace('T', ' ').slice(0, 16)
 
@@ -48,6 +57,8 @@ export default function TenantMaster({ period, kind }: { period: string; kind: T
   const [editing, setEditing] = useState<TenantGroup | null>(null)
   const [hist, setHist] = useState<TenantHistory | null>(null)
   const [brandDraft, setBrandDraft] = useState('')
+  const [viewPeriod, setViewPeriod] = useState(period)            // 基本資料的時間軸：檢視／編輯的月份
+  const [meterEff, setMeterEff] = useState<Record<number, string>>({})   // 電錶生效月份的暫存修改
   const [priceForm] = Form.useForm<PriceForm>()
   const [busy, setBusy] = useState(false)
   const [meterForm] = Form.useForm<MeterForm>()
@@ -66,9 +77,9 @@ export default function TenantMaster({ period, kind }: { period: string; kind: T
     fetchTenantHistory(code).then(setHist).catch(e => message.error(errMsg(e, '讀取歷史失敗')))
   }
 
-  // 本頁只列出有該種電錶的專櫃；排序仍是全部專櫃的同一順序（月表與兩頁共用）
+  // 專櫃電／專櫃水分開管理：兩頁都列出全部專櫃，缺少本頁電錶種類的專櫃（例如僅有水錶）可在編輯抽屜新增電錶；排序為全部專櫃的同一順序（月表與兩頁共用）
   const full = draft ?? rows
-  const visible = full.filter(t => t.meters.some(m => m.kind === meterKind))
+  const visible = full
 
   const openCreate = () => {
     form.resetFields()
@@ -114,8 +125,21 @@ export default function TenantMaster({ period, kind }: { period: string; kind: T
     .then(() => { message.success('已啟用'); load() })
     .catch(e => message.error(errMsg(e, '啟用失敗')))
 
+  const refreshEditing = async (code: string) => {
+    const list = await fetchTenants()
+    setRows(list)
+    setEditing(list.find(x => x.tenant_code === code) ?? null)
+  }
+
+  // 切換月份（時間軸）或歷史載入後，名稱輸入框顯示該月份適用的名稱
+  useEffect(() => {
+    if (hist) setBrandDraft(nameAtPeriod(hist.name_versions, viewPeriod) ?? '')
+  }, [hist, viewPeriod])
+
   const openEdit = (t: TenantGroup) => {
     setEditing(t)
+    setViewPeriod(period)
+    setMeterEff({})
     setBrandDraft(t.brand_name ?? '')
     const p = t.meters.find(m => m.kind === 'tenant_power')
     const w = t.meters.find(m => m.kind === 'tenant_water')
@@ -142,9 +166,7 @@ export default function TenantMaster({ period, kind }: { period: string; kind: T
       })
       message.success('已新增電錶')
       const code = editing.tenant_code
-      const list = await fetchTenants()
-      setRows(list)
-      setEditing(list.find(x => x.tenant_code === code) ?? null)
+      await refreshEditing(code)
       loadHistory(code)
       meterForm.resetFields()
       meterForm.setFieldsValue({ period: dayjs(`${period}-01`), kinds: [], water_effective: dayjs(`${period}-01`) })
@@ -155,10 +177,23 @@ export default function TenantMaster({ period, kind }: { period: string; kind: T
     if (!editing) return
     setBusy(true)
     try {
-      await updateTenant(editing.tenant_code, { brand_name: brandDraft.trim() || null })
-      message.success('已更新名稱')
-      load(); loadHistory(editing.tenant_code)
+      await updateTenant(editing.tenant_code, { brand_name: brandDraft.trim() || null, effective_from: viewPeriod })
+      message.success(`已更新名稱（${viewPeriod} 起適用）`)
+      await refreshEditing(editing.tenant_code)
+      loadHistory(editing.tenant_code)
     } catch (e) { message.error(errMsg(e, '更新失敗')) } finally { setBusy(false) }
+  }
+
+  const saveMeterEffective = async (m: TenantMeterInfo) => {
+    if (!editing || !meterEff[m.id]) return
+    setBusy(true)
+    try {
+      await saveTenantMeterEffective(editing.tenant_code, m.id, meterEff[m.id])
+      message.success(`已儲存 ${m.code} 生效月份（${meterEff[m.id]}），抄表工作台同步`)
+      setMeterEff(prev => { const next = { ...prev }; delete next[m.id]; return next })
+      await refreshEditing(editing.tenant_code)
+      loadHistory(editing.tenant_code)
+    } catch (e) { message.error(errMsg(e, '儲存生效月份失敗')) } finally { setBusy(false) }
   }
 
   const savePrice = async () => {
@@ -197,7 +232,7 @@ export default function TenantMaster({ period, kind }: { period: string; kind: T
     { title: '順序', key: 'ord', width: 60, render: () => <MenuOutlined style={{ cursor: 'move', color: '#999' }} /> },
     { title: '專櫃代碼', dataIndex: 'tenant_code', width: 110, render: v => <Text strong>{v}</Text> },
     { title: '名稱', dataIndex: 'brand_name', render: v => v || <Text type="secondary">（未命名）</Text> },
-    { title: '電錶', key: 'm', width: 150, render: (_, t) => t.meters.filter(m => m.kind === meterKind).map(m => <Tag key={m.id}>{m.suffix}</Tag>) },
+    { title: '電錶', key: 'm', width: 150, render: (_, t) => t.meters.filter(m => m.kind === meterKind).map(m => <Tag key={m.id}>{m.suffix}</Tag>).concat(t.meters.some(m => m.kind === meterKind) ? [] : [<Text key="none" type="secondary">—</Text>]) },
     { title: isWater ? '水費單價（目前）' : '單價（夏／非夏）', key: 'p', width: 200, render: (_, t) => {
         if (isWater) {
           const w = t.meters.find(m => m.kind === 'tenant_water')
@@ -322,63 +357,109 @@ export default function TenantMaster({ period, kind }: { period: string; kind: T
           <Tabs items={[
             {
               key: 'base', label: '基本資料',
-              children: (
-                <Space direction="vertical" style={{ width: '100%' }}>
-                  <Text>名稱</Text>
-                  <Space>
-                    <Input value={brandDraft} maxLength={120} onChange={e => setBrandDraft(e.target.value)} style={{ width: 280 }} />
-                    <Button type="primary" icon={<SaveOutlined />} loading={busy} onClick={saveBrand}>儲存名稱</Button>
-                  </Space>
-                  <Text type="secondary" style={{ fontSize: 12 }}>
-                    同一專櫃代碼的所有電錶共用此名稱；群組同名的專櫃請各自修改。
-                  </Text>
-                  <Text>狀態：{editing.active_to ? `${editing.active_to} 起停用` : '使用中'}</Text>
-                  <Text strong style={{ marginTop: 12 }}>
-                    {hasMeter ? `新增${LABEL[kind]}電錶（既有專櫃補上）` : `此專櫃沒有${LABEL[kind]}電錶，可在此新增`}
-                  </Text>
-                  <Form form={meterForm} layout="vertical">
-                    <Form.Item name="kinds" label="要新增的電錶">
-                      <Checkbox.Group options={isWater ? [
-                        { label: '水', value: '水', disabled: hasMeter },
-                      ] : [
-                        { label: 'MGL', value: 'MGL', disabled: editing.meters.some(m => m.kind === 'tenant_power' && m.suffix === 'MGL') },
-                        { label: 'MEL', value: 'MEL', disabled: editing.meters.some(m => m.kind === 'tenant_power' && m.suffix === 'MEL') },
+              children: (() => {
+                const nameVersions = hist?.name_versions ?? []
+                const lockedView = !!hist?.last_closed && viewPeriod <= hist.last_closed
+                const meterRows = hist?.meters ?? []
+                return (
+                  <Space direction="vertical" style={{ width: '100%' }} size="middle">
+                    <Space wrap>
+                      <Text strong>檢視／編輯月份（時間軸）</Text>
+                      <DatePicker picker="month" allowClear={false} value={dayjs(`${viewPeriod}-01`)}
+                        onChange={d => { if (d) setViewPeriod(d.format('YYYY-MM')) }} />
+                      {lockedView
+                        ? <Tag>{viewPeriod} 已月結，鎖定不可調整</Tag>
+                        : <Tag color="processing">可調整：變更自 {viewPeriod} 起生效</Tag>}
+                    </Space>
+                    <Text>名稱（{viewPeriod} 起適用）</Text>
+                    <Space>
+                      <Input value={brandDraft} maxLength={120} disabled={lockedView}
+                        onChange={e => setBrandDraft(e.target.value)} style={{ width: 280 }} />
+                      <Button type="primary" icon={<SaveOutlined />} loading={busy} disabled={lockedView} onClick={saveBrand}>儲存名稱</Button>
+                    </Space>
+                    <Text type="secondary" style={{ fontSize: 12 }}>
+                      名稱依生效月份：{viewPeriod} 起使用此名稱，之前的月份仍顯示舊名稱。同一專櫃代碼的所有電錶共用此名稱；群組同名的專櫃請各自修改。
+                    </Text>
+                    <Table<TenantNameVersion> size="small" bordered pagination={false} rowKey={v => v.effective_from}
+                      dataSource={nameVersions} locale={{ emptyText: '尚無名稱版本' }}
+                      columns={[
+                        { title: '生效月份', dataIndex: 'effective_from', width: 110 },
+                        { title: '名稱', dataIndex: 'brand_name', render: v => v || <Text type="secondary">（未命名）</Text> },
+                        { title: '更新者', key: 'u', width: 180, render: (_, v) => <Text type="secondary" style={{ fontSize: 12 }}>{v.updated_by ?? '—'}<br />{stamp(v.updated_at)}</Text> },
                       ]} />
-                    </Form.Item>
-                    <Form.Item name="period" label="電錶生效月份" rules={[{ required: true, message: '請選生效月份' }]}>
-                      <DatePicker picker="month" allowClear={false} style={{ width: 160 }} />
-                    </Form.Item>
-                    <Form.Item noStyle shouldUpdate>
-                      {() => {
-                        const ks: string[] = meterForm.getFieldValue('kinds') ?? []
-                        const pw = ks.some(k => k === 'MGL' || k === 'MEL')
-                        const wt = ks.includes('水')
-                        return (
-                          <Space size="large" align="start" wrap>
-                            {pw && <>
-                              <Form.Item name="price_summer" label="夏季電費單價" rules={[{ required: true, message: '請輸入' }]}>
-                                <InputNumber min={0} step={0.01} style={{ width: 140 }} />
-                              </Form.Item>
-                              <Form.Item name="price_nonsummer" label="非夏季電費單價" rules={[{ required: true, message: '請輸入' }]}>
-                                <InputNumber min={0} step={0.01} style={{ width: 140 }} />
-                              </Form.Item>
-                            </>}
-                            {wt && <>
-                              <Form.Item name="water_effective" label="水費生效日" rules={[{ required: true, message: '請選生效日' }]}>
-                                <DatePicker allowClear={false} style={{ width: 160 }} />
-                              </Form.Item>
-                              <Form.Item name="water_price" label="水費單價" rules={[{ required: true, message: '請輸入' }]}>
-                                <InputNumber min={0} step={0.01} style={{ width: 140 }} />
-                              </Form.Item>
-                            </>}
-                          </Space>
-                        )
-                      }}
-                    </Form.Item>
-                  </Form>
-                  <Button type="primary" icon={<PlusOutlined />} loading={busy} onClick={addMeters}>新增電錶</Button>
-                </Space>
-              ),
+                    <Text>狀態：{editing.active_to ? `${editing.active_to} 起停用` : '使用中'}</Text>
+                    <Text strong>電錶與生效月份</Text>
+                    <Table<TenantMeterInfo> size="small" bordered pagination={false} rowKey="id" dataSource={meterRows}
+                      locale={{ emptyText: '此專櫃尚無電錶' }}
+                      columns={[
+                        { title: '電錶', dataIndex: 'code', render: v => <Text style={{ fontSize: 12 }}>{v}</Text> },
+                        { title: '種類', key: 'k', width: 80, render: (_, m) => (m.kind === 'tenant_water' ? '水' : m.suffix) },
+                        { title: '電錶生效月份', key: 'e', width: 200, render: (_, m) => {
+                            const locked = !!hist?.last_closed && (m.active_from ?? '0000-00') <= (hist?.last_closed ?? '')
+                            const cur = meterEff[m.id] ?? m.active_from
+                            return (
+                              <DatePicker picker="month" size="small" style={{ width: 130 }} disabled={locked || busy}
+                                allowClear={false} value={cur ? dayjs(`${cur}-01`) : null}
+                                onChange={d => { if (d) setMeterEff(prev => ({ ...prev, [m.id]: d.format('YYYY-MM') })) }} />
+                            )
+                          } },
+                        { title: '', key: 'op', width: 150, render: (_, m) => {
+                            const changed = meterEff[m.id] !== undefined && meterEff[m.id] !== (m.active_from ?? '')
+                            return changed
+                              ? <Button size="small" type="primary" loading={busy} onClick={() => saveMeterEffective(m)}>儲存生效月份</Button>
+                              : (m.active_to ? <Text type="secondary" style={{ fontSize: 12 }}>{m.active_to} 起停用</Text> : null)
+                          } },
+                      ]} />
+                    <Text type="secondary" style={{ fontSize: 12 }}>
+                      電錶生效月份＝抄表工作台（專櫃電／專櫃水）開始顯示此錶的月份；已月結的月份不可變更；生效月份往後移時，之前已有讀數會阻擋，請先清讀數或改用停用。
+                    </Text>
+                    <Text strong style={{ marginTop: 12 }}>
+                      {hasMeter ? `新增${LABEL[kind]}電錶（既有專櫃補上）` : `此專櫃沒有${LABEL[kind]}電錶，可在此新增`}
+                    </Text>
+                    <Form form={meterForm} layout="vertical">
+                      <Form.Item name="kinds" label="要新增的電錶">
+                        <Checkbox.Group options={isWater ? [
+                          { label: '水', value: '水', disabled: hasMeter },
+                        ] : [
+                          { label: 'MGL', value: 'MGL', disabled: editing.meters.some(m => m.kind === 'tenant_power' && m.suffix === 'MGL') },
+                          { label: 'MEL', value: 'MEL', disabled: editing.meters.some(m => m.kind === 'tenant_power' && m.suffix === 'MEL') },
+                        ]} />
+                      </Form.Item>
+                      <Form.Item name="period" label="電錶生效月份" rules={[{ required: true, message: '請選生效月份' }]}>
+                        <DatePicker picker="month" allowClear={false} style={{ width: 160 }} />
+                      </Form.Item>
+                      <Form.Item noStyle shouldUpdate>
+                        {() => {
+                          const ks: string[] = meterForm.getFieldValue('kinds') ?? []
+                          const pw = ks.some(k => k === 'MGL' || k === 'MEL')
+                          const wt = ks.includes('水')
+                          return (
+                            <Space size="large" align="start" wrap>
+                              {pw && <>
+                                <Form.Item name="price_summer" label="夏季電費單價" rules={[{ required: true, message: '請輸入' }]}>
+                                  <InputNumber min={0} step={0.01} style={{ width: 140 }} />
+                                </Form.Item>
+                                <Form.Item name="price_nonsummer" label="非夏季電費單價" rules={[{ required: true, message: '請輸入' }]}>
+                                  <InputNumber min={0} step={0.01} style={{ width: 140 }} />
+                                </Form.Item>
+                              </>}
+                              {wt && <>
+                                <Form.Item name="water_effective" label="水費生效日" rules={[{ required: true, message: '請選生效日' }]}>
+                                  <DatePicker allowClear={false} style={{ width: 160 }} />
+                                </Form.Item>
+                                <Form.Item name="water_price" label="水費單價" rules={[{ required: true, message: '請輸入' }]}>
+                                  <InputNumber min={0} step={0.01} style={{ width: 140 }} />
+                                </Form.Item>
+                              </>}
+                            </Space>
+                          )
+                        }}
+                      </Form.Item>
+                    </Form>
+                    <Button type="primary" icon={<PlusOutlined />} loading={busy} onClick={addMeters}>新增電錶</Button>
+                  </Space>
+                )
+              })(),
             },
             {
               key: 'price', label: isWater ? '水費單價版本' : '電費單價版本',

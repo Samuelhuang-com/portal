@@ -160,8 +160,8 @@ export interface ImportPreview {
   summary: { dates: number; new: number; overwrite: number; same: number; total_mismatch: number; start_mismatch: number }
 }
 export const fetchMatrix = (period: string, task_type: TaskType) => g<MatrixResp>('/matrix', { period, task_type })
-export const saveTenantName = (tenant_code: string, brand_name: string | null) =>
-  put<{ ok: boolean }>(`/tenants/${encodeURIComponent(tenant_code)}/name`, { brand_name })
+export const saveTenantName = (tenant_code: string, brand_name: string | null, effective_from?: string | null) =>
+  put<{ ok: boolean }>(`/tenants/${encodeURIComponent(tenant_code)}/name`, { brand_name, effective_from: effective_from ?? null })
 export interface TenantMeterRow {
   id: number; code: string; suffix: string; kind: string; price_summer: number | null; price_nonsummer: number | null
   is_active: boolean; active_from: string | null; active_to: string | null
@@ -187,9 +187,16 @@ export interface TenantChange {
   at: string | null; entity: string; entity_id: string; field: string | null; old_value: string | null; new_value: string | null
   reason: string | null; user_name: string | null
 }
-export interface TenantHistory { versions: TenantPriceVersion[]; water_versions: TenantWaterVersion[]; changes: TenantChange[] }
+export interface TenantNameVersion { effective_from: string; brand_name: string | null; updated_by: string | null; updated_at: string | null }
+export interface TenantMeterInfo { id: number; code: string; suffix: string; kind: string; active_from: string | null; active_to: string | null }
+// name_versions 依生效月份由新到舊；last_closed＝最後月結月份（含）以前不可調整
+export interface TenantHistory {
+  last_closed: string | null; name_versions: TenantNameVersion[]; meters: TenantMeterInfo[]
+  versions: TenantPriceVersion[]; water_versions: TenantWaterVersion[]; changes: TenantChange[]
+}
 export interface TenantUpdateBody {
   brand_name?: string | null
+  effective_from?: string | null
   price?: { effective_from: string; price_summer: number | null; price_nonsummer: number | null } | null
 }
 export const fetchTenantHistory = (code: string) => g<TenantHistory>(`/tenants/${encodeURIComponent(code)}/history`)
@@ -263,3 +270,5 @@ export interface MeterSheetResp {
 export const fetchMeterSheet = (period: string) => g<MeterSheetResp>('/meter-sheet', { period })
 export const fetchMeterSheetExport = (period: string) =>
   apiClient.get(BASE + '/meter-sheet/export', { params: { period }, responseType: 'blob' }).then(r => r.data as Blob)
+export const saveTenantMeterEffective = (code: string, mid: number, active_from: string) =>
+  put<{ ok: boolean; changed: boolean }>(`/tenants/${encodeURIComponent(code)}/meters/${mid}/effective`, { active_from })

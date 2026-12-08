@@ -105,7 +105,7 @@ def _file_index_dep(db: Session = Depends(get_db)) -> None:
     _refresh_file_index(db)
 
 
-from app.models.utility import UtilityAuditLog, UtilityClose, UtilityTenantPrice, UtilityTenantWaterPrice  # noqa: E402  專櫃單價版本與異動紀錄
+from app.models.utility import UtilityAuditLog, UtilityClose, UtilityTenantName, UtilityTenantPrice, UtilityTenantWaterPrice  # noqa: E402  專櫃單價版本、名稱版本與異動紀錄
 
 router = APIRouter(dependencies=[Depends(_allowlist), Depends(_file_index_dep)])
 
@@ -285,20 +285,46 @@ class MatrixIn(BaseModel):
 
 class TenantNameIn(BaseModel):
     brand_name: Optional[str] = Field(None, max_length=120)
+    effective_from: Optional[str] = None         # 名稱生效月份 YYYY-MM；未填＝改最新一筆名稱版本（無版本則用最早生效月）
+
+
+def _set_tenant_name(db: Session, tenant_code: str, ms: list[UtilityMeter], brand_name: Optional[str],
+                     effective_from: Optional[str], uname: str) -> None:
+    """專櫃名稱依生效月份（2026-12-08）：寫入／覆寫該生效月份的版本；已月結月份不可變更。
+    電錶上的 brand_name 同步為最新版本（列表與舊畫面用）；月表依各月份的名稱版本顯示。"""
+    name = (brand_name or "").strip() or None
+    versions = S.tenant_name_versions(db, tenant_code)
+    if effective_from:
+        eff = _period(effective_from)
+    elif versions:
+        eff = versions[-1].effective_from
+    else:
+        eff = min((m.active_from or "2000-01") for m in ms)
+    closed = _last_closed_period(db)
+    if closed and eff <= closed:
+        raise HTTPException(422, f"{closed} 已月結，名稱生效月須晚於 {closed}")
+    old = S.name_at(versions, eff, fallback=ms[0].brand_name) if versions else ms[0].brand_name
+    ver = next((v for v in versions if v.effective_from == eff), None)
+    if ver is None:
+        ver = UtilityTenantName(tenant_code=tenant_code, effective_from=eff)
+        db.add(ver)
+    ver.brand_name, ver.updated_by = name, uname
+    db.flush()
+    latest = S.tenant_name_versions(db, tenant_code)[-1]
+    for m in ms:
+        m.brand_name = latest.brand_name
+    if old != name:
+        S.audit(db, "tenant_name", tenant_code, f"名稱生效 {eff}", old, name, "專櫃名稱（依生效月份）", uname)
 
 
 @router.put("/tenants/{tenant_code}/name")
 def put_tenant_name(tenant_code: str, body: TenantNameIn, db: Session = Depends(get_db),
                     user: User = Depends(_need("utility_read_entry", "utility_admin"))):
-    """專櫃名稱（同一專櫃的所有電錶與水錶一起更新）；與月表存檔一起送出（2026-11-30 17:50）。"""
-    name = (body.brand_name or "").strip() or None
+    """專櫃名稱（依生效月份）；與月表存檔一起送出（2026-11-30 17:50）。"""
     ms = db.query(UtilityMeter).filter(UtilityMeter.tenant_code == tenant_code).all()
     if not ms:
         raise HTTPException(404, f"找不到專櫃 {tenant_code}")
-    for m in ms:
-        if m.brand_name != name:
-            S.audit(db, "meter", m.code, "brand_name", m.brand_name, name, "專櫃名稱", _uname(user))
-            m.brand_name = name
+    _set_tenant_name(db, tenant_code, ms, body.brand_name, body.effective_from, _uname(user))
     db.commit()
     return {"ok": True, "updated": len(ms)}
 
@@ -391,6 +417,7 @@ def create_tenant(body: TenantCreateIn, db: Session = Depends(get_db), user: Use
                               water_price=None, updated_by=_uname(user)))
     if body.has_water:
         _upsert_water_price(db, code, _water_eff(body.water_effective_date, period), body.water_price, _uname(user))
+    db.add(UtilityTenantName(tenant_code=code, effective_from=period, brand_name=(body.brand_name or None), updated_by=_uname(user)))
     db.commit()
     return {"ok": True, "created": created}
 
@@ -477,6 +504,7 @@ def _upsert_water_price(db: Session, tenant_code: str, eff: date, price: Optiona
 
 class TenantUpdateIn(BaseModel):
     brand_name: Optional[str] = Field(None, max_length=120)
+    effective_from: Optional[str] = None         # 名稱生效月份 YYYY-MM（同 TenantNameIn）
     price: Optional[PriceVersionIn] = None
 
 
@@ -515,11 +543,7 @@ def update_tenant(tenant_code: str, body: TenantUpdateIn, db: Session = Depends(
         raise HTTPException(404, f"找不到專櫃 {tenant_code}")
     uname = _uname(user)
     if "brand_name" in body.model_fields_set:
-        name = (body.brand_name or "").strip() or None
-        for m in ms:
-            if m.brand_name != name:
-                S.audit(db, "meter", m.code, "brand_name", m.brand_name, name, "專櫃名稱", uname)
-                m.brand_name = name
+        _set_tenant_name(db, tenant_code, ms, body.brand_name, body.effective_from, uname)
     if body.price is not None:
         p = body.price
         eff = _period(p.effective_from)
@@ -645,6 +669,40 @@ def add_tenant_meters(tenant_code: str, body: TenantMeterAddIn, db: Session = De
     return {"ok": True, "created": created}
 
 
+class MeterEffectiveIn(BaseModel):
+    active_from: str                             # 電錶生效月份 YYYY-MM
+
+
+@router.put("/tenants/{tenant_code}/meters/{mid}/effective")
+def set_tenant_meter_effective(tenant_code: str, mid: int, body: MeterEffectiveIn, db: Session = Depends(get_db),
+                               user: User = Depends(_need("utility_admin"))):
+    """電錶生效月份（2026-12-08）：抄表工作台依此月份顯示該錶（route_meters）。
+    規則：受影響的月份（舊與新之間）不可含已月結月份；往後移時，該錶在新生效月前已有讀數者不可隱藏（請先清讀數或停用）。"""
+    mt = db.get(UtilityMeter, mid)
+    if mt is None or mt.tenant_code != tenant_code:
+        raise HTTPException(404, "找不到此專櫃的電錶")
+    new = _period(body.active_from)
+    old = mt.active_from
+    if old == new:
+        return {"ok": True, "changed": False}
+    closed = _last_closed_period(db)
+    if closed and min(old or "0000-00", new) <= closed:
+        raise HTTPException(422, f"{closed} 已月結，此變更會影響已月結月份；生效月份請選 {closed} 之後")
+    if mt.active_to and new > mt.active_to:
+        raise HTTPException(422, f"電錶已於 {mt.active_to} 停用，生效月份不可晚於停用月份")
+    if old is None or new > old:
+        q = (db.query(UtilityReading).join(UtilitySession, UtilitySession.id == UtilityReading.session_id)
+             .filter(UtilityReading.meter_id == mid, UtilitySession.period < new, UtilityReading.status != "empty"))
+        if old:
+            q = q.filter(UtilitySession.period >= old)
+        if q.first() is not None:
+            raise HTTPException(422, f"{new} 之前已有此錶讀數，不可把生效月份往後移（會隱藏既有讀數）；請先清除讀數或改用停用")
+    S.audit(db, "meter", mt.code, "active_from", old, new, f"電錶生效月份 → {new}", _uname(user))
+    mt.active_from = new
+    db.commit()
+    return {"ok": True, "changed": True}
+
+
 @router.get("/tenants/{tenant_code}/history", dependencies=[Depends(_need(*VIEW))])
 def tenant_history(tenant_code: str, db: Session = Depends(get_db)):
     """專櫃歷史：單價版本（依生效月份）與異動紀錄（名稱、狀態、單價變更）。"""
@@ -658,10 +716,16 @@ def tenant_history(tenant_code: str, db: Session = Depends(get_db)):
                       .order_by(UtilityTenantWaterPrice.effective_date.desc(), UtilityTenantWaterPrice.id.desc()).all())
     codes = [m.code for m in ms]
     logs = (db.query(UtilityAuditLog)
-            .filter(UtilityAuditLog.entity.in_(["meter", "tenant_price"]),
+            .filter(UtilityAuditLog.entity.in_(["meter", "tenant_price", "tenant_name"]),
                     or_(UtilityAuditLog.entity_id.in_(codes), UtilityAuditLog.entity_id == tenant_code))
             .order_by(UtilityAuditLog.at.desc(), UtilityAuditLog.id.desc()).limit(300).all())
     return {
+        "last_closed": _last_closed_period(db),
+        "name_versions": [{"effective_from": v.effective_from, "brand_name": v.brand_name, "updated_by": v.updated_by,
+                           "updated_at": v.updated_at.isoformat() if v.updated_at else None}
+                          for v in reversed(S.tenant_name_versions(db, tenant_code))],
+        "meters": [{"id": m.id, "code": m.code, "suffix": _tenant_suffix(m), "kind": m.kind,
+                    "active_from": m.active_from, "active_to": m.active_to} for m in ms],
         "versions": [{"id": v.id, "effective_from": v.effective_from, "price_summer": S.f(v.price_summer),
                       "price_nonsummer": S.f(v.price_nonsummer),
                       "updated_by": v.updated_by, "updated_at": v.updated_at.isoformat() if v.updated_at else None}
@@ -1438,6 +1502,9 @@ def meter_sheet_export(period: str = Query(...), db: Session = Depends(get_db)):
             elif d.get("v") is not None:
                 ws[cell] = xlsx_safe(d["v"])
         apply_sheet_style(ws, name)
+        if name == US.SHEET_A:  # 列 17~22 不呈現（隱藏而非刪除，保留列號與公式位置）
+            for r in range(17, 23):
+                ws.row_dimensions[r].hidden = True
     wb.calculation.fullCalcOnLoad = True
     buf = io.BytesIO()
     wb.save(buf)

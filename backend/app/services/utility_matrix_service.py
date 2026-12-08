@@ -146,6 +146,7 @@ def get_matrix(db: Session, period: str, task: str) -> dict[str, Any]:
         last = next((r["cells"][str(m.id)]["cumulative"] for r in reversed(rows)
                      if str(m.id) in r["cells"] and r["cells"][str(m.id)]["cumulative"] is not None), None)
         usage[str(m.id)] = None if st is None or last is None else round((last - st) * float(S.f(m.multiplier) or 1), 4)
+    names = S.tenant_name_map(db, period)   # 專櫃名稱依月份（2026-12-08）
     ld = S.last_day(period)
     have = {r["date"] for r in rows}
     sug = suggested_days(db, period, task)
@@ -154,7 +155,8 @@ def get_matrix(db: Session, period: str, task: str) -> dict[str, Any]:
     return {
         "period": period, "task_type": task, "task_label": S.TASK_LABELS.get(task, task), "closed": is_closed(db, period),
         "meters": [{"id": m.id, "code": m.code, "name": m.name, "kind": m.kind, "side": m.side, "group_key": m.group_key,
-                    "floor": m.floor, "brand_name": m.brand_name, "tenant_code": m.tenant_code, "billing_group": m.billing_group,
+                    "floor": m.floor, "brand_name": names.get(m.tenant_code, m.brand_name) if m.tenant_code else m.brand_name,
+                    "tenant_code": m.tenant_code, "billing_group": m.billing_group,
                     "multiplier": S.f(m.multiplier) or 1.0, "decimals": m.decimals, "max_reading": S.f(m.max_reading),
                     "excel_ref": m.excel_ref} for m in meters],
         "start": start, "rows": rows, "usage": usage,
