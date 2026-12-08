@@ -251,3 +251,15 @@ export const errMsg = (e: unknown, fallback: string) => {
   const d = (e as any)?.response?.data?.detail
   return typeof d === 'string' ? d : fallback
 }
+
+// ── 電錶記錄及費用計算（仿現行 Excel 兩張工作表；版型與公式由後端模板提供）──────
+export interface MeterSheetCell { v: number | string | null; f?: string | null; t?: string | null; missing?: boolean }
+export interface MeterSheetResp {
+  period: string
+  sheets: Record<string, Record<string, MeterSheetCell>>
+  missing: Record<string, string[]>
+  errors: Record<string, Record<string, string>>
+}
+export const fetchMeterSheet = (period: string) => g<MeterSheetResp>('/meter-sheet', { period })
+export const fetchMeterSheetExport = (period: string) =>
+  apiClient.get(BASE + '/meter-sheet/export', { params: { period }, responseType: 'blob' }).then(r => r.data as Blob)

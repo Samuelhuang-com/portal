@@ -69,7 +69,7 @@ export default function UtilityDashboardPage() {
               <Card size="small" title="電 — 台電 MOF 以下" extra={<Legend />}>
                 <Tree root={byCode['MOF']} onClick={go}>
                   <Branch m={byCode['ACB1']} onClick={go} title="商場大錶">
-                    <Group title="公共電盤（飯店負擔 65%）" items={kids('ACB1', 'public')} onClick={go} />
+                    <Group title="公共電盤 6 盤（商場 35%・飯店 65%）" items={kids('ACB1', 'public')} onClick={go} />
                     <Group title="基地台" items={kids('ACB1', 'ext')} onClick={go} />
                     <Virtual title="充電樁（源點每日電量）" value={k['ev.kwh']} unit="度" onClick={() => nav(`/utility/bills?period=${ps.period}&tab=ev`)} />
                     <Virtual title={`專櫃 ${data.tenant.meters} 支錶`} value={data.tenant.power_kwh} unit="度"
@@ -83,12 +83,27 @@ export default function UtilityDashboardPage() {
                       </div>
                     )}
                     {['01L01', '03L01', 'ACMP2'].map(c => byCode[c] && <MeterBox key={c} m={byCode[c]} onClick={go} />)}
+                    {byCode['ACMP2'] && (
+                      <div style={{ width: '100%' }}>
+                        <Text style={{ fontSize: 12 }}>飯店空調 ACMP2 拆分</Text>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                          <Virtual title="泰市場空調（ACMP2×10%）" value={k['cal3.ACMP2_THAI']} unit="度" onClick={() => undefined} />
+                          <Virtual title="飯店空調（ACMP2×90%）" value={k['cal3.ACMP2_HOTEL']} unit="度" onClick={() => undefined} />
+                        </div>
+                      </div>
+                    )}
                   </Branch>
                   <Branch m={byCode['ACB3']} onClick={go} title="飯店大錶">
                     <Group title="泰市場 6 分錶" items={kids('ACB3', 'thai6')} onClick={go} />
-                    <Group title="宴會廳／花園" items={kids('ACB3', 'hotel_sub')} onClick={go} />
+                    <Virtual title="飯店大錶度數（客房・酒吧宴會廳・大廳・行政辦公室）＝ACB3－泰市場6錶" value={k['hotel.residual']} unit="度" onClick={() => undefined} />
+                    <Group title="飯店四樓（4AHR 宴會廳・4HARF 戶外花園）" items={kids('ACB3', 'hotel_sub')} onClick={go} />
                   </Branch>
                 </Tree>
+                <Row gutter={12} style={{ marginTop: 8 }}>
+                  <Col span={8}><Virtual title="商場總度數（ACB1－公共65%＋ACMP1＋01L01＋03L01＋泰市場＋ACMP2×10%）" value={k['f3.mall']} unit="度" onClick={() => undefined} /></Col>
+                  <Col span={8}><Virtual title="飯店總度數（ACB3－泰市場＋公共65%＋ACMP2×90%）" value={k['f3.hotel']} unit="度" onClick={() => undefined} /></Col>
+                  <Col span={8}><Virtual title="商場＋飯店（應＝台電 MOF 度數）" value={k['f3.total']} unit="度" sub={`MOF ${fmt(k['bill.kwh'], 1)}`} onClick={() => undefined} /></Col>
+                </Row>
               </Card>
               <Card size="small" title="水 — 總水錶以下" style={{ marginTop: 12 }}>
                 <Tree root={byCode['W-TOTAL']} onClick={go}>

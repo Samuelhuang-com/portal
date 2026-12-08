@@ -30,8 +30,8 @@ import ImportSheetModal from './ImportSheetModal'
 import EvPanel from './EvPanel'
 
 const { Text } = Typography
-const TASKS: { value: TaskType; label: string }[] = [
-  { value: 'building', label: '全棟' }, { value: 'tenant_power', label: '專櫃電' }, { value: 'tenant_water', label: '專櫃水' },
+const TASKS: { value: string; label: string }[] = [
+  { value: 'building', label: '全棟電錶' }, { value: 'building_water', label: '全棟水錶' }, { value: 'tenant_power', label: '專櫃電' }, { value: 'tenant_water', label: '專櫃水' },
   { value: 'external', label: '基地台' }, { value: 'water_bill', label: '台水計費' }, { value: 'ev', label: '充電椿' },
 ]
 const UNREADABLE = ['被遮蔽／無法進入', '錶面損壞', '錶已更換', '停用中', '其他（備註說明）']
@@ -54,8 +54,9 @@ export default function UtilityReadingsPage() {
   const ps = useUtilityPeriod()
   const [sp, setSp] = useSearchParams()
   // 2026-12-01：專櫃拆成專櫃電／專櫃水；舊連結 tenant_mid（季節加抄，僅電）併入專櫃電
-  const rawTask = (sp.get('task') as TaskType) || 'building'
-  const task: TaskType = rawTask === 'tenant_mid' ? 'tenant_power' : rawTask
+  const rawTask = (sp.get('task') as string) || 'building'
+  const view = rawTask === 'tenant_mid' ? 'tenant_power' : rawTask   // building_water：全棟的水錶檢視（同一批全棟場次，只顯示水錶）
+  const task: TaskType = view === 'building_water' ? 'building' : (view as TaskType)
   const focusMeter = sp.get('meter')
   const [data, setData] = useState<MatrixResp | null>(null)
   const [loading, setLoading] = useState(false)
@@ -91,8 +92,8 @@ export default function UtilityReadingsPage() {
   const load = useCallback(() => {
     if (!ps.period || task === 'ev') return
     setLoading(true)
-    fetchMatrix(ps.period, task).then(r => { setData(r); reset() }).catch(e => msg.error(errMsg(e, '讀取失敗'))).finally(() => setLoading(false))
-  }, [ps.period, task]) // eslint-disable-line react-hooks/exhaustive-deps
+    fetchMatrix(ps.period, task).then(r => { setData(view === 'building_water' ? { ...r, meters: r.meters.filter(m => m.kind === 'water') } : r); reset() }).catch(e => msg.error(errMsg(e, '讀取失敗'))).finally(() => setLoading(false))
+  }, [ps.period, task, view]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load() }, [load])
 
   // ── 基地台單價（TAB＝基地台）：每月各業者單價手動輸入，存為當月 inputs（ext_price:{業者}）──
@@ -401,7 +402,7 @@ export default function UtilityReadingsPage() {
   const buildingColumns: ColumnsType<ViewRow> = [
     { title: '抄表日', key: 'date', fixed: 'left', width: 150, render: (_: unknown, r: ViewRow) => <DateCell r={r} readOnly={readOnly} movedFrom={r.orig && moves[r.orig] ? r.orig : undefined}
         isBillingDay={data?.last_date === r.date && !r.isNew} disabledDate={disabledDate} popupRoot={popupRoot}
-        onChange={to => changeDate(r, to)} onRemove={() => removeRow(r)} /> },
+        onChange={to => changeDate(r, to)} onRemove={() => removeRow(r)} noRowActions={view === 'building_water'} /> },
     ...groupedMeterCols(m => ({
       title: renderHead(m), key: `m${m.id}`, width: 112,
       render: (_: unknown, r: ViewRow, idx: number) => renderCell(r, m, idx),
@@ -423,7 +424,7 @@ export default function UtilityReadingsPage() {
     ...rows.map((r, idx) => ({
       title: <DateCell r={r} readOnly={readOnly} movedFrom={r.orig && moves[r.orig] ? r.orig : undefined}
         isBillingDay={data?.last_date === r.date && !r.isNew} disabledDate={disabledDate} popupRoot={popupRoot}
-        onChange={to => changeDate(r, to)} onRemove={() => removeRow(r)} />,
+        onChange={to => changeDate(r, to)} onRemove={() => removeRow(r)} noRowActions={view === 'building_water'} />,
       key: r.key, align: 'center' as const,
       children: suffixes.map(sx => ({ title: sx, key: `${r.key}|${sx}`, width: 100, align: 'right' as const,
         render: (_: unknown, t: TenantRow) => (t.byS[sx] ? renderCell(r, t.byS[sx], idx) : null) })),
@@ -440,7 +441,7 @@ export default function UtilityReadingsPage() {
     ...rows.map((r, idx) => ({
       title: <DateCell r={r} readOnly={readOnly} movedFrom={r.orig && moves[r.orig] ? r.orig : undefined}
         isBillingDay={data?.last_date === r.date && !r.isNew} disabledDate={disabledDate} popupRoot={popupRoot}
-        onChange={to => changeDate(r, to)} onRemove={() => removeRow(r)} />, key: r.key, width: 140,
+        onChange={to => changeDate(r, to)} onRemove={() => removeRow(r)} noRowActions={view === 'building_water'} />, key: r.key, width: 140,
       render: (_: unknown, m: MatrixMeter) => renderCell(r, m, idx),
     })),
     { title: '月用量', key: 'usage', width: 110, align: 'right', fixed: 'right',
@@ -529,7 +530,7 @@ export default function UtilityReadingsPage() {
         <UtilityHeader title="抄表工作台" sub="充電椿：每日用電量（源點平台）；存檔即寫入" periodState={ps} />
         <Card size="small" bodyStyle={{ paddingBottom: 8 }}>
           <Space wrap style={{ marginBottom: 8 }}>
-            <Segmented value={task} onChange={v => setTask(v as TaskType)} options={TASKS} />
+            <Segmented value={view} onChange={v => setTask(v as TaskType)} options={TASKS} />
           </Space>
           <EvPanel period={ps.period} onDirtyChange={setEvDirty} />
         </Card>
@@ -552,7 +553,7 @@ export default function UtilityReadingsPage() {
         <Card size="small" bodyStyle={{ paddingBottom: 8 }}>
           <Space wrap style={{ marginBottom: 8, width: '100%', justifyContent: 'space-between' }}>
             <Space wrap>
-              <Segmented value={task} onChange={v => setTask(v as TaskType)} options={TASKS} />
+              <Segmented value={view} onChange={v => setTask(v as TaskType)} options={TASKS} />
               <Input.Search allowClear size="middle" placeholder="錶號／名稱／品牌" style={{ width: 200 }} onSearch={setQ} onChange={e => !e.target.value && setQ('')} />
             </Space>
             {!readOnly && (
@@ -662,9 +663,9 @@ export default function UtilityReadingsPage() {
 }
 
 // ── 日期列（改日期／刪除） ─────────────────────────────────────────────────────
-function DateCell({ r, readOnly, movedFrom, isBillingDay, disabledDate, popupRoot, onChange, onRemove }: {
+function DateCell({ r, readOnly, movedFrom, isBillingDay, disabledDate, popupRoot, onChange, onRemove, noRowActions }: {
   r: ViewRow; readOnly: boolean; movedFrom?: string; isBillingDay: boolean; disabledDate: (d: dayjs.Dayjs) => boolean
-  popupRoot: () => HTMLElement; onChange: (to: string) => void; onRemove: () => void
+  popupRoot: () => HTMLElement; onChange: (to: string) => void; onRemove: () => void; noRowActions?: boolean
 }) {
   const [editing, setEditing] = useState(false)
   return (
@@ -682,7 +683,7 @@ function DateCell({ r, readOnly, movedFrom, isBillingDay, disabledDate, popupRoo
           {isBillingDay && <Tooltip title="本月最後一筆＝計費用的月底讀數"><Tag style={{ marginLeft: 4, fontSize: 10 }}>計費</Tag></Tooltip>}
         </div>
       )}
-      {!readOnly && !editing && !r.isStart && (
+      {!readOnly && !editing && !r.isStart && !noRowActions && (
         <Dropdown trigger={['click']} getPopupContainer={popupRoot} menu={{ items: [
           { key: 'mv', icon: <EditOutlined />, label: '改日期', onClick: () => setEditing(true) },
           { key: 'rm', icon: <DeleteOutlined />, danger: true, label: r.isNew ? '移除（未存檔）' : '刪除這一天', onClick: onRemove },

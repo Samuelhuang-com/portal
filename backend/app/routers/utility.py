@@ -16,7 +16,7 @@ from datetime import date, datetime
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -172,6 +172,11 @@ def dashboard(period: str = Query(...), db: Session = Depends(get_db)):
               "meters": sum(1 for m in meters if m.kind == "tenant_power")}
     kpi = {k: v(k) for k in ("bill.kwh", "bill.total_amount", "bill.avg_price", "b.mall_kwh", "b.hotel_kwh", "fee.mall", "fee.hotel",
                              "w.bill_total", "claim.water_total", "ext.base_kwh", "ev.kwh", "esg.carbon", "tenant.fee_total")}
+    # 2026-12-08 依「電錶架構圖」補齊：ACMP2 拆泰市場／飯店、飯店大錶殘值、商場／飯店總度數（抄表檔公式）
+    thai_raw = sum((v(f"usage.{c}") or 0) for c in S.calc.THAI6)
+    kpi.update({k: v(k) for k in ("cal3.ACMP2_THAI", "cal3.ACMP2_HOTEL", "f3.mall", "f3.hotel", "f3.total", "cal1.ACB3", "cal1.ACB1", "pub.total")})
+    kpi["hotel.residual"] = None if v("usage.ACB3") is None else v("usage.ACB3") - thai_raw   # 飯店大錶度數＝ACB3－泰市場6錶
+    kpi["thai6.raw"] = thai_raw
     return {"period": period, "closed": _closed(db, period), "kpi": kpi, "meters": meter_out, "tenant": tenant,
             "sum_checks": checks, "tasks": _task_summary(db, period)}
 
@@ -353,8 +358,15 @@ def create_tenant(body: TenantCreateIn, db: Session = Depends(get_db), user: Use
         specs.append((f"T-E:{code}:MEL", "tenant_power", "MEL"))
     if body.has_water:
         specs.append((f"TW:{code}", "tenant_water", "水"))
-    if db.query(UtilityMeter).filter(UtilityMeter.tenant_code == code).first() or \
-       db.query(UtilityMeter).filter(UtilityMeter.code.in_([c for c, _, _ in specs])).first():
+    if db.query(UtilityMeter).filter(UtilityMeter.tenant_code == code).first():
+        # 專櫃已存在（可能只有另一種電錶，例如僅有水錶的 1-03，電錶頁不會顯示）→ 改走「為既有專櫃新增電錶」，
+        # 由該端點檢查重複的電錶種類並沿用既有專櫃，不再以「已存在」直接擋下
+        kinds = [k for k, on in (("MGL", body.has_mgl), ("MEL", body.has_mel), ("水", body.has_water)) if on]
+        return add_tenant_meters(code, TenantMeterAddIn(
+            kinds=kinds, period=body.period, price_summer=body.price_summer,
+            price_nonsummer=body.price_nonsummer, water_price=body.water_price,
+            water_effective_date=body.water_effective_date), db, user)
+    if db.query(UtilityMeter).filter(UtilityMeter.code.in_([c for c, _, _ in specs])).first():
         raise HTTPException(409, f"專櫃 {code} 已存在")
     seq = max((m.route_seq or 0 for m in db.query(UtilityMeter).filter(UtilityMeter.route == "tenant").all()), default=0)
     created = []
@@ -1380,3 +1392,56 @@ def excel_download(key: str, eff: Optional[str] = None, period: Optional[str] = 
     if not full or not os.path.isfile(full):
         raise HTTPException(404, f"伺服器上找不到檔案：{rel}")
     return FileResponse(full, filename=os.path.basename(full))
+
+
+# ── 電錶記錄及費用計算（仿現行 Excel 兩張工作表）────────────────────────────────
+from app.services import utility_sheet as US  # noqa: E402
+
+
+def _meter_sheet_data(db: Session, period: str) -> dict:
+    period = _period(period)
+    nodes = {k: n.value for k, n in S.run_calc(db, period).items()}
+    bill = S.get_bill(db, period, "power")
+    matrix = _matrix_out(db, period, "building")
+    params = S.get_params(db, period)
+    db.commit()
+    out = US.render(nodes, bill, matrix, params)
+    out["period"] = period
+    return out
+
+
+@router.get("/meter-sheet", dependencies=[Depends(_need(*VIEW))])
+def meter_sheet(period: str = Query(...), db: Session = Depends(get_db)):
+    return _meter_sheet_data(db, period)
+
+
+@router.get("/meter-sheet/export", dependencies=[Depends(_need(*VIEW))])
+def meter_sheet_export(period: str = Query(...), db: Session = Depends(get_db)):
+    """匯出 .xlsx：版型與公式與現行 Excel 相同；輸入格為 Portal 數值，公式格保留 Excel 公式（開啟時由 Excel 重算）。"""
+    import io
+    from openpyxl import Workbook
+    from app.core.excel_utils import xlsx_safe
+    from app.services.utility_sheet_style import apply_sheet_style
+
+    data = _meter_sheet_data(db, period)
+    wb = Workbook()
+    wb.remove(wb.active)
+    for name in (US.SHEET_A, US.SHEET_B):
+        ws = wb.create_sheet(name)
+        for cell, d in data["sheets"][name].items():
+            if d.get("f"):
+                ws[cell] = d["f"]
+            elif d.get("missing"):
+                ws[cell] = "未對應"
+            elif d.get("t") is not None:
+                ws[cell] = xlsx_safe(d["t"])
+            elif d.get("v") is not None:
+                ws[cell] = xlsx_safe(d["v"])
+        apply_sheet_style(ws, name)
+    wb.calculation.fullCalcOnLoad = True
+    buf = io.BytesIO()
+    wb.save(buf)
+    filename = f"utility_meter_fee_{period}.xlsx"
+    return Response(content=buf.getvalue(),
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"'})

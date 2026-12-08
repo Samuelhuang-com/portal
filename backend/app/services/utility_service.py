@@ -428,7 +428,12 @@ def build_calc_input(db: Session, period: str) -> calc.CalcInput:
     # 專櫃電：含季節切換加抄的分段
     end_s = month_end_session(db, period, "tenant_power")
     prev_s = month_end_session(db, prev_period(period), "tenant_power")
-    mid_s = None   # 2026-11-30 裁示：專櫃季節加抄不納入計費；季節一律依月底讀數的抄表日判斷（tenant_mid 資料已移除）
+    # 專櫃季節加抄（10/15 等）：有 tenant_mid 場次時，前段依加抄日的季節計費、後段依月底季節計費（與現行 Excel 一致）。
+    # 2026-12-08 決定恢復（原 2026-11-30 裁示暫不採用）。
+    mid_s = (db.query(UtilitySession).filter(UtilitySession.period == period, UtilitySession.task_type == "tenant_mid")
+             .order_by(UtilitySession.read_date.desc()).first())
+    if mid_s is not None and db.query(UtilityReading.id).filter(UtilityReading.session_id == mid_s.id).first() is None:
+        mid_s = None
     cur, prv, mid = _readings_by_meter(db, end_s), _readings_by_meter(db, prev_s), _readings_by_meter(db, mid_s)
     segs: list[calc.TenantSegment] = []
     group_price: dict[str, float] = {}

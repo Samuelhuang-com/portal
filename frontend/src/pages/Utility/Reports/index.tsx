@@ -3,11 +3,12 @@
  * 上：請款與彙總；下：所有計算節點依群組（用量／校正／分攤／水費／專櫃…）逐項列出，與現行 Excel 儲存格對照。
  */
 import { useEffect, useState } from 'react'
-import { Alert, Card, Segmented, Space, Typography, message } from 'antd'
+import { Alert, Card, Segmented, Space, Tabs, Typography, message } from 'antd'
 import { errMsg, fetchCalc, fetchReports, type CalcResp, type ReportsResp } from '@/api/utility'
 import { UtilityHeader, useUtilityPeriod } from '../common'
 import NodeTable from '../NodeTable'
 import TraceDrawer from '../TraceDrawer'
+import MeterFeeSheet from './MeterFeeSheet'
 
 const { Text } = Typography
 
@@ -25,6 +26,9 @@ export default function UtilityReportsPage() {
   return (
     <div>
       <UtilityHeader title="分析報表" sub="請款彙總與完整計算過程；點列可追溯" periodState={ps} />
+      <Tabs defaultActiveKey="analysis" items={[
+        { key: 'analysis', label: '分析報表', children: (
+      <div>
       {calc?.snapshot && <Alert type="info" showIcon style={{ marginBottom: 12 }} message="本月已月結：計算明細為月結當下的快照" />}
       {rep?.sections.filter(s => s.title !== 'ESG').map(s => (
         <Card key={s.title} size="small" title={s.title} style={{ marginBottom: 12 }}><NodeTable nodes={s.items} onTrace={setTrace} /></Card>
@@ -36,6 +40,9 @@ export default function UtilityReportsPage() {
         </Card>
       )}
       <TraceDrawer period={ps.period} nodeKey={trace} onClose={() => setTrace(null)} />
+      </div>) },
+        { key: 'meter', label: '電錶記錄及費用計算', children: ps.period ? <MeterFeeSheet period={ps.period} /> : null },
+      ]} />
     </div>
   )
 }
