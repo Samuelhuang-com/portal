@@ -192,6 +192,11 @@ def save_matrix(db: Session, period: str, task: str, rows: list[dict], moves: li
     params = S.get_params(db, period)
     touched_periods = {period}
     stat = {"set": 0, "cleared": 0, "moved": 0, "deleted": 0}
+    earliest: Optional[date] = None   # 移動／刪除／清除的最早日期，之後的累計鏈需重算
+
+    def touch(d: date):
+        nonlocal earliest
+        earliest = d if earliest is None or d < earliest else earliest
 
     def check(d: date):
         if d > date.today():
@@ -213,6 +218,7 @@ def save_matrix(db: Session, period: str, task: str, rows: list[dict], moves: li
             raise ValueError(f"{b} 已有抄表資料，不能把 {a} 改成這一天")
         S.audit(db, "session", f"{task}@{a}", "read_date", a.isoformat(), b.isoformat(), None, user)
         s.read_date, s.period = b, b.strftime("%Y-%m")
+        touch(a); touch(b)
         stat["moved"] += 1
     for ds in deletes or []:
         d = _parse_date(ds)
@@ -224,6 +230,7 @@ def save_matrix(db: Session, period: str, task: str, rows: list[dict], moves: li
             S.audit(db, "reading", rd.id, "face_value", S.f(rd.face_value), None, f"刪除抄表日 {d}", user)
             db.delete(rd)
         db.delete(s)
+        touch(d)
         stat["deleted"] += 1
     db.flush()
     for row in sorted(rows or [], key=lambda r: r["date"]):
@@ -239,6 +246,7 @@ def save_matrix(db: Session, period: str, task: str, rows: list[dict], moves: li
                 if rd is not None:
                     S.audit(db, "reading", rd.id, "face_value", S.f(rd.face_value), None, "清除", user)
                     db.delete(rd)
+                    touch(d)
                     stat["cleared"] += 1
                 continue
             face = v.get("face")
@@ -250,6 +258,9 @@ def save_matrix(db: Session, period: str, task: str, rows: list[dict], moves: li
                             user=user, source_ref=src, params=params)
             stat["set"] += 1
     db.flush()
+    if earliest is not None:
+        for mt in allowed.values():
+            S.rechain_meter(db, mt, task, earliest)
     for p in touched_periods:
         prune_empty(db, p)
         for t in TASKS:

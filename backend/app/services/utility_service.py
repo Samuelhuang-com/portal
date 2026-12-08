@@ -575,7 +575,8 @@ def evaluate_reading(db: Session, mt: UtilityMeter, sess: UtilitySession, rd: Ut
                     if ratio > thr or ratio < 1 / thr:
                         codes.append("R06")
         if rd.face_value is not None and p_rd.face_value is not None:
-            if len(str(int(abs(f(rd.face_value))))) != len(str(int(abs(f(p_rd.face_value))))) and not rd.rollover:
+            wrapped = bool(mt.max_reading) and f(rd.face_value) < f(p_rd.face_value)   # 錶頭歸零自動換算，不是位數異常
+            if len(str(int(abs(f(rd.face_value))))) != len(str(int(abs(f(p_rd.face_value))))) and not rd.rollover and not wrapped:
                 codes.append("R09")
     same = (db.query(UtilityReading).filter(UtilityReading.session_id == sess.id, UtilityReading.id != rd.id,
                                             UtilityReading.face_value == rd.face_value).first())
@@ -583,6 +584,44 @@ def evaluate_reading(db: Session, mt: UtilityMeter, sess: UtilitySession, rd: Ut
         codes.append("R08")
     status = "warn" if any(c in ("R05", "R06", "R07", "R08") for c in codes) else "ok"
     return status, codes
+
+
+def _step_cumulative(p_face: Optional[float], p_cum: Optional[float], face: Optional[float],
+                     mx: Optional[float], rollover: bool) -> tuple[Optional[float], bool]:
+    """由上一筆（面值、累計）推算本筆累計；回傳 (累計, 是否跨輪)。
+    面值變小（錶頭歸零）或使用者勾選跨輪時，依錶頭最大值換算：累計 = 上期累計 + (最大值+1-上期面值) + 本期面值。
+    未設定錶頭最大值時無法換算，跨輪維持舊行為（累計＝面值）。"""
+    if face is None:
+        return None, bool(rollover)
+    if p_face is None or p_cum is None:          # 第一筆：累計＝面值
+        return face, bool(rollover)
+    if mx:
+        if bool(rollover) or face < p_face:
+            return p_cum + (mx + 1 - p_face) + face, True
+    elif rollover:
+        return face, True
+    return p_cum + (face - p_face), False
+
+
+def rechain_meter(db: Session, mt: UtilityMeter, task_type: Optional[str], from_date: date) -> None:
+    """自 from_date（含）起，依前一筆累計重算該電錶每筆累計值，確保換算鏈不斷（2026-12-08）。
+    只寫累計值，不改使用者勾選的 rollover 旗標；狀態（V-R）由呼叫端重新驗證。"""
+    prev = previous_reading(db, mt.id, from_date, task_type)
+    p_face = f(prev[0].face_value) if prev else None
+    p_cum = f(prev[0].cumulative_value) if prev else None
+    mx = f(mt.max_reading)
+    q = (db.query(UtilityReading)
+         .join(UtilitySession, UtilitySession.id == UtilityReading.session_id)
+         .filter(UtilityReading.meter_id == mt.id, UtilitySession.read_date >= from_date))
+    if task_type:
+        q = q.filter(UtilitySession.task_type == task_type)
+    for rd in q.order_by(UtilitySession.read_date).all():
+        face = f(rd.face_value)
+        cum, _wrapped = _step_cumulative(p_face, p_cum, face, mx, bool(rd.rollover))
+        rd.cumulative_value = cum
+        if cum is not None:
+            p_face, p_cum = face, cum
+    db.flush()
 
 
 def apply_reading(db: Session, mt: UtilityMeter, sess: UtilitySession, face: Optional[float], *, rollover: bool = False,
@@ -603,15 +642,8 @@ def apply_reading(db: Session, mt: UtilityMeter, sess: UtilitySession, face: Opt
     rd.entered_at = datetime.now()
     if source_ref is not None:
         rd.source_ref = source_ref
-    cum = face
-    if face is not None and rollover:
-        prev = previous_reading(db, mt.id, sess.read_date, sess.task_type)
-        mx = f(mt.max_reading)
-        if prev and mx:
-            p_rd = prev[0]
-            cum = f(p_rd.cumulative_value) + (mx + 1 - f(p_rd.face_value)) + face
-    rd.cumulative_value = cum
     db.flush()
+    rechain_meter(db, mt, sess.task_type, sess.read_date)   # 本筆與之後各筆的累計一併重算
     st, codes = evaluate_reading(db, mt, sess, rd, params or get_params(db, sess.period))
     rd.status = st
     rd.warn_codes = ",".join(codes) or None

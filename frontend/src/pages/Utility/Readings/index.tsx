@@ -172,14 +172,25 @@ export default function UtilityReadingsPage() {
   }
 
   // 與上一筆的差（×倍率）＝Excel「日用量」
+  // 已存檔的格子用累計值（含錶頭歸零換算）；尚未存檔的編輯只能用面值暫算
   const diffOf = (idx: number, m: MatrixMeter): number | null => {
     const cur = faceOf(rows[idx], m.id)
     if (cur === null) return null
+    const curSaved = editOf(rows[idx], m.id) === undefined
     for (let j = idx - 1; j >= 0; j--) {
       const p = faceOf(rows[j], m.id)
-      if (p !== null) return (cur - p) * m.multiplier
+      if (p !== null) {
+        const prevSaved = editOf(rows[j], m.id) === undefined
+        const cc = cellOf(rows[idx], m.id)?.cumulative ?? null
+        const pc = cellOf(rows[j], m.id)?.cumulative ?? null
+        if (curSaved && prevSaved && cc !== null && pc !== null) return (cc - pc) * m.multiplier
+        return (cur - p) * m.multiplier
+      }
     }
-    const st = data?.start?.cells[String(m.id)]?.face
+    const stCell = data?.start?.cells[String(m.id)]
+    if (curSaved && stCell?.cumulative != null && cellOf(rows[idx], m.id)?.cumulative != null)
+      return (cellOf(rows[idx], m.id)!.cumulative! - stCell.cumulative) * m.multiplier
+    const st = stCell?.face
     return st == null ? null : (cur - st) * m.multiplier
   }
   const monthUsage = (m: MatrixMeter): { v: number | null; partial: boolean } => {
@@ -455,7 +466,7 @@ export default function UtilityReadingsPage() {
       children: [
         { title: '讀數', key: `v${m.id}`, width: 110, align: 'right' as const,
           render: (_: unknown, r: ViewRow, idx: number) => renderCell(r, m, idx, 'value') },
-        { title: `日用量(${unitLabel})`, key: `d${m.id}`, width: 110, align: 'right' as const,
+        { title: `${task === 'external' ? '月用量' : '日用量'}(${unitLabel})`, key: `d${m.id}`, width: 110, align: 'right' as const,
           render: (_: unknown, r: ViewRow, idx: number) => renderCell(r, m, idx, 'diff') },
       ],
     })),
