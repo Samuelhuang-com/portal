@@ -6,12 +6,12 @@
  * 編輯：名稱；單價版本；異動紀錄。停用：設定最後有效月份，不刪除；停用月份以前的月表仍會顯示。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, Checkbox, DatePicker, Drawer, Form, Input, InputNumber, Modal, Space, Table, Tabs, Tag, Typography, message } from 'antd'
+import { Button, Checkbox, DatePicker, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Space, Table, Tabs, Tag, Typography, message } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
-import { EditOutlined, MenuOutlined, PlusOutlined, RedoOutlined, SaveOutlined, StopOutlined } from '@ant-design/icons'
+import { DeleteOutlined, EditOutlined, MenuOutlined, PlusOutlined, RedoOutlined, SaveOutlined, StopOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import {
-  addTenantMeters, createTenant, errMsg, fetchTenantHistory, fetchTenants, reorderTenants, saveTenantMeterEffective, saveTenantWaterPrice,
+  addTenantMeters, createTenant, deleteTenantMeter, errMsg, fetchTenantHistory, fetchTenants, reorderTenants, saveTenantMeterEffective, saveTenantWaterPrice,
   setTenantStatus, updateTenant,
   type TenantChange, type TenantCreateBody, type TenantGroup, type TenantHistory, type TenantMeterInfo, type TenantNameVersion,
   type TenantPriceVersion, type TenantWaterVersion,
@@ -152,6 +152,18 @@ export default function TenantMaster({ period, kind }: { period: string; kind: T
     meterForm.resetFields()
     meterForm.setFieldsValue({ period: dayjs(`${period}-01`), kinds: [], water_effective: dayjs(`${period}-01`) })
     loadHistory(t.tenant_code)
+  }
+
+  const removeMeter = async (m: TenantMeterInfo) => {
+    if (!editing) return
+    setBusy(true)
+    try {
+      const res = await deleteTenantMeter(editing.tenant_code, m.id)
+      message.success(`已刪除電錶 ${m.code}${res.deleted_readings ? `（連同 ${res.deleted_readings} 筆未結帳讀數）` : ''}`)
+      const code = editing.tenant_code
+      await refreshEditing(code)
+      loadHistory(code)
+    } catch (e) { message.error(errMsg(e, '刪除電錶失敗')) } finally { setBusy(false) }
   }
 
   const addMeters = async () => {
@@ -405,9 +417,19 @@ export default function TenantMaster({ period, kind }: { period: string; kind: T
                           } },
                         { title: '', key: 'op', width: 150, render: (_, m) => {
                             const changed = meterEff[m.id] !== undefined && meterEff[m.id] !== (m.active_from ?? '')
-                            return changed
-                              ? <Button size="small" type="primary" loading={busy} onClick={() => saveMeterEffective(m)}>儲存生效月份</Button>
-                              : (m.active_to ? <Text type="secondary" style={{ fontSize: 12 }}>{m.active_to} 起停用</Text> : null)
+                            return (
+                              <Space size="small">
+                                {changed
+                                  ? <Button size="small" type="primary" loading={busy} onClick={() => saveMeterEffective(m)}>儲存生效月份</Button>
+                                  : (m.active_to ? <Text type="secondary" style={{ fontSize: 12 }}>{m.active_to} 起停用</Text> : null)}
+                                <Popconfirm title={`刪除電錶 ${m.code}？`}
+                                  description="未結帳月份的讀數會一併刪除；已月結月份有讀數者不可刪除（請改用停用）。"
+                                  okText="刪除" okButtonProps={{ danger: true }} cancelText="取消"
+                                  onConfirm={() => removeMeter(m)} disabled={busy}>
+                                  <Button size="small" danger icon={<DeleteOutlined />} disabled={busy} aria-label="刪除電錶" />
+                                </Popconfirm>
+                              </Space>
+                            )
                           } },
                       ]} />
                     <Text type="secondary" style={{ fontSize: 12 }}>

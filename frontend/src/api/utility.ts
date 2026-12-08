@@ -270,5 +270,7 @@ export interface MeterSheetResp {
 export const fetchMeterSheet = (period: string) => g<MeterSheetResp>('/meter-sheet', { period })
 export const fetchMeterSheetExport = (period: string) =>
   apiClient.get(BASE + '/meter-sheet/export', { params: { period }, responseType: 'blob' }).then(r => r.data as Blob)
+export const deleteTenantMeter = (code: string, mid: number) =>
+  apiClient.delete<{ ok: boolean; deleted_readings: number }>(BASE + `/tenants/${encodeURIComponent(code)}/meters/${mid}`).then(r => r.data)
 export const saveTenantMeterEffective = (code: string, mid: number, active_from: string) =>
   put<{ ok: boolean; changed: boolean }>(`/tenants/${encodeURIComponent(code)}/meters/${mid}/effective`, { active_from })

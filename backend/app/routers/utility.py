@@ -703,6 +703,31 @@ def set_tenant_meter_effective(tenant_code: str, mid: int, body: MeterEffectiveI
     return {"ok": True, "changed": True}
 
 
+@router.delete("/tenants/{tenant_code}/meters/{mid}")
+def delete_tenant_meter(tenant_code: str, mid: int, db: Session = Depends(get_db),
+                        user: User = Depends(_need("utility_admin"))):
+    """刪除電錶（2026-12-08）：已月結月份有此錶讀數者不可刪除（保留結帳後歷史，請改用停用）；
+    未結帳月份的讀數一併刪除，逐筆寫入稽核紀錄。"""
+    mt = db.get(UtilityMeter, mid)
+    if mt is None or mt.tenant_code != tenant_code:
+        raise HTTPException(404, "找不到此專櫃的電錶")
+    closed = _last_closed_period(db)
+    q = (db.query(UtilityReading).join(UtilitySession, UtilitySession.id == UtilityReading.session_id)
+         .filter(UtilityReading.meter_id == mid))
+    if closed:
+        hist = q.filter(UtilitySession.period <= closed).count()
+        if hist:
+            raise HTTPException(422, f"{closed} 已月結，此電錶在已月結月份有 {hist} 筆讀數，不可刪除；請改用停用")
+    rds = q.all()
+    for rd in rds:
+        S.audit(db, "reading", rd.id, "face_value", S.f(rd.face_value), None, f"刪除電錶 {mt.code}", _uname(user))
+        db.delete(rd)
+    S.audit(db, "meter", mt.code, "deleted", mt.code, None, f"刪除電錶（連同未結帳讀數 {len(rds)} 筆）", _uname(user))
+    db.delete(mt)
+    db.commit()
+    return {"ok": True, "deleted_readings": len(rds)}
+
+
 @router.get("/tenants/{tenant_code}/history", dependencies=[Depends(_need(*VIEW))])
 def tenant_history(tenant_code: str, db: Session = Depends(get_db)):
     """專櫃歷史：單價版本（依生效月份）與異動紀錄（名稱、狀態、單價變更）。"""
