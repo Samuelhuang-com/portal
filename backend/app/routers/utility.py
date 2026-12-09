@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import os
+import uuid
 from datetime import date, datetime
 from typing import Any, Optional
 
@@ -105,6 +106,7 @@ def _file_index_dep(db: Session = Depends(get_db)) -> None:
     _refresh_file_index(db)
 
 
+from app.models.utility import UtilityInputItem  # noqa: E402  營業與其他資料項目（名稱、順序、新增項目）
 from app.models.utility import UtilityAuditLog, UtilityClose, UtilityTenantName, UtilityTenantPrice, UtilityTenantWaterPrice  # noqa: E402  專櫃單價版本、名稱版本與異動紀錄
 
 router = APIRouter(dependencies=[Depends(_allowlist), Depends(_file_index_dep)])
@@ -1014,9 +1016,12 @@ def put_bill(bill_type: str, body: dict[str, Any], period: str = Query(...), db:
 def get_inputs(period: str = Query(...), db: Session = Depends(get_db)):
     period = _period(period)
     rows = {r.key: r for r in db.query(UtilityMonthlyInput).filter(UtilityMonthlyInput.period == period)}
-    out = [{"key": k, "label": l, "value": S.f(rows[k].value_num) if k in rows else None,
-            "note": rows[k].note if k in rows else None, "source": _excel_link(rows[k].source_ref) if k in rows else None,
-            "updated_by": rows[k].updated_by if k in rows else None} for k, l in S.INPUT_FIELDS]
+    items = _ensure_input_items(db)
+    out = [{"key": it.key, "label": it.label, "default_label": it.default_label, "is_custom": bool(it.is_custom),
+            "value": S.f(rows[it.key].value_num) if it.key in rows else None,
+            "note": rows[it.key].note if it.key in rows else None,
+            "source": _excel_link(rows[it.key].source_ref) if it.key in rows else None,
+            "updated_by": rows[it.key].updated_by if it.key in rows else None} for it in items]
     overrides = [{"key": k, "label": f"人工金額：{k.split(':', 1)[1]}", "value": S.f(r.value_num), "note": r.note,
                   "source": _excel_link(r.source_ref), "updated_by": r.updated_by}
                  for k, r in rows.items() if k.startswith("tenant_fee_override:")]
@@ -1035,7 +1040,7 @@ def put_inputs(items: list[InputIn], period: str = Query(...), db: Session = Dep
                user: User = Depends(_need("utility_bill_entry", "utility_admin"))):
     period = _period(period)
     _guard_open(db, period)
-    valid = {k for k, _ in S.INPUT_FIELDS}
+    valid = {k for k, _ in S.INPUT_FIELDS} | {r.key for r in db.query(UtilityInputItem).all()}
     for it in items:
         if it.key not in valid and not it.key.startswith(("tenant_fee_override:", "ext_price:")):
             raise HTTPException(422, f"不認得的欄位：{it.key}")
@@ -1049,6 +1054,79 @@ def put_inputs(items: list[InputIn], period: str = Query(...), db: Session = Dep
         r.value_num, r.note, r.updated_by = it.value, it.note, _uname(user)
     db.commit()
     return get_inputs(period, db)
+
+
+# ── 營業與其他資料：項目名稱、順序（伺服器共用）、新增項目 ──
+INPUT_EDIT_KEYS = ("utility_admin", "utility_bill_entry")
+
+
+def _ensure_input_items(db: Session) -> list[UtilityInputItem]:
+    """補齊預設項目（S.INPUT_FIELDS）到 utility_input_items，回傳依順序排列的清單。"""
+    rows = {r.key: r for r in db.query(UtilityInputItem).all()}
+    changed = False
+    for i, (k, l) in enumerate(S.INPUT_FIELDS):
+        if k not in rows:
+            r = UtilityInputItem(key=k, label=l, default_label=l, sort_order=i * 10, is_custom=False)
+            db.add(r)
+            rows[k] = r
+            changed = True
+    if changed:
+        db.commit()
+    return sorted(rows.values(), key=lambda r: (r.sort_order, r.id or 0))
+
+
+class InputItemLabelIn(BaseModel):
+    label: str = Field(..., min_length=1, max_length=120)
+
+
+class InputItemOrderIn(BaseModel):
+    keys: list[str]
+
+
+@router.patch("/inputs/items/{key}")
+def rename_input_item(key: str, body: InputItemLabelIn, db: Session = Depends(get_db),
+                      user: User = Depends(_need(*INPUT_EDIT_KEYS))):
+    label = body.label.strip()
+    if not label:
+        raise HTTPException(422, "項目名稱不可為空")
+    _ensure_input_items(db)
+    r = db.query(UtilityInputItem).filter(UtilityInputItem.key == key).first()
+    if r is None:
+        raise HTTPException(404, "找不到此項目")
+    S.audit(db, "input_item", "-", key, r.label, label, None, _uname(user))
+    r.label, r.updated_by = label, _uname(user)
+    db.commit()
+    return {"ok": True}
+
+
+@router.put("/inputs/items/order")
+def reorder_input_items(body: InputItemOrderIn, db: Session = Depends(get_db),
+                        user: User = Depends(_need(*INPUT_EDIT_KEYS))):
+    items = _ensure_input_items(db)
+    by_key = {r.key: r for r in items}
+    listed = [k for k in dict.fromkeys(body.keys) if k in by_key]
+    rest = [r.key for r in items if r.key not in set(listed)]
+    for i, k in enumerate(listed + rest):
+        by_key[k].sort_order = i * 10
+        by_key[k].updated_by = _uname(user)
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/inputs/items")
+def add_input_item(body: InputItemLabelIn, db: Session = Depends(get_db),
+                   user: User = Depends(_need(*INPUT_EDIT_KEYS))):
+    label = body.label.strip()
+    if not label:
+        raise HTTPException(422, "項目名稱不可為空")
+    items = _ensure_input_items(db)
+    key = "custom:" + uuid.uuid4().hex[:8]
+    max_sort = max([r.sort_order for r in items] or [0])
+    db.add(UtilityInputItem(key=key, label=label, default_label=None, sort_order=max_sort + 10,
+                            is_custom=True, updated_by=_uname(user)))
+    S.audit(db, "input_item", "-", key, None, label, None, _uname(user))
+    db.commit()
+    return {"key": key}
 
 
 @router.get("/ev", dependencies=[Depends(_need(*VIEW))])
@@ -1582,3 +1660,50 @@ def put_kpi(year: int, month: int, body: KpiEditIn, db: Session = Depends(get_db
     except ValueError as e:
         raise HTTPException(422, str(e))
     return {"ok": True}
+
+
+# ── 2026 水電分析六張表（utility/reports 新 TAB，2026-12-09） ──────────────────────
+from app.services import utility_sheets2026 as S26  # noqa: E402
+
+
+@router.get("/s2026/{tab}", dependencies=[Depends(_need(*VIEW))])
+def get_s2026(tab: str, year: int = Query(2026), db: Session = Depends(get_db)):
+    """2026 年 1～12 月；每格標示來源：db（資料庫）／manual（手動）／missing（未在資料庫）／calc（計算）。"""
+    try:
+        return S26.build(db, tab, year)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+
+
+class S26ItemIn(BaseModel):
+    period: str
+    k: str = Field(..., max_length=40)
+    value: Optional[float] = None
+    text: Optional[str] = Field(None, max_length=300)
+
+
+@router.put("/s2026/{tab}")
+def put_s2026(tab: str, items: list[S26ItemIn], year: int = Query(2026), db: Session = Depends(get_db),
+              user: User = Depends(_need("utility_bill_entry", "utility_admin"))):
+    """寫入手動欄位（資料庫無值時使用）；月結月份不可改。"""
+    for it in items:
+        _guard_open(db, _period(it.period))
+    try:
+        S26.save_manual(db, tab, [it.model_dump() for it in items], _uname(user))
+    except ValueError as e:
+        db.rollback()
+        raise HTTPException(422, str(e))
+    return get_s2026(tab, year, db)
+
+
+@router.get("/s2026/{tab}/export", dependencies=[Depends(_need(*VIEW))])
+def export_s2026(tab: str, year: int = Query(2026), db: Session = Depends(get_db)):
+    from urllib.parse import quote
+    try:
+        content = S26.export_xlsx(db, tab, year)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+    filename = f"utility_{year}_{tab}.xlsx"
+    return Response(content=content,
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"})

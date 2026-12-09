@@ -1,0 +1,945 @@
+[
+ {
+  "k": "R1",
+  "row": 1,
+  "h": "1. 2026商場營業額-預算",
+  "src": {
+   "t": "input",
+   "k": "revenue_budget"
+  },
+  "text": false
+ },
+ {
+  "k": "R2",
+  "row": 2,
+  "h": "2. 2026商場營業額-實際",
+  "src": {
+   "t": "input",
+   "k": "revenue_actual"
+  },
+  "text": false
+ },
+ {
+  "k": "R3",
+  "row": 3,
+  "h": "3. 2026Y空調冰水主機收費",
+  "src": {
+   "t": "input",
+   "k": "chiller_fee"
+  },
+  "text": false
+ },
+ {
+  "k": "R4",
+  "row": 4,
+  "h": "4. 2026Y水費收費",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R5",
+  "row": 5,
+  "h": "5. 2026電費收費",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R6",
+  "row": 6,
+  "h": "6. 2026Y水費預算",
+  "src": {
+   "t": "input",
+   "k": "water_budget"
+  },
+  "text": false
+ },
+ {
+  "k": "R7",
+  "row": 7,
+  "h": "7. 2026年",
+  "src": null,
+  "text": true
+ },
+ {
+  "k": "R8",
+  "row": 8,
+  "h": "8. 水費帳單總額-含稅",
+  "src": {
+   "t": "bill",
+   "bt": "water",
+   "k": "total",
+   "op": null,
+   "p": null
+  },
+  "text": false
+ },
+ {
+  "k": "R9",
+  "row": 9,
+  "h": "9. 帳單用水量",
+  "src": {
+   "t": "bill",
+   "bt": "water",
+   "k": "kwh",
+   "op": null,
+   "p": null
+  },
+  "text": false
+ },
+ {
+  "k": "R10",
+  "row": 10,
+  "h": "10. 飯店住房率",
+  "src": {
+   "t": "input",
+   "k": "occupancy"
+  },
+  "text": false
+ },
+ {
+  "k": "R11",
+  "row": 11,
+  "h": "11. 飯店實際用水 / 度(3月起扣泰市場)",
+  "src": {
+   "t": "meter",
+   "code": "W-HOTEL",
+   "task": "building"
+  },
+  "text": false
+ },
+ {
+  "k": "R12",
+  "row": 12,
+  "h": "12. 飯店基本費 =3638*0.65",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R13",
+  "row": 13,
+  "h": "13. 飯店水費金額",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R14",
+  "row": 14,
+  "h": "14. 商場實際用水 / 度",
+  "src": {
+   "t": "meter",
+   "code": "W-MALL",
+   "task": "building"
+  },
+  "text": false
+ },
+ {
+  "k": "R15",
+  "row": 15,
+  "h": "15. 商場水錶",
+  "src": {
+   "t": "meter",
+   "code": "W-MALL",
+   "task": "building"
+  },
+  "text": false
+ },
+ {
+  "k": "R16",
+  "row": 16,
+  "h": "16. 泰市場水錶",
+  "src": {
+   "t": "meter",
+   "code": "W-THAI",
+   "task": "building"
+  },
+  "text": false
+ },
+ {
+  "k": "R17",
+  "row": 17,
+  "h": "17. 1.用水費",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R18",
+  "row": 18,
+  "h": "18. 2.基本費 =3638*0.35",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R19",
+  "row": 19,
+  "h": "19. 電子帳單回饋金",
+  "src": {
+   "t": "bill",
+   "bt": "water",
+   "k": "ebill_rebate",
+   "op": null,
+   "p": null
+  },
+  "text": false
+ },
+ {
+  "k": "R20",
+  "row": 20,
+  "h": "20. 含稅小計",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R21",
+  "row": 21,
+  "h": "21. 未稅金額",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R22",
+  "row": 22,
+  "h": "22. 營業稅",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R24",
+  "row": 24,
+  "h": "24. 3.水源保育與回饋費=用水度*0.5",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R25",
+  "row": 25,
+  "h": "25. 4.汙水下水道使用費=用水度*5",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R26",
+  "row": 26,
+  "h": "26. 1+2+3+4+5商場水費應繳金額",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R27",
+  "row": 27,
+  "h": "27. 費用營收佔比",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R28",
+  "row": 28,
+  "h": "28. 商場水費佔比",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R29",
+  "row": 29,
+  "h": "29. 用水單價(不含基本費)",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R31",
+  "row": 31,
+  "h": "31. 2026Y電費預算",
+  "src": {
+   "t": "input",
+   "k": "power_budget"
+  },
+  "text": false
+ },
+ {
+  "k": "R32",
+  "row": 32,
+  "h": "32. 2026年",
+  "src": null,
+  "text": true
+ },
+ {
+  "k": "R33",
+  "row": 33,
+  "h": "33. 平均温度",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R34",
+  "row": 34,
+  "h": "34. 1.飯店電錶ACB3 / 度",
+  "src": {
+   "t": "meter",
+   "code": "ACB3",
+   "task": "building"
+  },
+  "text": false
+ },
+ {
+  "k": "R35",
+  "row": 35,
+  "h": "35. 1.1 泰市場6個分表合計",
+  "src": {
+   "t": "meter_sum",
+   "codes": [
+    "4HEPA",
+    "4HEPB",
+    "4HERD",
+    "4HERE",
+    "B1HELD",
+    "THAI-EXT"
+   ],
+   "task": "building"
+  },
+  "text": false
+ },
+ {
+  "k": "R36",
+  "row": 36,
+  "h": "36. 1.2 玖尹宴會廳",
+  "src": {
+   "t": "meter",
+   "code": "4AHR",
+   "task": "building"
+  },
+  "text": false
+ },
+ {
+  "k": "R37",
+  "row": 37,
+  "h": "37. 1.3 户外廣場分表",
+  "src": {
+   "t": "meter",
+   "code": "4HARF",
+   "task": "building"
+  },
+  "text": false
+ },
+ {
+  "k": "R38",
+  "row": 38,
+  "h": "38. 1.4 客房含行政用電 / 度",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R39",
+  "row": 39,
+  "h": "39. 2公共用電/ 度(飯店65%)",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R40",
+  "row": 40,
+  "h": "40. 3.飯店空調ACMP2 / 度",
+  "src": {
+   "t": "meter",
+   "code": "ACMP2",
+   "task": "building"
+  },
+  "text": false
+ },
+ {
+  "k": "R41",
+  "row": 41,
+  "h": "41. 3.1泰市場空調 ACMP2*10%",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R42",
+  "row": 42,
+  "h": "42. 3.2飯店計費空調度 ACMP1*90%",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R43",
+  "row": 43,
+  "h": "43. 飯店用電度數:1-1.1+2+3.2",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R44",
+  "row": 44,
+  "h": "44. 流動電費/元",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R45",
+  "row": 45,
+  "h": "45. 基本電費分攤",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R46",
+  "row": 46,
+  "h": "46. 停電扣減",
+  "src": {
+   "t": "bill",
+   "bt": "power",
+   "k": "outage_deduct",
+   "op": null,
+   "p": null
+  },
+  "text": false
+ },
+ {
+  "k": "R47",
+  "row": 47,
+  "h": "47. 飯店總電費(扣減電子帳單4元)",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R48",
+  "row": 48,
+  "h": "48. 飯店營收",
+  "src": {
+   "t": "input",
+   "k": "hotel_revenue"
+  },
+  "text": false
+ },
+ {
+  "k": "R49",
+  "row": 49,
+  "h": "49. 住房率",
+  "src": {
+   "t": "input",
+   "k": "occupancy"
+  },
+  "text": false
+ },
+ {
+  "k": "R50",
+  "row": 50,
+  "h": "50. 費用營收佔比",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R51",
+  "row": 51,
+  "h": "51. 1.商場電錶ACB1 / 度",
+  "src": {
+   "t": "meter",
+   "code": "ACB1",
+   "task": "building"
+  },
+  "text": false
+ },
+ {
+  "k": "R52",
+  "row": 52,
+  "h": "52. 1.1.公共用電/ 度(飯店65%)",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R53",
+  "row": 53,
+  "h": "53. 2.商場空調ACMP1 / 度",
+  "src": {
+   "t": "meter",
+   "code": "ACMP1",
+   "task": "building"
+  },
+  "text": false
+ },
+ {
+  "k": "R54",
+  "row": 54,
+  "h": "54. 3.商場一樓水洗機01L01/度",
+  "src": {
+   "t": "meter",
+   "code": "01L01",
+   "task": "building"
+  },
+  "text": false
+ },
+ {
+  "k": "R55",
+  "row": 55,
+  "h": "55. 4.商場三樓水洗靜電機->03L01/度",
+  "src": {
+   "t": "meter",
+   "code": "03L01",
+   "task": "building"
+  },
+  "text": false
+ },
+ {
+  "k": "R56",
+  "row": 56,
+  "h": "56. 5.泰市場分錶合計 / 度",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R57",
+  "row": 57,
+  "h": "57. 6.泰市場空調=ACMP2*10% /度",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R58",
+  "row": 58,
+  "h": "58. 8商場總用電費 (稅後",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R59",
+  "row": 59,
+  "h": "59. 費用營收佔比",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R60",
+  "row": 60,
+  "h": "60. 3.商場總用電量  =1+2+3+4+5+6",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R61",
+  "row": 61,
+  "h": "61. 4.平均單價-台電",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R62",
+  "row": 62,
+  "h": "62. 4.1平均單價-含基本費計算",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R63",
+  "row": 63,
+  "h": "63. 5.商場基本電費分攤 =10*.35",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R64",
+  "row": 64,
+  "h": "64. 6.商場流動電費/元   3*4",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R65",
+  "row": 65,
+  "h": "65. 7.公區飯店65%分攤費用",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R66",
+  "row": 66,
+  "h": "66. 8.商場總電費/元 (含稅)-驗算用",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R67",
+  "row": 67,
+  "h": "67. 9.功率因素調整費",
+  "src": {
+   "t": "bill",
+   "bt": "power",
+   "k": "pf_adjust",
+   "op": null,
+   "p": null
+  },
+  "text": false
+ },
+ {
+  "k": "R68",
+  "row": 68,
+  "h": "68. 9.1電子帳單扣減",
+  "src": {
+   "t": "bill",
+   "bt": "power",
+   "k": "ebill_deduct",
+   "op": null,
+   "p": null
+  },
+  "text": false
+ },
+ {
+  "k": "R69",
+  "row": 69,
+  "h": "69. 9.2電費調整金額-系數0.017",
+  "src": {
+   "t": "bill",
+   "bt": "power",
+   "k": "price_adjust",
+   "op": null,
+   "p": null
+  },
+  "text": false
+ },
+ {
+  "k": "R70",
+  "row": 70,
+  "h": "70. 9.3停電扣減",
+  "src": {
+   "t": "bill",
+   "bt": "power",
+   "k": "outage_deduct",
+   "op": null,
+   "p": null
+  },
+  "text": false
+ },
+ {
+  "k": "R71",
+  "row": 71,
+  "h": "71. 10.夏季基本用電",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R72",
+  "row": 72,
+  "h": "72. 10.1.非夏季基本用電費用",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R74",
+  "row": 74,
+  "h": "74. 2026平均温度",
+  "src": {
+   "t": "input",
+   "k": "avg_temp"
+  },
+  "text": false
+ },
+ {
+  "k": "R75",
+  "row": 75,
+  "h": "75. 2026  B4 公區用電度數",
+  "src": {
+   "t": "ref",
+   "keys": [
+    "R82"
+   ]
+  },
+  "text": false
+ },
+ {
+  "k": "R76",
+  "row": 76,
+  "h": "76. 電信盤B1TEL",
+  "src": {
+   "t": "meter",
+   "code": "B1TEL",
+   "task": "building"
+  },
+  "text": false
+ },
+ {
+  "k": "R77",
+  "row": 77,
+  "h": "77. 消防泵盤B4FP",
+  "src": {
+   "t": "meter",
+   "code": "B4FP",
+   "task": "building"
+  },
+  "text": false
+ },
+ {
+  "k": "R78",
+  "row": 78,
+  "h": "78. 揚水泵盤B4CW",
+  "src": {
+   "t": "meter",
+   "code": "B4CW",
+   "task": "building"
+  },
+  "text": false
+ },
+ {
+  "k": "R79",
+  "row": 79,
+  "h": "79. 汙廢水泵盤B4CP",
+  "src": {
+   "t": "meter",
+   "code": "B4CP",
+   "task": "building"
+  },
+  "text": false
+ },
+ {
+  "k": "R80",
+  "row": 80,
+  "h": "80. 雨水回收B4RW",
+  "src": {
+   "t": "meter",
+   "code": "B4RW",
+   "task": "building"
+  },
+  "text": false
+ },
+ {
+  "k": "R81",
+  "row": 81,
+  "h": "81. 垃圾儲藏室B1CS",
+  "src": {
+   "t": "meter",
+   "code": "B1CS",
+   "task": "building"
+  },
+  "text": false
+ },
+ {
+  "k": "R82",
+  "row": 82,
+  "h": "82. 小計",
+  "src": {
+   "t": "sum_of",
+   "keys": [
+    "R76",
+    "R77",
+    "R78",
+    "R79",
+    "R80",
+    "R81"
+   ]
+  },
+  "text": false
+ },
+ {
+  "k": "R83",
+  "row": 83,
+  "h": "83. 2025平均温度",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R84",
+  "row": 84,
+  "h": "84. 2025  B4 公區用電度數",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R85",
+  "row": 85,
+  "h": "85. 電信盤B1TEL",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R86",
+  "row": 86,
+  "h": "86. 消防泵盤B4FP",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R87",
+  "row": 87,
+  "h": "87. 揚水泵盤B4CW",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R88",
+  "row": 88,
+  "h": "88. 汙廢水泵盤B4CP",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R89",
+  "row": 89,
+  "h": "89. 雨水回收B4RW",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R90",
+  "row": 90,
+  "h": "90. 垃圾儲藏室B1CS",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R91",
+  "row": 91,
+  "h": "91. 小計",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R93",
+  "row": 93,
+  "h": "93. 2024平均温度",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R94",
+  "row": 94,
+  "h": "94. 2024  B4 公區用電度數",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R95",
+  "row": 95,
+  "h": "95. 電信盤B1TEL",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R96",
+  "row": 96,
+  "h": "96. 消防泵盤B4FP",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R97",
+  "row": 97,
+  "h": "97. 揚水泵盤B4CW",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R98",
+  "row": 98,
+  "h": "98. 汙廢水泵盤B4CP",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R99",
+  "row": 99,
+  "h": "99. 雨水回收B4RW",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R100",
+  "row": 100,
+  "h": "100. 垃圾儲藏室B1CS",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R101",
+  "row": 101,
+  "h": "101. 小計",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R103",
+  "row": 103,
+  "h": "103. 2023  B4 公區用電度數",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R104",
+  "row": 104,
+  "h": "104. 電信盤B1TEL",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R105",
+  "row": 105,
+  "h": "105. 消防泵盤B4FP",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R106",
+  "row": 106,
+  "h": "106. 揚水泵盤B4CW",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R107",
+  "row": 107,
+  "h": "107. 汙廢水泵盤B4CP",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R108",
+  "row": 108,
+  "h": "108. 雨水回收B4RW",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R109",
+  "row": 109,
+  "h": "109. 垃圾儲藏室B1CS",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R110",
+  "row": 110,
+  "h": "110. 小計",
+  "src": null,
+  "text": false
+ },
+ {
+  "k": "R112",
+  "row": 112,
+  "h": "112. 基本電費(1750KW)",
+  "src": null,
+  "text": true
+ },
+ {
+  "k": "R113",
+  "row": 113,
+  "h": "113. 2021年為1200KW",
+  "src": null,
+  "text": true
+ },
+ {
+  "k": "R114",
+  "row": 114,
+  "h": "114. 2022年為1750KW",
+  "src": null,
+  "text": true
+ },
+ {
+  "k": "R115",
+  "row": 115,
+  "h": "115. 夏季每KW費用為223.6元,基本費為$391,300,飯店:$174,408",
+  "src": null,
+  "text": true
+ },
+ {
+  "k": "R116",
+  "row": 116,
+  "h": "116. 非夏季每KW費用為166.9元,基本費為$292,075,飯店:$130,185",
+  "src": null,
+  "text": true
+ }
+]

@@ -55,7 +55,7 @@ export interface BillResp {
   period: string; bill_type: 'power' | 'water'; fields: { key: string; label: string }[]
   data: Record<string, any>; tou_price_version: { effective_from: string; note: string | null } | null; sources: Record<string, ExcelLink | null>; updated_by: string | null; updated_at: string | null; closed: boolean
 }
-export interface InputField { key: string; label: string; value: number | null; note: string | null; source: ExcelLink | null; updated_by: string | null }
+export interface InputField { key: string; label: string; value: number | null; note: string | null; source: ExcelLink | null; updated_by: string | null; default_label?: string | null; is_custom?: boolean }
 export interface InputsResp { period: string; fields: InputField[]; overrides: InputField[]; closed: boolean; ext_prices?: Record<string, number | null> }
 export interface EvResp { period: string; rows: { day: string; kwh: number | null; source: ExcelLink | null }[]; total: number; closed: boolean }
 
@@ -97,6 +97,7 @@ export interface AuditRow { id: number; entity: string; entity_id: string; field
 const g = <T,>(url: string, params?: any) => apiClient.get<T>(BASE + url, { params }).then(r => r.data)
 const put = <T,>(url: string, body: any, params?: any) => apiClient.put<T>(BASE + url, body, { params }).then(r => r.data)
 const post = <T,>(url: string, body: any, params?: any) => apiClient.post<T>(BASE + url, body, { params }).then(r => r.data)
+const patch = <T,>(url: string, body: any, params?: any) => apiClient.patch<T>(BASE + url, body, { params }).then(r => r.data)
 
 export const fetchUtilityAccess = () => g<UtilityAccess>('/access')
 export const fetchPeriods = () => g<PeriodRow[]>('/periods')
@@ -109,6 +110,9 @@ export const fetchBill = (type: 'power' | 'water', period: string) => g<BillResp
 export const saveBill = (type: 'power' | 'water', period: string, body: Record<string, any>) => put<BillResp>(`/bills/${type}`, body, { period })
 export const fetchInputs = (period: string) => g<InputsResp>('/inputs', { period })
 export const saveInputs = (period: string, items: { key: string; value: number | null; note?: string | null }[]) => put<InputsResp>('/inputs', items, { period })
+export const renameInputItem = (key: string, label: string) => patch<{ ok: boolean }>(`/inputs/items/${encodeURIComponent(key)}`, { label })
+export const reorderInputItems = (keys: string[]) => put<{ ok: boolean }>('/inputs/items/order', { keys })
+export const addInputItem = (label: string) => post<{ key: string }>('/inputs/items', { label })
 export const fetchEv = (period: string) => g<EvResp>('/ev', { period })
 export const saveEv = (period: string, items: { day: string; kwh: number | null }[]) => put<EvResp>('/ev', items, { period })
 export const fetchCalc = (period: string, group?: string) => g<CalcResp>('/calc', { period, group })
@@ -291,3 +295,19 @@ export const deleteTenantMeter = (code: string, mid: number) =>
   apiClient.delete<{ ok: boolean; deleted_readings: number }>(BASE + `/tenants/${encodeURIComponent(code)}/meters/${mid}`).then(r => r.data)
 export const saveTenantMeterEffective = (code: string, mid: number, active_from: string) =>
   put<{ ok: boolean; changed: boolean }>(`/tenants/${encodeURIComponent(code)}/meters/${mid}/effective`, { active_from })
+
+// ── 2026 水電分析六張表（utility/reports，2026-12-09）──
+export type S26Source = 'db' | 'manual' | 'missing' | 'calc'
+export interface S26Cell { v: number | string | null; s: S26Source }
+export interface S26Col { k: string; h: string; fmt: 'int' | 'pct' | 'pct3' | 'dec2' | 'text'; text: boolean; manual: boolean }
+export interface S26Row { period: string; closed: boolean; cells: Record<string, S26Cell> }
+export interface S26Resp {
+  tab: string; title: string; missing_text: string
+  consts: { key: string; label: string; value: number | null }[]
+  columns: S26Col[]; rows: S26Row[]
+}
+export interface S26Item { period: string; k: string; value?: number | null; text?: string | null }
+export const fetchS2026 = (tab: string, year = 2026) => g<S26Resp>(`/s2026/${tab}`, { year })
+export const saveS2026 = (tab: string, items: S26Item[], year = 2026) => put<S26Resp>(`/s2026/${tab}`, items, { year })
+export const fetchS2026Export = (tab: string, year = 2026) =>
+  apiClient.get(BASE + `/s2026/${tab}/export`, { params: { year }, responseType: 'blob' }).then(r => r.data as Blob)

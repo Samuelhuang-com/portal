@@ -3,12 +3,17 @@
  * TAB：台電帳單（七段時間電價）／台水帳單／營業與其他資料（充電樁每日電量已移至抄表工作台）
  * 每個欄位右側顯示來源（Excel 儲存格或 Portal 輸入）；所有修改寫入稽核紀錄。
  */
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState, type CSSProperties, type HTMLAttributes } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Alert, Button, Card, Descriptions, Input, InputNumber, Space, Table, Tabs, Typography, message } from 'antd'
-import { ArrowDownOutlined, ArrowUpOutlined, SaveOutlined } from '@ant-design/icons'
+import { Alert, Button, Card, Descriptions, Input, InputNumber, Modal, Space, Table, Tabs, Tag, Typography, message } from 'antd'
+import { MenuOutlined, PlusOutlined, SaveOutlined } from '@ant-design/icons'
 import {
-  errMsg, fetchBill, fetchInputs, saveBill, saveInputs, type BillResp, type InputsResp,
+  DndContext, closestCenter, PointerSensor, useSensor, useSensors, type DragEndEvent, type DraggableSyntheticListeners,
+} from '@dnd-kit/core'
+import { SortableContext, useSortable, verticalListSortingStrategy, arrayMove } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import {
+  addInputItem, errMsg, fetchBill, fetchInputs, reorderInputItems, renameInputItem, saveBill, saveInputs, type BillResp, type InputsResp,
 } from '@/api/utility'
 import { ExcelRefTag, UtilityHeader, fmt, useUtilityPeriod } from '../common'
 
@@ -95,59 +100,97 @@ function BillForm({ type, period }: { type: 'power' | 'water'; period: string })
   )
 }
 
-const INPUTS_ORDER_KEY = 'utility.inputs.rowOrder'
+// 拖曳排序用：把把手的 listeners 透過 context 傳給表格的第一欄
+const DragListenersCtx = createContext<DraggableSyntheticListeners>(undefined)
+const isOverrideKey = (k: string) => k.startsWith('tenant_fee_override:')
 
-function loadInputsOrder(): string[] {
-  try {
-    const v = JSON.parse(localStorage.getItem(INPUTS_ORDER_KEY) || '[]')
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
-  } catch { return [] }
+function SortableBodyRow(props: HTMLAttributes<HTMLTableRowElement> & { 'data-row-key': string }) {
+  const id = props['data-row-key']
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id, disabled: isOverrideKey(id) })
+  const style: CSSProperties = {
+    ...props.style,
+    transform: CSS.Translate.toString(transform),
+    transition,
+    ...(isDragging ? { position: 'relative', zIndex: 9999, background: '#e6f4ff' } : {}),
+  }
+  return (
+    <DragListenersCtx.Provider value={listeners}>
+      <tr {...props} {...attributes} ref={setNodeRef} style={style} />
+    </DragListenersCtx.Provider>
+  )
 }
 
-// 依使用者儲存的 key 順序排列；未出現在順序裡的項目保留原始順序並接在後面
-function applyOrder<T extends { key: string }>(rows: T[], order: string[]): T[] {
-  const pos = new Map(order.map((k, i) => [k, i]))
-  const rank = (k: string, i: number) => (pos.has(k) ? pos.get(k)! : order.length + i)
-  return rows
-    .map((row, i) => ({ row, r: rank(row.key, i) }))
-    .sort((a, b) => a.r - b.r)
-    .map(x => x.row)
+function DragHandle() {
+  const listeners = useContext(DragListenersCtx)
+  return (
+    <span {...listeners} title="拖拉調整順序" style={{ cursor: 'grab', color: '#bbb', fontSize: 16, lineHeight: 1 }}>
+      <MenuOutlined />
+    </span>
+  )
 }
 
 function InputsForm({ period }: { period: string }) {
   const [r, setR] = useState<InputsResp | null>(null)
   const [vals, setVals] = useState<Record<string, number | null>>({})
-  const [order, setOrder] = useState<string[]>(loadInputsOrder)
+  const [addOpen, setAddOpen] = useState(false)
+  const [addLabel, setAddLabel] = useState('')
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
   const load = () => fetchInputs(period).then(x => { setR(x); setVals({}) }).catch(e => message.error(errMsg(e, '讀取失敗')))
+  // 更名、排序、新增後只重新抓項目，不清掉尚未存檔的數值
+  const refresh = () => fetchInputs(period).then(x => setR(x)).catch(e => message.error(errMsg(e, '重新讀取失敗')))
   useEffect(() => { load() }, [period]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!r) return <Card loading />
-  const rows = applyOrder([...r.fields, ...r.overrides], order)
-  const move = (idx: number, dir: -1 | 1) => {
-    const j = idx + dir
-    if (j < 0 || j >= rows.length) return
-    const next = rows.map(x => x.key)
-    ;[next[idx], next[j]] = [next[j], next[idx]]
-    localStorage.setItem(INPUTS_ORDER_KEY, JSON.stringify(next))
-    setOrder(next)
+  const rows = [...r.fields, ...r.overrides]
+  const onDragEnd = async (e: DragEndEvent) => {
+    const { active, over } = e
+    if (!over || active.id === over.id) return
+    const keys = r.fields.map(x => x.key)
+    const next = arrayMove(keys, keys.indexOf(String(active.id)), keys.indexOf(String(over.id)))
+    try { await reorderInputItems(next); await refresh() }
+    catch (err) { message.error(errMsg(err, '排序存檔失敗')) }
+  }
+  const rename = async (key: string, next: string, prev: string) => {
+    const t = next.trim()
+    if (!t || t === prev) return
+    try { await renameInputItem(key, t); await refresh(); message.success('已更名') }
+    catch (err) { message.error(errMsg(err, '更名失敗')) }
+  }
+  const addItem = async () => {
+    const t = addLabel.trim()
+    if (!t) { message.warning('請輸入項目名稱'); return }
+    try { await addInputItem(t); setAddOpen(false); setAddLabel(''); await refresh(); message.success('已新增項目') }
+    catch (err) { message.error(errMsg(err, '新增失敗')) }
   }
   const save = async () => {
     try { const x = await saveInputs(period, Object.entries(vals).map(([key, value]) => ({ key, value }))); setR(x); setVals({}); message.success('已存檔') }
     catch (e) { message.error(errMsg(e, '存檔失敗')) }
   }
   return (
-    <Card size="small" title="營業資料、人工值與覆寫" extra={!r.closed && <Button type="primary" icon={<SaveOutlined />} disabled={!Object.keys(vals).length} onClick={save}>存檔</Button>}>
-      <Alert type="info" showIcon style={{ marginBottom: 8 }} message="「人工覆寫」與「人工金額」會直接取代系統計算值，請在備註寫明依據；確認算法後可清空改回系統值。" />
-      <Table size="small" rowKey="key" pagination={false} dataSource={rows} columns={[
-        { title: '排序', key: 'move', width: 84, render: (_, __, idx) => <Space size={4}>
-            <Button size="small" icon={<ArrowUpOutlined />} aria-label="上移" disabled={idx === 0} onClick={() => move(idx, -1)} />
-            <Button size="small" icon={<ArrowDownOutlined />} aria-label="下移" disabled={idx === rows.length - 1} onClick={() => move(idx, 1)} />
-          </Space> },
-        { title: '項目', dataIndex: 'label', render: (t, x) => <div>{t}<div><Text type="secondary" style={{ fontSize: 11 }}>{x.key}</Text></div></div> },
-        { title: '數值', dataIndex: 'value', width: 180, render: (v, x) => <InputNumber disabled={r.closed} style={{ width: '100%' }}
-            value={x.key in vals ? vals[x.key] : v} onChange={n => setVals({ ...vals, [x.key]: n === null ? null : Number(n) })} /> },
-        { title: '來源', dataIndex: 'source', width: 90, render: s => <ExcelRefTag link={s} /> },
-        { title: '備註', dataIndex: 'note', render: t => <Text type="secondary" style={{ fontSize: 12 }}>{t ?? ''}</Text> },
-      ]} />
+    <Card size="small" title="營業資料、人工值與覆寫"
+      extra={<Space>
+        <Button icon={<PlusOutlined />} onClick={() => setAddOpen(true)}>新增項目</Button>
+        {!r.closed && <Button type="primary" icon={<SaveOutlined />} disabled={!Object.keys(vals).length} onClick={save}>存檔</Button>}
+      </Space>}>
+      <Alert type="info" showIcon style={{ marginBottom: 8 }} message="「人工覆寫」與「人工金額」會直接取代系統計算值，請在備註寫明依據；確認算法後可清空改回系統值。項目名稱與順序為全站共用。" />
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+        <SortableContext items={r.fields.map(x => x.key)} strategy={verticalListSortingStrategy}>
+          <Table size="small" rowKey="key" pagination={false} dataSource={rows} components={{ body: { row: SortableBodyRow } }} columns={[
+            { title: '排序', key: 'move', width: 56, align: 'center', render: (_, x) => isOverrideKey(x.key) ? null : <DragHandle /> },
+            { title: '項目', dataIndex: 'label', render: (t, x) => <div>
+                {isOverrideKey(x.key) ? t : <Text editable={{ tooltip: '編輯名稱', onChange: v => rename(x.key, v, t) }}>{t}</Text>}
+                {x.is_custom && <Tag color="blue" style={{ marginLeft: 6 }}>自訂</Tag>}
+                <div><Text type="secondary" style={{ fontSize: 11 }}>{x.key}</Text></div>
+              </div> },
+            { title: '數值', dataIndex: 'value', width: 180, render: (v, x) => <InputNumber disabled={r.closed} style={{ width: '100%' }}
+                value={x.key in vals ? vals[x.key] : v} onChange={n => setVals({ ...vals, [x.key]: n === null ? null : Number(n) })} /> },
+            { title: '來源', dataIndex: 'source', width: 90, render: s => <ExcelRefTag link={s} /> },
+            { title: '備註', dataIndex: 'note', render: t => <Text type="secondary" style={{ fontSize: 12 }}>{t ?? ''}</Text> },
+          ]} />
+        </SortableContext>
+      </DndContext>
+      <Modal title="新增項目" open={addOpen} onOk={addItem} onCancel={() => { setAddOpen(false); setAddLabel('') }} okText="新增" cancelText="取消" destroyOnClose>
+        <Input autoFocus maxLength={120} placeholder="項目名稱" value={addLabel} onChange={e => setAddLabel(e.target.value)} onPressEnter={addItem} />
+      </Modal>
     </Card>
   )
 }

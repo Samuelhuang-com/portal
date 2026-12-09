@@ -166,6 +166,20 @@ class UtilityMonthlyInput(Base):
     __table_args__ = (UniqueConstraint("period", "key", name="uq_utility_input_period_key"),)
 
 
+class UtilityInputItem(Base):
+    """營業與其他資料的項目清單：名稱覆寫、顯示順序、使用者新增的項目（is_custom）。"""
+    __tablename__ = "utility_input_items"
+
+    id            = Column(Integer, primary_key=True, autoincrement=True)
+    key           = Column(String(60), nullable=False, unique=True)
+    label         = Column(String(120), nullable=False)
+    default_label = Column(String(120), nullable=True)
+    sort_order    = Column(Integer, nullable=False, default=0)
+    is_custom     = Column(Boolean, nullable=False, default=False)
+    updated_by    = Column(String(120), nullable=True)
+    updated_at    = Column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
+
+
 class UtilityEvDaily(Base):
     __tablename__ = "utility_ev_daily"
 

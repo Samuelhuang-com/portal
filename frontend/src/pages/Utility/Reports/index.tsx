@@ -10,11 +10,13 @@ import NodeTable from '../NodeTable'
 import TraceDrawer from '../TraceDrawer'
 import MeterFeeSheet from './MeterFeeSheet'
 import KpiSummarySheet from './KpiSummarySheet'
+import Sheets2026 from './Sheets2026'
 
 const { Text } = Typography
 
 export default function UtilityReportsPage() {
   const ps = useUtilityPeriod()
+  const summaryYear = Number((ps.period || '2026').slice(0, 4))
   const [rep, setRep] = useState<ReportsResp | null>(null)
   const [calc, setCalc] = useState<CalcResp | null>(null)
   const [group, setGroup] = useState<string>('')
@@ -44,6 +46,13 @@ export default function UtilityReportsPage() {
       </div>) },
         { key: 'meter', label: '電錶記錄及費用計算', children: ps.period ? <MeterFeeSheet period={ps.period} /> : null },
         { key: 'kpi', label: '飯店商場電費指標總表', children: <KpiSummarySheet /> },
+        { key: 's26_water', label: '水費分析', children: <Sheets2026 tab="water" /> },
+        { key: 's26_power', label: '電費分析', children: <Sheets2026 tab="power" /> },
+        { key: 's26_usage', label: '電量分析', children: <Sheets2026 tab="usage" /> },
+        { key: 's26_ac', label: '空調度數', children: <Sheets2026 tab="ac" /> },
+        { key: 's26_note', label: '電費說明', children: <Sheets2026 tab="note" /> },
+        { key: 's26_rate', label: '代扣率', children: <Sheets2026 tab="rate" /> },
+        { key: 's26_summary', label: '水電費', children: <Sheets2026 tab="summary" year={summaryYear} /> },
       ]} />
     </div>
   )
