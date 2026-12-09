@@ -22,10 +22,25 @@ TOKEN_RE = re.compile(r'("[^"]*")|\$?([A-Z]{1,3})\$?(\d+):\$?([A-Z]{1,3})\$?(\d+
 _template: Optional[dict[str, dict[str, dict]]] = None
 
 
+CT_RATIO_CELL = "C8"  # 抄錶表「*2000」倍率：改為可設定的參數格（Portal 參數 ct_ratio）
+
+
+class Missing(Exception):
+    """引用到缺少的抄表值：依賴它的公式格顯示「缺讀值」，不再算成 0 或 #VALUE!。"""
+
+
 def template() -> dict[str, dict[str, dict]]:
     global _template
     if _template is None:
-        _template = json.loads(TEMPLATE_PATH.read_text(encoding="utf-8"))
+        tpl = json.loads(TEMPLATE_PATH.read_text(encoding="utf-8"))
+        a = tpl[SHEET_A]
+        # 所有寫死的 *2000 改為參照倍率格 $C$8；I8 與 C8 同值
+        for c in a.values():
+            if "f" in c and "*2000" in c["f"]:
+                c["f"] = c["f"].replace("*2000", f"*${CT_RATIO_CELL[0]}${CT_RATIO_CELL[1:]}")
+        a[CT_RATIO_CELL] = {"n": 2000}
+        a["I8"] = {"f": f"=${CT_RATIO_CELL[0]}${CT_RATIO_CELL[1:]}"}
+        _template = tpl
     return _template
 
 
@@ -83,10 +98,11 @@ def _range_cells(a: str, b: str) -> list[str]:
 class Sheet:
     """單一工作表的計算器。inputs：儲存格 → Portal 值（覆蓋模板中的常數）。"""
 
-    def __init__(self, name: str, inputs: dict[str, Any]):
+    def __init__(self, name: str, inputs: dict[str, Any], blank_inputs: Optional[set[str]] = None):
         self.name = name
         self.tpl = template()[name]
         self.inputs = inputs
+        self.blank_inputs: set[str] = set(blank_inputs or ())  # 應有但缺的抄表格（Portal 沒有該筆）
         self.cache: dict[str, Any] = {}
         self.visiting: set[str] = set()
         self.errors: dict[str, str] = {}
@@ -107,6 +123,8 @@ class Sheet:
 
     def _compute(self, cell: str) -> Any:
         c = self.tpl.get(cell)
+        if cell in self.blank_inputs:
+            return None
         if cell in self.inputs:
             return self.inputs[cell]
         if c is None:
@@ -115,8 +133,11 @@ class Sheet:
             try:
                 expr = _translate(c["f"])
                 return eval(expr, {"__builtins__": {}}, self._namespace())  # noqa: S307 — 運算式由模板產生
-            except Exception as e:  # 公式無法計算（例如除以零、缺值）→ 空白
-                self.errors[cell] = str(e)
+            except Missing:
+                self.errors[cell] = "缺讀值"  # 依賴的抄表格缺值：留空並標示，不產生錯誤數字
+                return None
+            except Exception as e:  # 其他無法計算的情況（例如除以零）→ 空白並記錄原因
+                self.errors[cell] = f"計算錯誤：{e}"
                 return None
         if "t" in c:
             return c["t"]
@@ -125,12 +146,20 @@ class Sheet:
             return None
         return None
 
-    def C(self, cell: str) -> Any:
+    def _check(self, cell: str) -> Any:
+        """取值；缺值或依賴的格出錯時丟出 Missing，讓上層公式整格留空。"""
         v = self.val(cell)
+        if cell in self.blank_inputs or cell in self.missing_inputs or cell in self.errors:
+            raise Missing(cell)
+        return v
+
+    def C(self, cell: str) -> Any:
+        v = self._check(cell)
         return 0.0 if v is None else v
 
     def R(self, a: str, b: str) -> list[Any]:
-        return [self.val(x) for x in _range_cells(a, b)]
+        # 範圍加總不做部分加總：區間內有缺值就整段留空，避免少算卻看不出來
+        return [self._check(x) for x in _range_cells(a, b)]
 
     def _namespace(self) -> dict[str, Any]:
         def nums(args: list[Any]) -> list[float]:
@@ -169,24 +198,72 @@ class Sheet:
         return out
 
 
-def build_inputs_a(matrix: dict, code_by_col: dict[str, str]) -> dict[str, Any]:
-    """抄錶工作表：第 11 列為上月月底（matrix.start），第 12～15 列為本月抄表日（matrix.rows 依序）。"""
+_DATE_RE = re.compile(r"(\d{4})[-/](\d{1,2})[-/](\d{1,2})")
+
+
+def _day(date_str: str) -> Optional[tuple[int, int, int]]:
+    m = _DATE_RE.search(date_str or "")
+    return (int(m[1]), int(m[2]), int(m[3])) if m else None
+
+
+def assign_slots(rows: list[dict]) -> tuple[dict[int, dict], list[dict]]:
+    """依「日期」而非列序把抄表日放進 Excel 的四列（12～15）。
+
+    - 第 15 列（月底）：本月最後一筆抄表（且不是 25 日）。
+    - 第 14 列（25 日）：日期為 25 日的那筆。
+    - 第 12、13 列：其餘抄表日依日期升冪放入；放不下的回傳為 unplaced。
+    沒有對應抄表的列留空（之後以「缺讀值」標示），不再遞補。
+    """
+    dated = sorted(((d, r) for r in rows if (d := _day(r.get("date"))) is not None), key=lambda x: x[0])
+    slots: dict[int, dict] = {}
+    used: set[int] = set()
+    if dated:
+        end_idx = len(dated) - 1
+        if dated[end_idx][0][2] != 25:
+            slots[15] = dated[end_idx][1]
+            used.add(end_idx)
+    for i, (d, r) in enumerate(dated):
+        if i not in used and d[2] == 25:
+            slots[14] = r
+            used.add(i)
+            break
+    rest = [r for i, (_, r) in enumerate(dated) if i not in used]
+    for row_no, r in zip((12, 13), rest):
+        slots[row_no] = r
+    unplaced = rest[2:]
+    return slots, unplaced
+
+
+def build_inputs_a(matrix: dict, code_by_col: dict[str, str]) -> tuple[dict[str, Any], set[str], list[dict]]:
+    """抄錶工作表：第 11 列為上月月底（matrix.start），第 12～15 列依日期放入抄表日（assign_slots）。
+
+    回傳 (inputs, blank_inputs, unplaced)。blank_inputs 為應有但 Portal 缺的格。
+    """
     meter_code = {m["id"]: m["code"] for m in matrix["meters"]}
     start = matrix.get("start") or {"cells": {}}
     inputs: dict[str, Any] = {}
+    blanks: set[str] = set()
     start_face = {meter_code[int(k)]: v.get("face") for k, v in start["cells"].items() if int(k) in meter_code}
-    rows = matrix.get("rows", [])[:4]
     for col, code in code_by_col.items():
-        if code in start_face:
+        if start_face.get(code) is not None:
             inputs[f"{col}11"] = start_face[code]
-    for i, row in enumerate(rows):
-        r = 12 + i
+        else:
+            blanks.add(f"{col}11")
+    slots, unplaced = assign_slots(matrix.get("rows", []))
+    for r in (12, 13, 14, 15):
+        row = slots.get(r)
+        if row is None:
+            blanks.add(f"A{r}")
+            blanks.update(f"{col}{r}" for col in code_by_col)
+            continue
         inputs[f"A{r}"] = row["date"]
         for col, code in code_by_col.items():
             cell = row["cells"].get(str(_meter_id(matrix, code)))
-            if cell is not None:
+            if cell is not None and cell.get("face") is not None:
                 inputs[f"{col}{r}"] = cell.get("face")
-    return inputs
+            else:
+                blanks.add(f"{col}{r}")
+    return inputs, blanks, unplaced
 
 
 def _meter_id(matrix: dict, code: str) -> Optional[int]:
@@ -238,20 +315,28 @@ def build_inputs_b(nodes: dict[str, Any], bill_power: dict[str, Any], params: di
 
 def render(nodes: dict[str, Any], bill_power: dict[str, Any], matrix: dict, params: dict[str, Any]) -> dict[str, Any]:
     """回傳兩張表每一格的值（數字或文字）與公式；無法對應的輸入格列在 missing。"""
-    a_inputs = build_inputs_a(matrix, code_columns_a())
+    a_inputs, a_blanks, unplaced = build_inputs_a(matrix, code_columns_a())
+    ratio = params.get("ct_ratio")
+    ratio = 2000.0 if ratio is None else float(ratio)
+    a_inputs[CT_RATIO_CELL] = ratio
+    a_inputs["I8"] = ratio
     b_inputs = build_inputs_b(nodes, bill_power, params)
-    sa = Sheet(SHEET_A, a_inputs)
+    sa = Sheet(SHEET_A, a_inputs, a_blanks)
     sb = Sheet(SHEET_B, b_inputs)
-    out: dict[str, Any] = {"sheets": {}, "missing": {}, "errors": {}}
+    out: dict[str, Any] = {"sheets": {}, "missing": {}, "errors": {}, "unplaced": [
+        {"date": r.get("date")} for r in unplaced]}
     for name, sh in ((SHEET_A, sa), (SHEET_B, sb)):
         vals = sh.all_values()
         cells: dict[str, Any] = {}
         for cell, c in sh.tpl.items():
-            if cell in sh.missing_inputs or (("n" in c) and vals.get(cell) is None):
+            if cell in sh.blank_inputs or (cell in sh.missing_inputs) or (("n" in c) and vals.get(cell) is None):
                 cells[cell] = {"v": None, "missing": True, "f": None}
+                continue
+            if cell in sh.errors:  # 公式因缺讀值或計算錯誤而留空：標示原因
+                cells[cell] = {"v": None, "f": c.get("f"), "t": None, "err": sh.errors[cell]}
                 continue
             cells[cell] = {"v": vals.get(cell), "f": c.get("f"), "t": c.get("t") if "f" not in c else None}
         out["sheets"][name] = cells
-        out["missing"][name] = sorted(sh.missing_inputs | {k for k, v in cells.items() if v.get("missing")})
+        out["missing"][name] = sorted(sh.missing_inputs | sh.blank_inputs | {k for k, v in cells.items() if v.get("missing")})
         out["errors"][name] = sh.errors
     return out

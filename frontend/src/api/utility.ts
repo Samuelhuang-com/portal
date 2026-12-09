@@ -264,12 +264,13 @@ export const errMsg = (e: unknown, fallback: string) => {
 }
 
 // ── 電錶記錄及費用計算（仿現行 Excel 兩張工作表；版型與公式由後端模板提供）──────
-export interface MeterSheetCell { v: number | string | null; f?: string | null; t?: string | null; missing?: boolean }
+export interface MeterSheetCell { v: number | string | null; f?: string | null; t?: string | null; missing?: boolean; err?: string }
 export interface MeterSheetResp {
   period: string
   sheets: Record<string, Record<string, MeterSheetCell>>
   missing: Record<string, string[]>
   errors: Record<string, Record<string, string>>
+  unplaced?: { date: string | null }[]
 }
 export const fetchMeterSheet = (period: string) => g<MeterSheetResp>('/meter-sheet', { period })
 export const fetchMeterSheetExport = (period: string) =>

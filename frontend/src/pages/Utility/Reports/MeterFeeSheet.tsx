@@ -21,6 +21,10 @@ const headBase = { ...cellBase, background: '#f5f7fa', fontWeight: 600 }
 
 function CellView({ c }: { c: MeterSheetCell | undefined }) {
   if (!c) return null
+  if (c.err) {
+    // 依賴缺讀值（或其他無法計算）的公式：留空並標示原因，不顯示 #VALUE!
+    return <Tooltip title={c.err === '缺讀值' ? '這一格依賴的抄表值缺少，請補上該抄表日的讀值' : c.err}><Text type="warning" style={{ fontSize: 12 }}>{c.err === '缺讀值' ? '缺讀值' : '計算錯誤'}</Text></Tooltip>
+  }
   if (c.missing) {
     return <Tooltip title="Portal 尚無對應資料，需補上"><Text type="secondary" style={{ fontSize: 12 }}>未對應</Text></Tooltip>
   }

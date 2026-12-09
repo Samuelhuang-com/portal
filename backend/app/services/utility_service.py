@@ -36,6 +36,7 @@ DEFAULT_PARAMS: list[tuple[str, Any, str]] = [
     ("basic_price_nonsummer", 166.9, "非夏月經常契約單價 元/kW"),
     ("ebill_mall", -6, "電子帳單扣減：商場"),
     ("ebill_hotel", -4, "電子帳單扣減：飯店"),
+    ("ct_ratio", 2000, "電錶記錄：CT 倍率（Excel「*2000」，用於 電錶 日用量 ×倍率）"),
     ("avg_price_decimals", 7, "平均單價小數位數"),
     ("second_calibration", "bill_kwh_ratio", "第二次校正：bill_kwh_ratio＝×計費度數÷MOF 度數；none＝不做（待確認）"),
     ("power_tail_to", "mall", "電費度數尾差歸屬（mall／hotel，待確認）"),

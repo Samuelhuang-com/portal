@@ -1606,7 +1606,10 @@ def meter_sheet_export(period: str = Query(...), db: Session = Depends(get_db)):
     for name in (US.SHEET_A, US.SHEET_B):
         ws = wb.create_sheet(name)
         for cell, d in data["sheets"][name].items():
-            if d.get("f"):
+            if d.get("err"):
+                # 依賴缺讀值的公式：不寫公式（Excel 會把空白當 0 算出錯誤數字），改寫出原因
+                ws[cell] = "缺讀值" if d["err"] == "缺讀值" else "計算錯誤"
+            elif d.get("f"):
                 ws[cell] = d["f"]
             elif d.get("missing"):
                 ws[cell] = "未對應"
