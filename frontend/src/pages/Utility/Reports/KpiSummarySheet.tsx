@@ -1,19 +1,21 @@
 /**
  * 飯店商場電費指標總表：版型、儲存格顏色與框線與 Excel 原檔「飯店商場電費指標總表-Fion更新」相同。
- * 2019–2025 為 Excel 匯入值；2026 由計算引擎（月結者為快照）即時算出。下方為年度合計。
+ * 2019–2025 為匯入值；2026 為計算值，編輯後寫入資料庫（之後以資料庫為準）。匯出一律依資料庫。
  */
 import { useEffect, useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Alert, Button, Space, Spin, Table, Tooltip, Typography, message } from 'antd'
 import { DownloadOutlined } from '@ant-design/icons'
-import { errMsg, fetchKpi, fetchKpiExport, type KpiResp, type KpiStyleSpec } from '@/api/utility'
+import { errMsg, fetchKpi, fetchKpiExport, saveKpiRow, type KpiResp, type KpiStyleSpec } from '@/api/utility'
 import { BRAND, fmtAuto } from '../common'
 
 const { Text } = Typography
 
 const colName = (n: number) => { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26) } return s }
 const COLS = Array.from({ length: 29 }, (_, i) => colName(i + 2)) // B..AD
-const DATA_ROWS = [1, 2, 3, 4, 5]
+const HEADER_ROWS = [1, 2, 3, 4, 5]
+const EDITABLE = new Set(['D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'U', 'V', 'Y', 'Z', 'AC', 'AD'])
+const TEXT_COLS = new Set(['L', 'AC', 'AD'])
 
 function fmtValue(v: unknown, nf?: string): string {
   if (v === null || v === undefined || v === '') return ''
@@ -34,7 +36,6 @@ function cellStyle(spec: KpiStyleSpec, coord: string): CSSProperties {
   if (st.font?.color?.rgb) css.color = '#' + st.font.color.rgb
   if (st.font?.b) css.fontWeight = 700
   if (st.font?.i) css.fontStyle = 'italic'
-  if (st.font?.sz) css.fontSize = Math.max(10, Math.round(st.font.sz * 1.1))
   if (st.align?.h) css.textAlign = st.align.h as CSSProperties['textAlign']
   if (st.align?.wrap) css.whiteSpace = 'pre-wrap'
   return css
@@ -43,9 +44,9 @@ function cellStyle(spec: KpiStyleSpec, coord: string): CSSProperties {
 export default function KpiSummarySheet() {
   const [data, setData] = useState<KpiResp | null>(null)
   const [exporting, setExporting] = useState(false)
-  useEffect(() => {
-    fetchKpi().then(setData).catch(e => message.error(errMsg(e, '讀取指標總表失敗')))
-  }, [])
+
+  const load = () => fetchKpi().then(setData).catch(e => message.error(errMsg(e, '讀取指標總表失敗')))
+  useEffect(() => { load() }, [])
 
   const byRow = useMemo(() => {
     const m = new Map<number, KpiResp['rows'][number]>()
@@ -60,6 +61,23 @@ export default function KpiSummarySheet() {
     })
     return m
   }, [data])
+
+  const saveCell = async (year: number, month: number, col: string, raw: string) => {
+    let value: unknown = raw.trim() === '' ? null : raw.trim()
+    if (!TEXT_COLS.has(col) && value !== null) {
+      const n = Number(value)
+      if (Number.isNaN(n)) { message.error('請輸入數字'); await load(); return }
+      value = n
+    }
+    try {
+      await saveKpiRow(year, month, { [col]: value })
+      message.success(`已儲存 ${year}/${String(month).padStart(2, '0')} ${col}`)
+      await load()
+    } catch (e) {
+      message.error(errMsg(e, '儲存失敗'))
+      await load()
+    }
+  }
 
   const doExport = async () => {
     setExporting(true)
@@ -84,16 +102,39 @@ export default function KpiSummarySheet() {
 
   const cellNode = (coord: string, col: string, row: number) => {
     const d = byRow.get(row)
-    const raw = DATA_ROWS.includes(row) ? data.header[coord] : d?.values[col]
+    const raw = HEADER_ROWS.includes(row) ? data.header[coord] : d?.values[col]
     const nf = spec.styles[spec.cells[coord]]?.nf
-    const text = (col === 'B' || col === 'C') && typeof raw === 'number' ? String(raw) : fmtValue(raw, nf)
-    const flag = flagMap.get(coord)
-    const node = <span>{text}</span>
     const css = cellStyle(spec, coord)
-    const isMissing = d && col === 'J' && (raw === null || raw === undefined)
+    const flag = flagMap.get(coord)
+    const base: CSSProperties = {
+      ...css, border: '1px solid #d9d9d9', padding: '2px 4px', whiteSpace: css.whiteSpace ?? 'nowrap',
+      fontSize: 12, minWidth: 40, outline: flag ? '2px solid #fa8c16' : undefined,
+    }
+
+    if (d && EDITABLE.has(col)) {
+      const shown = raw === null || raw === undefined ? '' : String(raw)
+      return (
+        <td key={coord} style={base}>
+          <Tooltip title={flag ?? (raw === null || raw === undefined ? '未對應：可直接輸入' : '點擊編輯，離開格子即儲存')}>
+            <input
+              key={`${coord}-${shown}`}
+              defaultValue={shown}
+              onBlur={e => { if (e.target.value !== shown) saveCell(d.year, d.month, col, e.target.value) }}
+              onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+              style={{ width: '100%', minWidth: 48, border: 'none', background: 'transparent', font: 'inherit',
+                color: 'inherit', textAlign: (css.textAlign as CSSProperties['textAlign']) ?? (TEXT_COLS.has(col) ? 'left' : 'right'),
+                fontWeight: css.fontWeight, outline: 'none' }}
+            />
+          </Tooltip>
+        </td>
+      )
+    }
+
+    const text = fmtValue(raw, nf)
+    const node = <span>{d && (col === 'B' || col === 'C') && typeof raw === 'number' ? String(raw) : text}</span>
     return (
-      <td key={coord} style={{ ...css, border: '1px solid #d9d9d9', padding: '2px 4px', whiteSpace: css.whiteSpace ?? 'nowrap', fontSize: 12, minWidth: 40, outline: flag ? '2px solid #fa8c16' : undefined }}>
-        {flag ? <Tooltip title={flag}>{node}</Tooltip> : isMissing ? <Tooltip title="Portal 尚無來源，待確認"><Text type="secondary" style={{ fontSize: 12 }}>未對應</Text></Tooltip> : node}
+      <td key={coord} style={base}>
+        {flag ? <Tooltip title={flag}>{node}</Tooltip> : node}
       </td>
     )
   }
@@ -116,8 +157,10 @@ export default function KpiSummarySheet() {
   return (
     <div>
       <Space style={{ marginBottom: 8 }} wrap>
-        <Button icon={<DownloadOutlined />} loading={exporting} onClick={doExport}>匯出 .xlsx（版型同原檔＋年度合計）</Button>
-        <Text type="secondary" style={{ fontSize: 12 }}>2019–2025 為 Excel 匯入值；2026 由計算引擎即時算出（已月結者用月結快照）</Text>
+        <Button icon={<DownloadOutlined />} loading={exporting} onClick={doExport}>匯出 .xlsx（依資料庫，版型同原檔＋年度合計）</Button>
+        <Text type="secondary" style={{ fontSize: 12 }}>
+          可直接點格子編輯數字與備註欄，離開格子即寫入資料庫；年、月與公式算出的欄位不可編輯。
+        </Text>
       </Space>
       {data.flags.length > 0 && (
         <Alert type="warning" showIcon style={{ marginBottom: 8 }}
@@ -130,7 +173,8 @@ export default function KpiSummarySheet() {
               <tr key={r} style={{ height: spec.row_heights[String(r)] ?? undefined }}>
                 {COLS.map(col => {
                   const coord = `${col}${r}`
-                  if (!spec.cells[coord] && !data.header[coord] && !(byRow.get(r) && byRow.get(r)!.values[col] !== undefined)) {
+                  const hasData = byRow.get(r)?.values[col] !== undefined
+                  if (!spec.cells[coord] && !data.header[coord] && !hasData) {
                     return <td key={coord} style={{ border: '1px solid #f0f0f0', minWidth: 40 }} />
                   }
                   return cellNode(coord, col, r)
@@ -142,7 +186,7 @@ export default function KpiSummarySheet() {
       </div>
 
       <div style={{ marginTop: 16 }}>
-        <Text strong style={{ color: BRAND }}>年度合計（不改動 Excel 版型，供年度加總參考）</Text>
+        <Text strong style={{ color: BRAND }}>年度合計（依資料庫即時加總）</Text>
         <Table
           size="small" pagination={false} rowKey="year" style={{ marginTop: 8 }}
           dataSource={data.annual}

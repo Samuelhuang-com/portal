@@ -24,6 +24,7 @@ from app.services import utility_calc_service as calc
 from app.services import utility_service as S
 
 SHEET = "飯店商場電費指標總表-Fion更新"
+EXPORT_SHEET_NAME = "飯店商場電費指標總表"   # 匯出檔的工作表名稱
 _DIR = Path(__file__).parent
 _STYLE = json.loads((_DIR / "utility_kpi_style.json").read_text(encoding="utf-8"))[SHEET]
 _SEED = json.loads((_DIR / "utility_kpi_seed.json").read_text(encoding="utf-8"))
@@ -124,12 +125,15 @@ def build(db: Session) -> dict[str, Any]:
     rows: dict[int, dict[str, Any]] = {}
     for rec in db.query(UtilityKpiMonthly).order_by(UtilityKpiMonthly.year, UtilityKpiMonthly.month).all():
         r = row_of(rec.year, rec.month)
-        rows[r] = {**rec.data, "_source": "Excel 匯入"}
+        rows[r] = {**rec.data, "_source": rec.source or "Excel 匯入"}
     for y in CALC_YEARS:
         for m in range(1, 13):
+            r = row_of(y, m)
+            if r in rows:          # 資料庫已有（匯入或手動編輯）者為準
+                continue
             got = _calc_row(db, y, m)
             if got is not None:
-                rows[row_of(y, m)] = got
+                rows[r] = got
     out_rows = []
     for r in sorted(rows):
         y, m = _ym(r)
@@ -226,7 +230,7 @@ def export_xlsx(db: Session) -> bytes:
     data = build(db)
     wb = Workbook()
     ws = wb.active
-    ws.title = SHEET
+    ws.title = EXPORT_SHEET_NAME
     for coord, val in _SEED["header"].items():
         ws[coord] = xlsx_safe(val)
     ws["C4"] = "=C2+C3"
@@ -266,3 +270,53 @@ def export_xlsx(db: Session) -> bytes:
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
+
+
+# ── 編輯與儲存（2026-12-09）：表格可編輯，寫入資料庫；匯出一律以資料庫為準 ─────────
+EDITABLE = ("D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S",
+            "U", "V", "Y", "Z", "AC", "AD")
+TEXT_COLS = ("L", "AC", "AD")
+
+
+def _recalc_derived(data: dict[str, Any]) -> None:
+    """依 Excel 公式重算：W＝U＋V、AA＝Y＋Z、T、X、AB。"""
+    def both(a, b):
+        return _num(data.get(a)) is not None and _num(data.get(b)) is not None
+    data["W"] = (_num(data["U"]) + _num(data["V"])) if both("U", "V") else None
+    data["AA"] = (_num(data["Y"]) + _num(data["Z"])) if both("Y", "Z") else None
+    c2, c3 = _header_num("C2"), _header_num("C3")
+    demands = [_num(data.get(c)) for c in DEMAND_COLS]
+    demands = [d for d in demands if d is not None]
+    data["T"] = (max(demands) / (c2 + c3) * 1000) if demands else None
+    data["X"] = (_num(data["N"]) / c2) if _num(data.get("N")) is not None else None
+    data["AB"] = (_num(data["O"]) / c3) if _num(data.get("O")) is not None else None
+
+
+def save_row(db: Session, year: int, month: int, changes: dict[str, Any], user: Optional[str]) -> None:
+    """寫入單一月份。第一次編輯 2026 的月份時，先以計算結果為底稿，再套用變更。"""
+    rec = db.query(UtilityKpiMonthly).filter(UtilityKpiMonthly.year == year, UtilityKpiMonthly.month == month).first()
+    if rec is None:
+        base = _calc_row(db, year, month) if year in CALC_YEARS else None
+        if base is None:
+            raise ValueError(f"{year}/{month:02d} 沒有可編輯的資料（需要該月的電費帳單）")
+        data = {k: base.get(k) for k in DATA_COLS}
+        data["B"], data["C"] = year, month
+        rec = UtilityKpiMonthly(year=year, month=month, data=data, source="Portal 計算底稿")
+        db.add(rec)
+        db.flush()
+    data = dict(rec.data)
+    entity_id = f"{year}-{month:02d}"
+    for col, raw in changes.items():
+        if col not in EDITABLE:
+            raise ValueError(f"{col} 欄不可編輯")
+        new = (raw if (raw is None or raw == "") else str(raw)) if col in TEXT_COLS else _num(raw) if raw not in (None, "") else None
+        if col in TEXT_COLS and new == "":
+            new = None
+        old = data.get(col)
+        if old != new:
+            S.audit(db, "kpi", entity_id, col, old, new, None, user)
+        data[col] = new
+    _recalc_derived(data)
+    rec.data = data
+    rec.source = "手動編輯"
+    db.commit()

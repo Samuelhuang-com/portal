@@ -283,6 +283,8 @@ export interface KpiResp {
   rows: KpiRow[]; annual: KpiAnnual[]; flags: KpiFlag[]
 }
 export const fetchKpi = () => g<KpiResp>('/kpi')
+export const saveKpiRow = (year: number, month: number, values: Record<string, unknown>) =>
+  apiClient.put<{ ok: boolean }>(BASE + `/kpi/${year}/${month}`, { values }).then(r => r.data)
 export const fetchKpiExport = () =>
   apiClient.get(BASE + '/kpi/export', { responseType: 'blob' }).then(r => r.data as Blob)
 export const deleteTenantMeter = (code: string, mid: number) =>

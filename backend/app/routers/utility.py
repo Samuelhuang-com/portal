@@ -1567,3 +1567,18 @@ def export_kpi(db: Session = Depends(get_db)):
     return Response(content=KPI.export_xlsx(db),
                     media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"})
+
+
+class KpiEditIn(BaseModel):
+    values: dict[str, Any]
+
+
+@router.put("/kpi/{year}/{month}")
+def put_kpi(year: int, month: int, body: KpiEditIn, db: Session = Depends(get_db),
+            user: User = Depends(_need("utility_bill_entry", "utility_admin"))):
+    """編輯指標總表的一個月份：寫入資料庫並留下異動紀錄；匯出與畫面都以資料庫為準。"""
+    try:
+        KPI.save_row(db, year, month, body.values, _uname(user))
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    return {"ok": True}
