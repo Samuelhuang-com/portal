@@ -76,3 +76,13 @@ def test_no_negative_usage_after_wrap(db):
     rd = db.query(UtilityReading).join(UtilitySession).filter(UtilitySession.read_date == date(2026, 10, 5)).one()
     assert rd.status != "error"
     assert _cum(db, mt.id, date(2026, 10, 5)) - _cum(db, mt.id, date(2026, 10, 1)) > 0
+
+def test_decimal_max_wraps_by_one_decimal_step(db):
+    mt = db.query(UtilityMeter).one()
+    mt.max_reading = 99999.9                      # 錶頭最大值為一位小數：歸零後下一刻度是 0.1，不是 1
+    db.flush()
+    _put(db, mt, date(2026, 10, 1), 99990.5)
+    _put(db, mt, date(2026, 10, 5), 5.3)          # 面值變小 → 跨輪
+    _put(db, mt, date(2026, 10, 10), 40.2)
+    assert _cum(db, mt.id, date(2026, 10, 5)) == pytest.approx(100005.3)   # 99990.5 + (99999.9+0.1-99990.5) + 5.3 = 100005.3
+    assert _cum(db, mt.id, date(2026, 10, 10)) == pytest.approx(100040.2)

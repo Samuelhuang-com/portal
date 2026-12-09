@@ -1,0 +1,5118 @@
+{
+ "飯店商場電費指標總表-Fion更新": {
+  "styles": [
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": {
+      "rgb": "FF0000"
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    }
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": {
+      "rgb": "FF0000"
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    },
+    "nf": "#,##0.00_);[Red](#,##0.00)"
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 11.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": {
+      "rgb": "FF0000"
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    },
+    "nf": "#,##0_);[Red](#,##0)"
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 11.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": {
+      "rgb": "FF0000"
+     }
+    },
+    "align": {
+     "h": "right",
+     "v": "center"
+    },
+    "nf": "#,##0.00_ "
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 11.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": {
+      "rgb": "FF0000"
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    },
+    "nf": "#,##0.00_);[Red](#,##0.00)"
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": {
+      "rgb": "000000"
+     }
+    },
+    "align": {
+     "h": "left",
+     "v": "center",
+     "wrap": true
+    }
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 11.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": {
+      "rgb": "FF0000"
+     }
+    },
+    "align": {
+     "v": "center"
+    }
+   },
+   {
+    "font": {
+     "name": "細明體",
+     "sz": 11.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": {
+      "rgb": "FF0000"
+     }
+    },
+    "align": {
+     "h": "left",
+     "v": "center"
+    }
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 11.0,
+     "b": true,
+     "i": false,
+     "u": null,
+     "color": {
+      "rgb": "FF0000"
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    },
+    "nf": "#,##0.00_ ;[Red]\\-#,##0.00\\ "
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 11.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": {
+      "rgb": "FF0000"
+     }
+    },
+    "align": {
+     "h": "left",
+     "v": "center"
+    }
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 9.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center",
+     "wrap": true
+    }
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 9.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": {
+      "rgb": "000000"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center",
+     "wrap": true
+    },
+    "nf": "#,##0_);[Red](#,##0)"
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 9.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "F4B183"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center",
+     "wrap": true
+    },
+    "nf": "#,##0_);[Red](#,##0)"
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "right",
+     "v": "center",
+     "wrap": true
+    },
+    "nf": "#,##0.00_ "
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": {
+      "rgb": "000000"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center",
+     "wrap": true
+    }
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": {
+      "rgb": "000000"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center",
+     "wrap": true
+    },
+    "nf": "#,##0_);[Red](#,##0)"
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": {
+      "rgb": "000000"
+     }
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "92D050"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center",
+     "wrap": true
+    },
+    "nf": "#,##0_);[Red](#,##0)"
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": {
+      "rgb": "000000"
+     }
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "BDD7EE"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center",
+     "wrap": true
+    },
+    "nf": "#,##0_);[Red](#,##0)"
+   },
+   {
+    "font": {
+     "name": "微軟正黑體",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": {
+      "rgb": "000000"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center",
+     "wrap": true
+    }
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": {
+      "rgb": "000000"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center",
+     "wrap": true
+    },
+    "nf": "#,##0.00_);[Red](#,##0.00)"
+   },
+   {
+    "font": {
+     "name": "微軟正黑體",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": {
+      "rgb": "000000"
+     }
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "92D050"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center",
+     "wrap": true
+    },
+    "nf": "#,##0_);[Red](#,##0)"
+   },
+   {
+    "font": {
+     "name": "微軟正黑體",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": {
+      "rgb": "000000"
+     }
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "92D050"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center",
+     "wrap": true
+    }
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": {
+      "rgb": "000000"
+     }
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "92D050"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center",
+     "wrap": true
+    }
+   },
+   {
+    "font": {
+     "name": "微軟正黑體",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": {
+      "rgb": "000000"
+     }
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "BDD7EE"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center",
+     "wrap": true
+    },
+    "nf": "#,##0_);[Red](#,##0)"
+   },
+   {
+    "font": {
+     "name": "微軟正黑體",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": {
+      "rgb": "000000"
+     }
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "BDD7EE"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center",
+     "wrap": true
+    }
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": {
+      "rgb": "000000"
+     }
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "BDD7EE"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center",
+     "wrap": true
+    }
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "left",
+     "v": "center",
+     "wrap": true
+    }
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "align": {
+     "v": "center",
+     "wrap": true
+    }
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    }
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": true,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    },
+    "nf": "#,##0_);[Red](#,##0)"
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    },
+    "nf": "#,##0_);[Red](#,##0)"
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": true,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "FFFF00"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "right",
+     "v": "center"
+    },
+    "nf": "#,##0_ "
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "92D050"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    },
+    "nf": "#,##0_);[Red](#,##0)"
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "BDD7EE"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    },
+    "nf": "#,##0_);[Red](#,##0)"
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": true,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    },
+    "nf": "#,##0.00_);[Red](#,##0.00)"
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": true,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "92D050"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    },
+    "nf": "#,##0_);[Red](#,##0)"
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": true,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "92D050"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    },
+    "nf": "#,##0.00_);[Red](#,##0.00)"
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": true,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "BDD7EE"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    },
+    "nf": "#,##0_);[Red](#,##0)"
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "BDD7EE"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    },
+    "nf": "#,##0.00_);[Red](#,##0.00)"
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "BDD7EE"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    }
+   },
+   {
+    "font": {
+     "name": "微軟正黑體",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "left",
+     "v": "center"
+    }
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": {
+      "rgb": "000000"
+     }
+    },
+    "align": {
+     "v": "center"
+    }
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    },
+    "nf": "#,##0_ "
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "D9D9D9"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    }
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": true,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "BDD7EE"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    },
+    "nf": "0.00"
+   },
+   {
+    "font": {
+     "name": "細明體",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "D9D9D9"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "left",
+     "v": "center"
+    }
+   },
+   {
+    "font": {
+     "name": "微軟正黑體",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": {
+      "rgb": "FF0000"
+     }
+    },
+    "align": {
+     "v": "center"
+    }
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": true,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    }
+   },
+   {
+    "font": {
+     "name": "細明體",
+     "sz": 10.0,
+     "b": true,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "D9D9D9"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "left",
+     "v": "center"
+    }
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "D9D9D9"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "left",
+     "v": "center"
+    }
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": true,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    },
+    "nf": "#,##0_ "
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "92D050"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    },
+    "nf": "#,##0.00_);[Red](#,##0.00)"
+   },
+   {
+    "font": {
+     "name": "微軟正黑體",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "D9D9D9"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "left",
+     "v": "center"
+    }
+   },
+   {
+    "font": {
+     "name": "微軟正黑體",
+     "sz": 10.0,
+     "b": true,
+     "i": false,
+     "u": null,
+     "color": {
+      "rgb": "FF0000"
+     }
+    },
+    "align": {
+     "v": "center"
+    }
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": true,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "FFFFFF"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    },
+    "nf": "#,##0_);[Red](#,##0)"
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    },
+    "nf": "#,##0.00_);[Red](#,##0.00)"
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "BDD7EE"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    },
+    "nf": "0.00"
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "left",
+     "v": "center"
+    }
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": true,
+     "i": false,
+     "u": null,
+     "color": {
+      "rgb": "FF0000"
+     }
+    },
+    "align": {
+     "v": "center"
+    }
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "FFFF00"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "right",
+     "v": "center"
+    },
+    "nf": "#,##0_ "
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "FFE699"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    },
+    "nf": "#,##0.00_);[Red](#,##0.00)"
+   },
+   {
+    "font": {
+     "name": "微軟正黑體",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    }
+   },
+   {
+    "font": {
+     "name": "細明體",
+     "sz": 10.0,
+     "b": true,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "left",
+     "v": "center"
+    }
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": true,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "left",
+     "v": "center"
+    }
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": true,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "left",
+     "v": "center",
+     "wrap": true
+    }
+   },
+   {
+    "font": {
+     "name": "細明體",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    }
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    },
+    "nf": "#,##0.0;[Red]\\-#,##0.0"
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "FFFFFF"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    }
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    },
+    "nf": "0.00_);\\(0.00\\)"
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "FFFFFF"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    },
+    "nf": "#,##0_);[Red](#,##0)"
+   },
+   {
+    "font": {
+     "name": "微軟正黑體",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "FFFFFF"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    }
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "FFFFFF"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    },
+    "nf": "#,##0_ "
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 10.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": null
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "FFFFFF"
+     }
+    },
+    "border": {
+     "left": {
+      "style": "thin",
+      "color": null
+     },
+     "right": {
+      "style": "thin",
+      "color": null
+     },
+     "top": {
+      "style": "thin",
+      "color": null
+     },
+     "bottom": {
+      "style": "thin",
+      "color": null
+     }
+    },
+    "align": {
+     "h": "center",
+     "v": "center"
+    },
+    "nf": "#,##0.00_);[Red](#,##0.00)"
+   },
+   {
+    "font": {
+     "name": "Calibri",
+     "sz": 11.0,
+     "b": false,
+     "i": false,
+     "u": null,
+     "color": {
+      "rgb": "000000"
+     }
+    },
+    "fill": {
+     "type": "solid",
+     "fg": {
+      "rgb": "FFFFFF"
+     }
+    },
+    "align": {
+     "v": "center"
+    }
+   }
+  ],
+  "cells": {
+   "B2": 0,
+   "C2": 1,
+   "D2": 2,
+   "E2": 2,
+   "F2": 2,
+   "I2": 2,
+   "J2": 2,
+   "K2": 3,
+   "M2": 2,
+   "N2": 2,
+   "O2": 2,
+   "R2": 2,
+   "S2": 4,
+   "T2": 4,
+   "U2": 2,
+   "V2": 2,
+   "W2": 2,
+   "X2": 2,
+   "Y2": 2,
+   "Z2": 2,
+   "AA2": 2,
+   "AC2": 5,
+   "AD2": 6,
+   "B3": 0,
+   "C3": 1,
+   "D3": 2,
+   "E3": 2,
+   "F3": 2,
+   "I3": 2,
+   "J3": 2,
+   "K3": 3,
+   "M3": 2,
+   "N3": 2,
+   "O3": 2,
+   "P3": 7,
+   "R3": 2,
+   "S3": 4,
+   "T3": 4,
+   "U3": 2,
+   "V3": 2,
+   "W3": 2,
+   "X3": 2,
+   "Y3": 2,
+   "Z3": 2,
+   "AA3": 2,
+   "AC3": 5,
+   "AD3": 6,
+   "B4": 0,
+   "C4": 8,
+   "D4": 2,
+   "E4": 2,
+   "F4": 2,
+   "I4": 2,
+   "J4": 2,
+   "K4": 3,
+   "M4": 2,
+   "N4": 2,
+   "O4": 2,
+   "P4": 7,
+   "R4": 2,
+   "S4": 4,
+   "T4": 4,
+   "U4": 2,
+   "V4": 2,
+   "W4": 2,
+   "X4": 2,
+   "Y4": 2,
+   "Z4": 2,
+   "AA4": 2,
+   "AC4": 9,
+   "AD4": 6,
+   "B5": 10,
+   "C5": 10,
+   "D5": 11,
+   "E5": 12,
+   "F5": 12,
+   "G5": 10,
+   "H5": 10,
+   "I5": 11,
+   "J5": 11,
+   "K5": 13,
+   "L5": 14,
+   "M5": 15,
+   "N5": 16,
+   "O5": 17,
+   "P5": 18,
+   "Q5": 18,
+   "R5": 15,
+   "S5": 19,
+   "T5": 19,
+   "U5": 20,
+   "V5": 21,
+   "W5": 20,
+   "X5": 22,
+   "Y5": 23,
+   "Z5": 24,
+   "AA5": 24,
+   "AB5": 25,
+   "AC5": 26,
+   "AD5": 27,
+   "B6": 28,
+   "C6": 28,
+   "D6": 29,
+   "E6": 30,
+   "F6": 30,
+   "G6": 28,
+   "H6": 28,
+   "I6": 30,
+   "J6": 30,
+   "K6": 31,
+   "L6": 28,
+   "M6": 30,
+   "N6": 32,
+   "O6": 33,
+   "P6": 30,
+   "Q6": 30,
+   "R6": 29,
+   "S6": 34,
+   "T6": 34,
+   "U6": 35,
+   "V6": 35,
+   "W6": 35,
+   "X6": 36,
+   "Y6": 37,
+   "Z6": 38,
+   "AA6": 37,
+   "AB6": 39,
+   "AC6": 40,
+   "AD6": 41,
+   "B7": 28,
+   "C7": 28,
+   "D7": 29,
+   "E7": 30,
+   "F7": 30,
+   "G7": 28,
+   "H7": 28,
+   "I7": 30,
+   "J7": 30,
+   "K7": 31,
+   "L7": 28,
+   "M7": 30,
+   "N7": 32,
+   "O7": 33,
+   "P7": 30,
+   "Q7": 30,
+   "R7": 29,
+   "S7": 34,
+   "T7": 34,
+   "U7": 35,
+   "V7": 35,
+   "W7": 35,
+   "X7": 36,
+   "Y7": 37,
+   "Z7": 38,
+   "AA7": 37,
+   "AB7": 39,
+   "AC7": 40,
+   "AD7": 41,
+   "B8": 28,
+   "C8": 28,
+   "D8": 30,
+   "E8": 30,
+   "F8": 30,
+   "G8": 28,
+   "H8": 28,
+   "I8": 30,
+   "J8": 30,
+   "K8": 31,
+   "L8": 28,
+   "M8": 30,
+   "N8": 32,
+   "O8": 33,
+   "P8": 30,
+   "Q8": 30,
+   "R8": 29,
+   "S8": 34,
+   "T8": 34,
+   "U8": 35,
+   "V8": 35,
+   "W8": 35,
+   "X8": 36,
+   "Y8": 37,
+   "Z8": 37,
+   "AA8": 37,
+   "AB8": 39,
+   "AC8": 40,
+   "AD8": 41,
+   "B9": 28,
+   "C9": 28,
+   "D9": 30,
+   "E9": 30,
+   "F9": 30,
+   "G9": 28,
+   "H9": 28,
+   "I9": 30,
+   "J9": 30,
+   "K9": 31,
+   "L9": 28,
+   "M9": 30,
+   "N9": 32,
+   "O9": 33,
+   "P9": 30,
+   "Q9": 30,
+   "R9": 29,
+   "S9": 34,
+   "T9": 34,
+   "U9": 35,
+   "V9": 35,
+   "W9": 35,
+   "X9": 36,
+   "Y9": 37,
+   "Z9": 37,
+   "AA9": 37,
+   "AB9": 39,
+   "AC9": 40,
+   "AD9": 41,
+   "B10": 28,
+   "C10": 28,
+   "D10": 30,
+   "E10": 30,
+   "F10": 30,
+   "G10": 42,
+   "H10": 42,
+   "I10": 30,
+   "J10": 30,
+   "K10": 31,
+   "L10": 43,
+   "M10": 30,
+   "N10": 35,
+   "O10": 37,
+   "P10": 42,
+   "Q10": 42,
+   "R10": 29,
+   "S10": 34,
+   "T10": 34,
+   "U10": 35,
+   "V10": 35,
+   "W10": 35,
+   "X10": 36,
+   "Y10": 37,
+   "Z10": 37,
+   "AA10": 37,
+   "AB10": 44,
+   "AC10": 40,
+   "AD10": 41,
+   "B11": 28,
+   "C11": 28,
+   "D11": 30,
+   "E11": 30,
+   "F11": 30,
+   "G11": 42,
+   "H11": 42,
+   "I11": 30,
+   "J11": 30,
+   "K11": 31,
+   "L11": 43,
+   "M11": 30,
+   "N11": 35,
+   "O11": 37,
+   "P11": 42,
+   "Q11": 42,
+   "R11": 29,
+   "S11": 34,
+   "T11": 34,
+   "U11": 35,
+   "V11": 35,
+   "W11": 35,
+   "X11": 36,
+   "Y11": 37,
+   "Z11": 37,
+   "AA11": 37,
+   "AB11": 44,
+   "AC11": 45,
+   "AD11": 41,
+   "B12": 28,
+   "C12": 28,
+   "D12": 30,
+   "E12": 30,
+   "F12": 30,
+   "G12": 42,
+   "H12": 42,
+   "I12": 30,
+   "J12": 30,
+   "K12": 31,
+   "L12": 43,
+   "M12": 30,
+   "N12": 35,
+   "O12": 37,
+   "P12": 42,
+   "Q12": 42,
+   "R12": 29,
+   "S12": 34,
+   "T12": 34,
+   "U12": 35,
+   "V12": 35,
+   "W12": 35,
+   "X12": 36,
+   "Y12": 37,
+   "Z12": 37,
+   "AA12": 37,
+   "AB12": 44,
+   "AC12": 45,
+   "AD12": 46,
+   "B13": 28,
+   "C13": 28,
+   "D13": 30,
+   "E13": 30,
+   "F13": 30,
+   "G13": 42,
+   "H13": 42,
+   "I13": 30,
+   "J13": 30,
+   "K13": 31,
+   "L13": 43,
+   "M13": 30,
+   "N13": 35,
+   "O13": 37,
+   "P13": 42,
+   "Q13": 42,
+   "R13": 29,
+   "S13": 34,
+   "T13": 34,
+   "U13": 35,
+   "V13": 35,
+   "W13": 35,
+   "X13": 36,
+   "Y13": 37,
+   "Z13": 37,
+   "AA13": 37,
+   "AB13": 44,
+   "AC13": 45,
+   "AD13": 46,
+   "B14": 28,
+   "C14": 47,
+   "D14": 30,
+   "E14": 30,
+   "F14": 30,
+   "G14": 42,
+   "H14": 42,
+   "I14": 30,
+   "J14": 30,
+   "K14": 31,
+   "L14": 43,
+   "M14": 29,
+   "N14": 35,
+   "O14": 37,
+   "P14": 42,
+   "Q14": 42,
+   "R14": 29,
+   "S14": 34,
+   "T14": 34,
+   "U14": 35,
+   "V14": 35,
+   "W14": 35,
+   "X14": 36,
+   "Y14": 37,
+   "Z14": 37,
+   "AA14": 37,
+   "AB14": 44,
+   "AC14": 48,
+   "AD14": 46,
+   "B15": 28,
+   "C15": 28,
+   "D15": 30,
+   "E15": 30,
+   "F15": 30,
+   "G15": 42,
+   "H15": 42,
+   "I15": 30,
+   "J15": 30,
+   "K15": 31,
+   "L15": 43,
+   "M15": 30,
+   "N15": 35,
+   "O15": 37,
+   "P15": 42,
+   "Q15": 42,
+   "R15": 29,
+   "S15": 34,
+   "T15": 34,
+   "U15": 32,
+   "V15": 35,
+   "W15": 35,
+   "X15": 36,
+   "Y15": 33,
+   "Z15": 37,
+   "AA15": 37,
+   "AB15": 44,
+   "AC15": 49,
+   "AD15": 46,
+   "B16": 28,
+   "C16": 28,
+   "D16": 30,
+   "E16": 30,
+   "F16": 30,
+   "G16": 42,
+   "H16": 42,
+   "I16": 30,
+   "J16": 30,
+   "K16": 31,
+   "L16": 43,
+   "M16": 30,
+   "N16": 35,
+   "O16": 37,
+   "P16": 42,
+   "Q16": 42,
+   "R16": 29,
+   "S16": 34,
+   "T16": 34,
+   "U16": 32,
+   "V16": 35,
+   "W16": 35,
+   "X16": 36,
+   "Y16": 33,
+   "Z16": 37,
+   "AA16": 37,
+   "AB16": 44,
+   "AC16": 49,
+   "AD16": 46,
+   "B17": 28,
+   "C17": 47,
+   "D17": 29,
+   "E17": 30,
+   "F17": 30,
+   "G17": 42,
+   "H17": 42,
+   "I17": 30,
+   "J17": 30,
+   "K17": 31,
+   "L17": 43,
+   "M17": 29,
+   "N17": 35,
+   "O17": 37,
+   "P17": 50,
+   "Q17": 42,
+   "R17": 29,
+   "S17": 34,
+   "T17": 34,
+   "U17": 32,
+   "V17": 35,
+   "W17": 35,
+   "X17": 36,
+   "Y17": 37,
+   "Z17": 37,
+   "AA17": 37,
+   "AB17": 44,
+   "AC17": 49,
+   "AD17": 46,
+   "B18": 28,
+   "C18": 28,
+   "D18": 30,
+   "E18": 30,
+   "F18": 30,
+   "G18": 42,
+   "H18": 42,
+   "I18": 30,
+   "J18": 30,
+   "K18": 31,
+   "L18": 43,
+   "M18": 30,
+   "N18": 35,
+   "O18": 37,
+   "P18": 42,
+   "Q18": 42,
+   "R18": 29,
+   "S18": 34,
+   "T18": 34,
+   "U18": 32,
+   "V18": 35,
+   "W18": 35,
+   "X18": 51,
+   "Y18": 33,
+   "Z18": 37,
+   "AA18": 37,
+   "AB18": 44,
+   "AC18": 52,
+   "AD18": 53,
+   "B19": 28,
+   "C19": 28,
+   "D19": 30,
+   "E19": 30,
+   "F19": 30,
+   "G19": 42,
+   "H19": 42,
+   "I19": 30,
+   "J19": 30,
+   "K19": 31,
+   "L19": 43,
+   "M19": 30,
+   "N19": 35,
+   "O19": 37,
+   "P19": 42,
+   "Q19": 42,
+   "R19": 29,
+   "S19": 34,
+   "T19": 34,
+   "U19": 32,
+   "V19": 35,
+   "W19": 35,
+   "X19": 51,
+   "Y19": 33,
+   "Z19": 37,
+   "AA19": 37,
+   "AB19": 44,
+   "AC19": 49,
+   "AD19": 46,
+   "B20": 28,
+   "C20": 28,
+   "D20": 30,
+   "E20": 30,
+   "F20": 30,
+   "G20": 42,
+   "H20": 42,
+   "I20": 30,
+   "J20": 30,
+   "K20": 31,
+   "L20": 43,
+   "M20": 30,
+   "N20": 35,
+   "O20": 37,
+   "P20": 42,
+   "Q20": 42,
+   "R20": 29,
+   "S20": 34,
+   "T20": 34,
+   "U20": 32,
+   "V20": 35,
+   "W20": 35,
+   "X20": 51,
+   "Y20": 33,
+   "Z20": 37,
+   "AA20": 37,
+   "AB20": 44,
+   "AC20": 49,
+   "AD20": 46,
+   "B21": 28,
+   "C21": 28,
+   "D21": 30,
+   "E21": 30,
+   "F21": 30,
+   "G21": 42,
+   "H21": 42,
+   "I21": 30,
+   "J21": 30,
+   "K21": 31,
+   "L21": 43,
+   "M21": 30,
+   "N21": 35,
+   "O21": 37,
+   "P21": 42,
+   "Q21": 42,
+   "R21": 29,
+   "S21": 34,
+   "T21": 34,
+   "U21": 32,
+   "V21": 35,
+   "W21": 35,
+   "X21": 51,
+   "Y21": 33,
+   "Z21": 37,
+   "AA21": 37,
+   "AB21": 44,
+   "AC21": 49,
+   "AD21": 46,
+   "B22": 28,
+   "C22": 28,
+   "D22": 30,
+   "E22": 30,
+   "F22": 30,
+   "G22": 28,
+   "H22": 28,
+   "I22": 30,
+   "J22": 30,
+   "K22": 31,
+   "L22": 28,
+   "M22": 30,
+   "N22": 35,
+   "O22": 37,
+   "P22": 42,
+   "Q22": 42,
+   "R22": 54,
+   "S22": 34,
+   "T22": 55,
+   "U22": 32,
+   "V22": 35,
+   "W22": 35,
+   "X22": 51,
+   "Y22": 33,
+   "Z22": 37,
+   "AA22": 37,
+   "AB22": 56,
+   "AC22": 57,
+   "AD22": 41,
+   "B23": 28,
+   "C23": 28,
+   "D23": 30,
+   "E23": 30,
+   "F23": 30,
+   "G23": 28,
+   "H23": 28,
+   "I23": 30,
+   "J23": 30,
+   "K23": 31,
+   "L23": 28,
+   "M23": 30,
+   "N23": 35,
+   "O23": 37,
+   "P23": 42,
+   "Q23": 42,
+   "R23": 54,
+   "S23": 34,
+   "T23": 55,
+   "U23": 32,
+   "V23": 35,
+   "W23": 35,
+   "X23": 51,
+   "Y23": 33,
+   "Z23": 37,
+   "AA23": 37,
+   "AB23": 56,
+   "AC23": 57,
+   "AD23": 41,
+   "B24": 28,
+   "C24": 28,
+   "D24": 30,
+   "E24": 30,
+   "F24": 30,
+   "G24": 28,
+   "H24": 28,
+   "I24": 30,
+   "J24": 30,
+   "K24": 31,
+   "L24": 28,
+   "M24": 30,
+   "N24": 35,
+   "O24": 37,
+   "P24": 42,
+   "Q24": 42,
+   "R24": 54,
+   "S24": 34,
+   "T24": 55,
+   "U24": 32,
+   "V24": 35,
+   "W24": 35,
+   "X24": 51,
+   "Y24": 33,
+   "Z24": 37,
+   "AA24": 37,
+   "AB24": 56,
+   "AC24": 57,
+   "AD24": 41,
+   "B25": 28,
+   "C25": 28,
+   "D25": 30,
+   "E25": 30,
+   "F25": 30,
+   "G25": 28,
+   "H25": 28,
+   "I25": 30,
+   "J25": 30,
+   "K25": 31,
+   "L25": 28,
+   "M25": 30,
+   "N25": 35,
+   "O25": 37,
+   "P25": 42,
+   "Q25": 42,
+   "R25": 54,
+   "S25": 34,
+   "T25": 55,
+   "U25": 32,
+   "V25": 35,
+   "W25": 35,
+   "X25": 51,
+   "Y25": 33,
+   "Z25": 37,
+   "AA25": 37,
+   "AB25": 56,
+   "AC25": 57,
+   "AD25": 41,
+   "B26": 28,
+   "C26": 28,
+   "D26": 30,
+   "E26": 30,
+   "F26": 30,
+   "G26": 28,
+   "H26": 28,
+   "I26": 30,
+   "J26": 30,
+   "K26": 31,
+   "L26": 28,
+   "M26": 30,
+   "N26": 35,
+   "O26": 37,
+   "P26": 42,
+   "Q26": 42,
+   "R26": 29,
+   "S26": 34,
+   "T26": 55,
+   "U26": 32,
+   "V26": 35,
+   "W26": 35,
+   "X26": 51,
+   "Y26": 33,
+   "Z26": 37,
+   "AA26": 37,
+   "AB26": 56,
+   "AC26": 57,
+   "AD26": 58,
+   "B27": 28,
+   "C27": 28,
+   "D27": 30,
+   "E27": 30,
+   "F27": 30,
+   "G27": 28,
+   "H27": 28,
+   "I27": 30,
+   "J27": 30,
+   "K27": 31,
+   "L27": 28,
+   "M27": 30,
+   "N27": 35,
+   "O27": 37,
+   "P27": 42,
+   "Q27": 42,
+   "R27": 29,
+   "S27": 34,
+   "T27": 55,
+   "U27": 32,
+   "V27": 35,
+   "W27": 35,
+   "X27": 51,
+   "Y27": 33,
+   "Z27": 37,
+   "AA27": 37,
+   "AB27": 56,
+   "AC27": 57,
+   "AD27": 41,
+   "B28": 28,
+   "C28": 28,
+   "D28": 30,
+   "E28": 30,
+   "F28": 30,
+   "G28": 28,
+   "H28": 28,
+   "I28": 30,
+   "J28": 30,
+   "K28": 31,
+   "L28": 28,
+   "M28": 30,
+   "N28": 35,
+   "O28": 37,
+   "P28": 42,
+   "Q28": 42,
+   "R28": 29,
+   "S28": 34,
+   "T28": 55,
+   "U28": 32,
+   "V28": 35,
+   "W28": 35,
+   "X28": 51,
+   "Y28": 33,
+   "Z28": 37,
+   "AA28": 37,
+   "AB28": 56,
+   "AC28": 57,
+   "AD28": 41,
+   "B29": 28,
+   "C29": 28,
+   "D29": 30,
+   "E29": 30,
+   "F29": 30,
+   "G29": 28,
+   "H29": 28,
+   "I29": 30,
+   "J29": 30,
+   "K29": 31,
+   "L29": 28,
+   "M29": 30,
+   "N29": 35,
+   "O29": 37,
+   "P29": 42,
+   "Q29": 42,
+   "R29": 29,
+   "S29": 34,
+   "T29": 55,
+   "U29": 32,
+   "V29": 35,
+   "W29": 35,
+   "X29": 51,
+   "Y29": 33,
+   "Z29": 37,
+   "AA29": 37,
+   "AB29": 56,
+   "AC29": 57,
+   "AD29": 58,
+   "B30": 28,
+   "C30": 28,
+   "D30": 30,
+   "E30": 30,
+   "F30": 30,
+   "G30": 28,
+   "H30": 28,
+   "I30": 30,
+   "J30": 30,
+   "K30": 31,
+   "L30": 28,
+   "M30": 29,
+   "N30": 35,
+   "O30": 37,
+   "P30": 42,
+   "Q30": 42,
+   "R30": 29,
+   "S30": 34,
+   "T30": 55,
+   "U30": 32,
+   "V30": 35,
+   "W30": 35,
+   "X30": 51,
+   "Y30": 33,
+   "Z30": 37,
+   "AA30": 37,
+   "AB30": 56,
+   "AC30": 57,
+   "AD30": 41,
+   "B31": 28,
+   "C31": 28,
+   "D31": 30,
+   "E31": 30,
+   "F31": 30,
+   "G31": 28,
+   "H31": 28,
+   "I31": 30,
+   "J31": 30,
+   "K31": 31,
+   "L31": 28,
+   "M31": 29,
+   "N31": 35,
+   "O31": 37,
+   "P31": 42,
+   "Q31": 50,
+   "R31": 29,
+   "S31": 34,
+   "T31": 55,
+   "U31": 32,
+   "V31": 35,
+   "W31": 35,
+   "X31": 51,
+   "Y31": 33,
+   "Z31": 37,
+   "AA31": 37,
+   "AB31": 56,
+   "AC31": 57,
+   "AD31": 41,
+   "B32": 28,
+   "C32": 28,
+   "D32": 30,
+   "E32": 30,
+   "F32": 30,
+   "G32": 28,
+   "H32": 28,
+   "I32": 30,
+   "J32": 30,
+   "K32": 31,
+   "L32": 28,
+   "M32": 29,
+   "N32": 35,
+   "O32": 37,
+   "P32": 42,
+   "Q32": 50,
+   "R32": 29,
+   "S32": 34,
+   "T32": 55,
+   "U32": 32,
+   "V32": 35,
+   "W32": 35,
+   "X32": 51,
+   "Y32": 33,
+   "Z32": 37,
+   "AA32": 37,
+   "AB32": 56,
+   "AC32": 57,
+   "AD32": 41,
+   "B33": 28,
+   "C33": 28,
+   "D33": 30,
+   "E33": 30,
+   "F33": 30,
+   "G33": 28,
+   "H33": 28,
+   "I33": 30,
+   "J33": 30,
+   "K33": 31,
+   "L33": 28,
+   "M33": 29,
+   "N33": 35,
+   "O33": 37,
+   "P33": 42,
+   "Q33": 50,
+   "R33": 29,
+   "S33": 34,
+   "T33": 55,
+   "U33": 32,
+   "V33": 35,
+   "W33": 35,
+   "X33": 36,
+   "Y33": 33,
+   "Z33": 37,
+   "AA33": 37,
+   "AB33": 56,
+   "AC33": 57,
+   "AD33": 41,
+   "B34": 28,
+   "C34": 28,
+   "D34": 30,
+   "E34": 30,
+   "F34": 30,
+   "G34": 28,
+   "H34": 28,
+   "I34": 30,
+   "J34": 30,
+   "K34": 59,
+   "L34": 28,
+   "M34": 30,
+   "N34": 32,
+   "O34": 33,
+   "P34": 42,
+   "Q34": 42,
+   "R34": 30,
+   "S34": 55,
+   "T34": 55,
+   "U34": 32,
+   "V34": 35,
+   "W34": 35,
+   "X34": 51,
+   "Y34": 33,
+   "Z34": 37,
+   "AA34": 37,
+   "AB34": 56,
+   "AC34": 57,
+   "AD34": 46,
+   "B35": 28,
+   "C35": 28,
+   "D35": 30,
+   "E35": 30,
+   "F35": 30,
+   "G35": 28,
+   "H35": 28,
+   "I35": 30,
+   "J35": 30,
+   "K35": 59,
+   "L35": 28,
+   "M35": 30,
+   "N35": 32,
+   "O35": 33,
+   "P35": 42,
+   "Q35": 42,
+   "R35": 30,
+   "S35": 55,
+   "T35": 55,
+   "U35": 32,
+   "V35": 35,
+   "W35": 35,
+   "X35": 51,
+   "Y35": 33,
+   "Z35": 37,
+   "AA35": 37,
+   "AB35": 56,
+   "AC35": 57,
+   "AD35": 46,
+   "B36": 28,
+   "C36": 28,
+   "D36": 30,
+   "E36": 30,
+   "F36": 30,
+   "G36": 28,
+   "H36": 28,
+   "I36": 30,
+   "J36": 30,
+   "K36": 59,
+   "L36": 28,
+   "M36": 30,
+   "N36": 32,
+   "O36": 33,
+   "P36": 42,
+   "Q36": 42,
+   "R36": 30,
+   "S36": 55,
+   "T36": 55,
+   "U36": 32,
+   "V36": 35,
+   "W36": 35,
+   "X36": 51,
+   "Y36": 33,
+   "Z36": 37,
+   "AA36": 37,
+   "AB36": 56,
+   "AC36": 57,
+   "AD36": 46,
+   "B37": 28,
+   "C37": 28,
+   "D37": 30,
+   "E37": 30,
+   "F37": 30,
+   "G37": 28,
+   "H37": 28,
+   "I37": 30,
+   "J37": 30,
+   "K37": 59,
+   "L37": 28,
+   "M37": 30,
+   "N37": 32,
+   "O37": 33,
+   "P37": 42,
+   "Q37": 42,
+   "R37": 30,
+   "S37": 55,
+   "T37": 55,
+   "U37": 32,
+   "V37": 35,
+   "W37": 35,
+   "X37": 51,
+   "Y37": 33,
+   "Z37": 37,
+   "AA37": 37,
+   "AB37": 56,
+   "AC37": 57,
+   "AD37": 46,
+   "B38": 28,
+   "C38": 28,
+   "D38": 30,
+   "E38": 30,
+   "F38": 30,
+   "G38": 28,
+   "H38": 28,
+   "I38": 30,
+   "J38": 30,
+   "K38": 59,
+   "L38": 28,
+   "M38": 30,
+   "N38": 32,
+   "O38": 33,
+   "P38": 42,
+   "Q38": 42,
+   "R38": 30,
+   "S38": 55,
+   "T38": 55,
+   "U38": 32,
+   "V38": 35,
+   "W38": 35,
+   "X38": 51,
+   "Y38": 33,
+   "Z38": 37,
+   "AA38": 37,
+   "AB38": 56,
+   "AC38": 57,
+   "AD38": 46,
+   "B39": 28,
+   "C39": 28,
+   "D39": 30,
+   "E39": 30,
+   "F39": 30,
+   "G39": 28,
+   "H39": 28,
+   "I39": 30,
+   "J39": 30,
+   "K39": 59,
+   "L39": 28,
+   "M39": 30,
+   "N39": 32,
+   "O39": 33,
+   "P39": 42,
+   "Q39": 30,
+   "R39": 30,
+   "S39": 55,
+   "T39": 55,
+   "U39": 32,
+   "V39": 35,
+   "W39": 35,
+   "X39": 51,
+   "Y39": 33,
+   "Z39": 37,
+   "AA39": 37,
+   "AB39": 56,
+   "AC39": 57,
+   "AD39": 46,
+   "B40": 28,
+   "C40": 28,
+   "D40": 30,
+   "E40": 30,
+   "F40": 30,
+   "G40": 28,
+   "H40": 28,
+   "I40": 30,
+   "J40": 30,
+   "K40": 59,
+   "L40": 28,
+   "M40": 30,
+   "N40": 32,
+   "O40": 33,
+   "P40": 50,
+   "Q40": 29,
+   "R40": 29,
+   "S40": 60,
+   "T40": 55,
+   "U40": 32,
+   "V40": 35,
+   "W40": 35,
+   "X40": 51,
+   "Y40": 37,
+   "Z40": 37,
+   "AA40": 37,
+   "AB40": 56,
+   "AC40": 57,
+   "AD40": 53,
+   "B41": 28,
+   "C41": 47,
+   "D41": 29,
+   "E41": 30,
+   "F41": 30,
+   "G41": 28,
+   "H41": 28,
+   "I41": 30,
+   "J41": 30,
+   "K41": 59,
+   "L41": 28,
+   "M41": 30,
+   "N41": 32,
+   "O41": 33,
+   "P41": 50,
+   "Q41": 30,
+   "R41": 29,
+   "S41": 55,
+   "T41": 55,
+   "U41": 32,
+   "V41": 35,
+   "W41": 35,
+   "X41": 51,
+   "Y41": 37,
+   "Z41": 37,
+   "AA41": 37,
+   "AB41": 56,
+   "AC41": 40,
+   "AD41": 53,
+   "B42": 28,
+   "C42": 28,
+   "D42": 30,
+   "E42": 30,
+   "F42": 30,
+   "G42": 28,
+   "H42": 28,
+   "I42": 30,
+   "J42": 30,
+   "K42": 59,
+   "L42": 61,
+   "M42": 30,
+   "N42": 32,
+   "O42": 33,
+   "P42": 42,
+   "Q42": 30,
+   "R42": 30,
+   "S42": 55,
+   "T42": 55,
+   "U42": 32,
+   "V42": 35,
+   "W42": 35,
+   "X42": 51,
+   "Y42": 33,
+   "Z42": 37,
+   "AA42": 37,
+   "AB42": 56,
+   "AC42": 57,
+   "AD42": 53,
+   "B43": 28,
+   "C43": 28,
+   "D43": 30,
+   "E43": 30,
+   "F43": 30,
+   "G43": 28,
+   "H43": 28,
+   "I43": 30,
+   "J43": 30,
+   "K43": 59,
+   "L43": 28,
+   "M43": 30,
+   "N43": 32,
+   "O43": 33,
+   "P43": 42,
+   "Q43": 30,
+   "R43": 30,
+   "S43": 55,
+   "T43": 55,
+   "U43": 32,
+   "V43": 35,
+   "W43": 35,
+   "X43": 51,
+   "Y43": 33,
+   "Z43": 37,
+   "AA43": 37,
+   "AB43": 56,
+   "AC43": 57,
+   "AD43": 53,
+   "B44": 28,
+   "C44": 28,
+   "D44": 30,
+   "E44": 30,
+   "F44": 30,
+   "G44": 28,
+   "H44": 28,
+   "I44": 30,
+   "J44": 30,
+   "K44": 59,
+   "L44": 28,
+   "M44": 30,
+   "N44": 32,
+   "O44": 33,
+   "P44": 42,
+   "Q44": 30,
+   "R44": 30,
+   "S44": 60,
+   "T44": 55,
+   "U44": 32,
+   "V44": 35,
+   "W44": 35,
+   "X44": 51,
+   "Y44": 33,
+   "Z44": 37,
+   "AA44": 37,
+   "AB44": 56,
+   "AC44": 62,
+   "AD44": 46,
+   "B45": 28,
+   "C45": 28,
+   "D45": 30,
+   "E45": 30,
+   "F45": 30,
+   "G45": 28,
+   "H45": 28,
+   "I45": 30,
+   "J45": 30,
+   "K45": 59,
+   "L45": 28,
+   "M45": 30,
+   "N45": 32,
+   "O45": 33,
+   "P45": 42,
+   "Q45": 30,
+   "R45": 30,
+   "S45": 60,
+   "T45": 55,
+   "U45": 32,
+   "V45": 35,
+   "W45": 35,
+   "X45": 51,
+   "Y45": 33,
+   "Z45": 37,
+   "AA45": 37,
+   "AB45": 56,
+   "AC45": 57,
+   "AD45": 46,
+   "B46": 28,
+   "C46": 28,
+   "D46": 30,
+   "E46": 30,
+   "F46": 30,
+   "G46": 28,
+   "H46": 28,
+   "I46": 30,
+   "J46": 30,
+   "K46": 59,
+   "L46": 28,
+   "M46": 30,
+   "N46": 32,
+   "O46": 33,
+   "P46": 42,
+   "Q46": 30,
+   "R46": 30,
+   "S46": 60,
+   "T46": 55,
+   "U46": 32,
+   "V46": 35,
+   "W46": 35,
+   "X46": 51,
+   "Y46": 33,
+   "Z46": 37,
+   "AA46": 37,
+   "AB46": 56,
+   "AC46": 62,
+   "AD46": 46,
+   "B47": 28,
+   "C47": 28,
+   "D47": 30,
+   "E47": 30,
+   "F47": 30,
+   "G47": 28,
+   "H47": 28,
+   "I47": 30,
+   "J47": 30,
+   "K47": 59,
+   "L47": 28,
+   "M47": 30,
+   "N47": 32,
+   "O47": 33,
+   "P47": 42,
+   "Q47": 30,
+   "R47": 30,
+   "S47": 60,
+   "T47": 55,
+   "U47": 32,
+   "V47": 35,
+   "W47": 35,
+   "X47": 51,
+   "Y47": 33,
+   "Z47": 37,
+   "AA47": 37,
+   "AB47": 56,
+   "AC47": 57,
+   "AD47": 46,
+   "B48": 28,
+   "C48": 28,
+   "D48": 30,
+   "E48": 30,
+   "F48": 30,
+   "G48": 28,
+   "H48": 28,
+   "I48": 30,
+   "J48": 30,
+   "K48": 59,
+   "L48": 28,
+   "M48": 30,
+   "N48": 32,
+   "O48": 33,
+   "P48": 42,
+   "Q48": 30,
+   "R48": 30,
+   "S48": 60,
+   "T48": 55,
+   "U48": 32,
+   "V48": 35,
+   "W48": 35,
+   "X48": 51,
+   "Y48": 33,
+   "Z48": 37,
+   "AA48": 37,
+   "AB48": 56,
+   "AC48": 57,
+   "AD48": 46,
+   "B49": 28,
+   "C49": 28,
+   "D49": 30,
+   "E49": 30,
+   "F49": 30,
+   "G49": 28,
+   "H49": 28,
+   "I49": 30,
+   "J49": 30,
+   "K49": 59,
+   "L49": 28,
+   "M49": 30,
+   "N49": 32,
+   "O49": 33,
+   "P49": 42,
+   "Q49": 30,
+   "R49": 30,
+   "S49": 60,
+   "T49": 55,
+   "U49": 32,
+   "V49": 35,
+   "W49": 35,
+   "X49": 51,
+   "Y49": 33,
+   "Z49": 37,
+   "AA49": 37,
+   "AB49": 56,
+   "AC49": 63,
+   "AD49": 46,
+   "B50": 28,
+   "C50": 28,
+   "D50": 30,
+   "E50": 30,
+   "F50": 30,
+   "G50": 28,
+   "H50": 28,
+   "I50": 30,
+   "J50": 30,
+   "K50": 59,
+   "L50": 61,
+   "M50": 30,
+   "N50": 32,
+   "O50": 33,
+   "P50": 42,
+   "Q50": 30,
+   "R50": 30,
+   "S50": 60,
+   "T50": 55,
+   "U50": 32,
+   "V50": 35,
+   "W50": 35,
+   "X50": 51,
+   "Y50": 33,
+   "Z50": 37,
+   "AA50": 37,
+   "AB50": 56,
+   "AC50": 64,
+   "AD50": 46,
+   "B51": 28,
+   "C51": 28,
+   "D51": 30,
+   "E51": 30,
+   "F51": 30,
+   "G51": 28,
+   "H51": 28,
+   "I51": 30,
+   "J51": 30,
+   "K51": 59,
+   "L51": 65,
+   "M51": 30,
+   "N51": 32,
+   "O51": 33,
+   "P51": 42,
+   "Q51": 30,
+   "R51": 30,
+   "S51": 60,
+   "T51": 55,
+   "U51": 32,
+   "V51": 35,
+   "W51": 35,
+   "X51": 51,
+   "Y51": 33,
+   "Z51": 37,
+   "AA51": 37,
+   "AB51": 56,
+   "AC51": 57,
+   "AD51": 46,
+   "B52": 28,
+   "C52": 28,
+   "D52": 30,
+   "E52": 30,
+   "F52": 30,
+   "G52": 28,
+   "H52": 28,
+   "I52": 30,
+   "J52": 30,
+   "K52": 59,
+   "L52": 65,
+   "M52": 30,
+   "N52": 32,
+   "O52": 33,
+   "P52": 42,
+   "Q52": 30,
+   "R52": 30,
+   "S52": 60,
+   "T52": 55,
+   "U52": 32,
+   "V52": 35,
+   "W52": 35,
+   "X52": 51,
+   "Y52": 33,
+   "Z52": 37,
+   "AA52": 37,
+   "AB52": 56,
+   "AC52": 57,
+   "AD52": 46,
+   "B53": 28,
+   "C53": 28,
+   "D53": 30,
+   "E53": 30,
+   "F53": 30,
+   "G53": 28,
+   "H53": 28,
+   "I53": 30,
+   "J53": 30,
+   "K53": 59,
+   "L53": 65,
+   "M53": 30,
+   "N53": 32,
+   "O53": 33,
+   "P53": 42,
+   "Q53": 30,
+   "R53": 30,
+   "S53": 60,
+   "T53": 55,
+   "U53": 32,
+   "V53": 35,
+   "W53": 35,
+   "X53": 51,
+   "Y53": 33,
+   "Z53": 37,
+   "AA53": 37,
+   "AB53": 56,
+   "AC53": 57,
+   "AD53": 46,
+   "B54": 28,
+   "C54": 28,
+   "D54": 30,
+   "E54": 30,
+   "F54": 30,
+   "G54": 28,
+   "H54": 28,
+   "I54": 30,
+   "J54": 30,
+   "K54": 59,
+   "L54": 65,
+   "M54": 30,
+   "N54": 32,
+   "O54": 33,
+   "P54": 42,
+   "Q54": 30,
+   "R54": 30,
+   "S54": 60,
+   "T54": 55,
+   "U54": 32,
+   "V54": 35,
+   "W54": 35,
+   "X54": 51,
+   "Y54": 33,
+   "Z54": 37,
+   "AA54": 37,
+   "AB54": 56,
+   "AC54": 57,
+   "AD54": 46,
+   "B55": 28,
+   "C55": 28,
+   "D55": 30,
+   "E55": 30,
+   "F55": 30,
+   "G55": 28,
+   "H55": 28,
+   "I55": 30,
+   "J55": 30,
+   "K55": 59,
+   "L55": 61,
+   "M55": 30,
+   "N55": 32,
+   "O55": 33,
+   "P55": 42,
+   "Q55": 30,
+   "R55": 30,
+   "S55": 60,
+   "T55": 55,
+   "U55": 32,
+   "V55": 35,
+   "W55": 35,
+   "X55": 51,
+   "Y55": 33,
+   "Z55": 37,
+   "AA55": 37,
+   "AB55": 56,
+   "AC55": 63,
+   "AD55": 46,
+   "B56": 28,
+   "C56": 28,
+   "D56": 30,
+   "E56": 30,
+   "F56": 30,
+   "G56": 28,
+   "H56": 28,
+   "I56": 30,
+   "J56": 30,
+   "K56": 59,
+   "L56": 28,
+   "M56": 30,
+   "N56": 32,
+   "O56": 33,
+   "P56": 42,
+   "Q56": 30,
+   "R56": 30,
+   "S56": 60,
+   "T56": 55,
+   "U56": 32,
+   "V56": 35,
+   "W56": 35,
+   "X56": 51,
+   "Y56": 33,
+   "Z56": 37,
+   "AA56": 37,
+   "AB56": 56,
+   "AC56": 57,
+   "AD56": 46,
+   "B57": 28,
+   "C57": 28,
+   "D57": 30,
+   "E57": 30,
+   "F57": 30,
+   "G57": 28,
+   "H57": 28,
+   "I57": 30,
+   "J57": 30,
+   "K57": 59,
+   "L57": 28,
+   "M57": 30,
+   "N57": 32,
+   "O57": 33,
+   "P57": 42,
+   "Q57": 30,
+   "R57": 30,
+   "S57": 60,
+   "T57": 55,
+   "U57": 32,
+   "V57": 35,
+   "W57": 35,
+   "X57": 51,
+   "Y57": 33,
+   "Z57": 37,
+   "AA57": 37,
+   "AB57": 56,
+   "AC57": 57,
+   "AD57": 46,
+   "B58": 28,
+   "C58": 28,
+   "D58": 30,
+   "E58": 30,
+   "F58": 30,
+   "G58": 28,
+   "H58": 28,
+   "I58": 30,
+   "J58": 30,
+   "K58": 59,
+   "L58": 28,
+   "M58": 30,
+   "N58": 32,
+   "O58": 33,
+   "P58": 42,
+   "Q58": 30,
+   "R58": 30,
+   "S58": 60,
+   "T58": 55,
+   "U58": 32,
+   "V58": 35,
+   "W58": 35,
+   "X58": 51,
+   "Y58": 33,
+   "Z58": 37,
+   "AA58": 37,
+   "AB58": 56,
+   "AC58": 57,
+   "AD58": 46,
+   "B59": 28,
+   "C59": 28,
+   "D59": 30,
+   "E59": 30,
+   "F59": 30,
+   "G59": 28,
+   "H59": 28,
+   "I59": 30,
+   "J59": 30,
+   "K59": 59,
+   "L59": 28,
+   "M59": 30,
+   "N59": 32,
+   "O59": 33,
+   "P59": 42,
+   "Q59": 30,
+   "R59": 30,
+   "S59": 60,
+   "T59": 55,
+   "U59": 32,
+   "V59": 35,
+   "W59": 35,
+   "X59": 51,
+   "Y59": 33,
+   "Z59": 37,
+   "AA59": 37,
+   "AB59": 56,
+   "AC59": 57,
+   "AD59": 46,
+   "B60": 28,
+   "C60": 28,
+   "D60": 30,
+   "E60": 30,
+   "F60": 30,
+   "G60": 28,
+   "H60": 28,
+   "I60": 30,
+   "J60": 30,
+   "K60": 59,
+   "L60": 28,
+   "M60": 30,
+   "N60": 32,
+   "O60": 33,
+   "P60": 42,
+   "Q60": 30,
+   "R60": 30,
+   "S60": 60,
+   "T60": 55,
+   "U60": 32,
+   "V60": 35,
+   "W60": 35,
+   "X60": 51,
+   "Y60": 33,
+   "Z60": 37,
+   "AA60": 37,
+   "AB60": 56,
+   "AC60": 63,
+   "AD60": 46,
+   "B61": 28,
+   "C61": 28,
+   "D61": 30,
+   "E61": 30,
+   "F61": 30,
+   "G61": 28,
+   "H61": 28,
+   "I61": 30,
+   "J61": 30,
+   "K61": 59,
+   "L61": 28,
+   "M61": 30,
+   "N61": 32,
+   "O61": 33,
+   "P61": 42,
+   "Q61": 30,
+   "R61": 30,
+   "S61": 60,
+   "T61": 55,
+   "U61": 32,
+   "V61": 35,
+   "W61": 35,
+   "X61": 51,
+   "Y61": 33,
+   "Z61": 37,
+   "AA61": 37,
+   "AB61": 56,
+   "AC61": 63,
+   "AD61": 46,
+   "B62": 28,
+   "C62": 28,
+   "D62": 30,
+   "E62": 30,
+   "F62": 30,
+   "G62": 28,
+   "H62": 28,
+   "I62": 30,
+   "J62": 66,
+   "K62": 59,
+   "L62": 61,
+   "M62": 30,
+   "N62": 32,
+   "O62": 33,
+   "P62": 42,
+   "Q62": 30,
+   "R62": 30,
+   "S62": 60,
+   "T62": 55,
+   "U62": 32,
+   "V62": 35,
+   "W62": 35,
+   "X62": 51,
+   "Y62": 33,
+   "Z62": 37,
+   "AA62": 37,
+   "AB62": 56,
+   "AC62": 64,
+   "AD62": 46,
+   "B63": 28,
+   "C63": 28,
+   "D63": 30,
+   "E63": 30,
+   "F63": 30,
+   "G63": 28,
+   "H63": 28,
+   "I63": 30,
+   "J63": 66,
+   "K63": 59,
+   "L63": 65,
+   "M63": 30,
+   "N63": 32,
+   "O63": 33,
+   "P63": 42,
+   "Q63": 30,
+   "R63": 30,
+   "S63": 60,
+   "T63": 55,
+   "U63": 32,
+   "V63": 35,
+   "W63": 35,
+   "X63": 51,
+   "Y63": 33,
+   "Z63": 37,
+   "AA63": 37,
+   "AB63": 56,
+   "AC63": 63,
+   "AD63": 46,
+   "B64": 28,
+   "C64": 28,
+   "D64": 30,
+   "E64": 30,
+   "F64": 30,
+   "G64": 47,
+   "H64": 28,
+   "I64": 30,
+   "J64": 66,
+   "K64": 59,
+   "L64": 65,
+   "M64": 30,
+   "N64": 32,
+   "O64": 33,
+   "P64": 42,
+   "Q64": 30,
+   "R64": 30,
+   "S64": 60,
+   "T64": 55,
+   "U64": 32,
+   "V64": 35,
+   "W64": 35,
+   "X64": 51,
+   "Y64": 33,
+   "Z64": 37,
+   "AA64": 37,
+   "AB64": 56,
+   "AC64": 63,
+   "AD64": 46,
+   "B65": 28,
+   "C65": 28,
+   "D65": 30,
+   "E65": 30,
+   "F65": 30,
+   "G65": 28,
+   "H65": 28,
+   "I65": 30,
+   "J65": 66,
+   "K65": 59,
+   "L65": 65,
+   "M65": 30,
+   "N65": 32,
+   "O65": 33,
+   "P65": 42,
+   "Q65": 30,
+   "R65": 30,
+   "S65": 60,
+   "T65": 55,
+   "U65": 32,
+   "V65": 35,
+   "W65": 35,
+   "X65": 51,
+   "Y65": 33,
+   "Z65": 37,
+   "AA65": 37,
+   "AB65": 56,
+   "AC65": 63,
+   "AD65": 46,
+   "B66": 28,
+   "C66": 28,
+   "D66": 30,
+   "E66": 30,
+   "F66": 30,
+   "G66": 28,
+   "H66": 28,
+   "I66": 30,
+   "J66": 66,
+   "K66": 59,
+   "L66": 65,
+   "M66": 30,
+   "N66": 32,
+   "O66": 33,
+   "P66": 42,
+   "Q66": 30,
+   "R66": 30,
+   "S66": 60,
+   "T66": 55,
+   "U66": 32,
+   "V66": 35,
+   "W66": 35,
+   "X66": 51,
+   "Y66": 33,
+   "Z66": 37,
+   "AA66": 37,
+   "AB66": 56,
+   "AC66": 63,
+   "AD66": 46,
+   "B67": 28,
+   "C67": 28,
+   "D67": 30,
+   "E67": 30,
+   "F67": 30,
+   "G67": 28,
+   "H67": 28,
+   "I67": 30,
+   "J67": 66,
+   "K67": 59,
+   "L67": 61,
+   "M67": 30,
+   "N67": 32,
+   "O67": 33,
+   "P67": 42,
+   "Q67": 30,
+   "R67": 30,
+   "S67": 60,
+   "T67": 55,
+   "U67": 32,
+   "V67": 35,
+   "W67": 35,
+   "X67": 51,
+   "Y67": 33,
+   "Z67": 37,
+   "AA67": 37,
+   "AB67": 56,
+   "AC67": 64,
+   "AD67": 46,
+   "B68": 28,
+   "C68": 28,
+   "D68": 30,
+   "E68": 30,
+   "F68": 30,
+   "G68": 28,
+   "H68": 28,
+   "I68": 30,
+   "J68": 66,
+   "K68": 59,
+   "L68": 28,
+   "M68": 30,
+   "N68": 32,
+   "O68": 33,
+   "P68": 42,
+   "Q68": 30,
+   "R68": 30,
+   "S68": 60,
+   "T68": 55,
+   "U68": 32,
+   "V68": 35,
+   "W68": 35,
+   "X68": 51,
+   "Y68": 33,
+   "Z68": 37,
+   "AA68": 37,
+   "AB68": 56,
+   "AC68": 63,
+   "AD68": 46,
+   "B69": 28,
+   "C69": 28,
+   "D69": 30,
+   "E69": 30,
+   "F69": 30,
+   "G69": 28,
+   "H69": 28,
+   "I69": 30,
+   "J69": 66,
+   "K69": 59,
+   "L69": 28,
+   "M69": 30,
+   "N69": 32,
+   "O69": 33,
+   "P69": 42,
+   "Q69": 30,
+   "R69": 30,
+   "S69": 60,
+   "T69": 55,
+   "U69": 32,
+   "V69": 35,
+   "W69": 35,
+   "X69": 51,
+   "Y69": 33,
+   "Z69": 37,
+   "AA69": 37,
+   "AB69": 56,
+   "AC69": 63,
+   "AD69": 46,
+   "B70": 28,
+   "C70": 28,
+   "D70": 30,
+   "E70": 30,
+   "F70": 30,
+   "G70": 28,
+   "H70": 28,
+   "I70": 30,
+   "J70": 66,
+   "K70": 59,
+   "L70": 28,
+   "M70": 30,
+   "N70": 32,
+   "O70": 33,
+   "P70": 42,
+   "Q70": 30,
+   "R70": 30,
+   "S70": 60,
+   "T70": 55,
+   "U70": 32,
+   "V70": 35,
+   "W70": 35,
+   "X70": 51,
+   "Y70": 33,
+   "Z70": 37,
+   "AA70": 37,
+   "AB70": 56,
+   "AC70": 63,
+   "AD70": 46,
+   "B71": 28,
+   "C71": 28,
+   "D71": 30,
+   "E71": 30,
+   "F71": 30,
+   "G71": 28,
+   "H71": 28,
+   "I71": 30,
+   "J71": 66,
+   "K71": 59,
+   "L71": 28,
+   "M71": 30,
+   "N71": 32,
+   "O71": 33,
+   "P71": 42,
+   "Q71": 30,
+   "R71": 30,
+   "S71": 60,
+   "T71": 55,
+   "U71": 32,
+   "V71": 35,
+   "W71": 35,
+   "X71": 51,
+   "Y71": 33,
+   "Z71": 37,
+   "AA71": 37,
+   "AB71": 56,
+   "AC71": 63,
+   "AD71": 46,
+   "B72": 28,
+   "C72": 28,
+   "D72": 30,
+   "E72": 30,
+   "F72": 30,
+   "G72": 28,
+   "H72": 28,
+   "I72": 30,
+   "J72": 66,
+   "K72": 59,
+   "L72": 28,
+   "M72": 30,
+   "N72": 32,
+   "O72": 33,
+   "P72": 42,
+   "Q72": 30,
+   "R72": 30,
+   "S72": 60,
+   "T72": 55,
+   "U72": 32,
+   "V72": 35,
+   "W72": 35,
+   "X72": 51,
+   "Y72": 33,
+   "Z72": 37,
+   "AA72": 37,
+   "AB72": 56,
+   "AC72": 63,
+   "AD72": 46,
+   "B73": 28,
+   "C73": 28,
+   "D73": 30,
+   "E73": 30,
+   "F73": 30,
+   "G73": 28,
+   "H73": 28,
+   "I73": 30,
+   "J73": 66,
+   "K73": 59,
+   "L73": 28,
+   "M73": 30,
+   "N73": 32,
+   "O73": 33,
+   "P73": 42,
+   "Q73": 30,
+   "R73": 30,
+   "S73": 60,
+   "T73": 55,
+   "U73": 32,
+   "V73": 35,
+   "W73": 35,
+   "X73": 51,
+   "Y73": 33,
+   "Z73": 37,
+   "AA73": 37,
+   "AB73": 56,
+   "AC73": 63,
+   "AD73": 46,
+   "B74": 28,
+   "C74": 28,
+   "D74": 30,
+   "E74": 30,
+   "F74": 30,
+   "G74": 28,
+   "H74": 28,
+   "I74": 30,
+   "J74": 66,
+   "K74": 59,
+   "L74": 61,
+   "M74": 30,
+   "N74": 32,
+   "O74": 33,
+   "P74": 42,
+   "Q74": 30,
+   "R74": 30,
+   "S74": 60,
+   "T74": 55,
+   "U74": 32,
+   "V74": 35,
+   "W74": 35,
+   "X74": 51,
+   "Y74": 33,
+   "Z74": 37,
+   "AA74": 37,
+   "AB74": 56,
+   "AC74": 64,
+   "AD74": 46,
+   "B75": 28,
+   "C75": 28,
+   "D75": 30,
+   "E75": 30,
+   "F75": 30,
+   "G75": 28,
+   "H75": 28,
+   "I75": 30,
+   "J75": 66,
+   "K75": 59,
+   "L75": 65,
+   "M75": 30,
+   "N75": 32,
+   "O75": 33,
+   "P75": 42,
+   "Q75": 30,
+   "R75": 30,
+   "S75": 60,
+   "T75": 55,
+   "U75": 32,
+   "V75": 35,
+   "W75": 35,
+   "X75": 51,
+   "Y75": 33,
+   "Z75": 37,
+   "AA75": 37,
+   "AB75": 56,
+   "AC75": 63,
+   "AD75": 46,
+   "B76": 28,
+   "C76": 28,
+   "D76": 30,
+   "E76": 30,
+   "F76": 30,
+   "G76": 28,
+   "H76": 28,
+   "I76": 30,
+   "J76": 66,
+   "K76": 59,
+   "L76": 65,
+   "M76": 30,
+   "N76": 32,
+   "O76": 33,
+   "P76": 42,
+   "Q76": 30,
+   "R76": 30,
+   "S76": 60,
+   "T76": 55,
+   "U76": 32,
+   "V76": 35,
+   "W76": 35,
+   "X76": 51,
+   "Y76": 33,
+   "Z76": 37,
+   "AA76": 37,
+   "AB76": 56,
+   "AC76": 63,
+   "AD76": 46,
+   "B77": 28,
+   "C77": 28,
+   "D77": 30,
+   "E77": 30,
+   "F77": 30,
+   "G77": 28,
+   "H77": 28,
+   "I77": 30,
+   "J77": 66,
+   "K77": 59,
+   "L77": 65,
+   "M77": 30,
+   "N77": 32,
+   "O77": 33,
+   "P77": 42,
+   "Q77": 30,
+   "R77": 30,
+   "S77": 60,
+   "T77": 55,
+   "U77": 32,
+   "V77": 35,
+   "W77": 35,
+   "X77": 51,
+   "Y77": 33,
+   "Z77": 37,
+   "AA77": 37,
+   "AB77": 56,
+   "AC77": 63,
+   "AD77": 46,
+   "B78": 28,
+   "C78": 28,
+   "D78": 30,
+   "E78": 30,
+   "F78": 30,
+   "G78": 28,
+   "H78": 28,
+   "I78": 30,
+   "J78": 66,
+   "K78": 59,
+   "L78": 65,
+   "M78": 30,
+   "N78": 32,
+   "O78": 33,
+   "P78": 42,
+   "Q78": 30,
+   "R78": 30,
+   "S78": 60,
+   "T78": 55,
+   "U78": 32,
+   "V78": 35,
+   "W78": 35,
+   "X78": 51,
+   "Y78": 33,
+   "Z78": 37,
+   "AA78": 37,
+   "AB78": 56,
+   "AC78": 63,
+   "AD78": 46,
+   "B79": 28,
+   "C79": 28,
+   "D79": 30,
+   "E79": 30,
+   "F79": 30,
+   "G79": 28,
+   "H79": 28,
+   "I79": 30,
+   "J79": 66,
+   "K79": 59,
+   "L79": 61,
+   "M79": 30,
+   "N79": 32,
+   "O79": 33,
+   "P79": 42,
+   "Q79": 30,
+   "R79": 30,
+   "S79": 60,
+   "T79": 55,
+   "U79": 32,
+   "V79": 35,
+   "W79": 35,
+   "X79": 51,
+   "Y79": 33,
+   "Z79": 37,
+   "AA79": 37,
+   "AB79": 56,
+   "AC79": 64,
+   "AD79": 46,
+   "B80": 28,
+   "C80": 28,
+   "D80": 30,
+   "E80": 30,
+   "F80": 30,
+   "G80": 28,
+   "H80": 28,
+   "I80": 30,
+   "J80": 66,
+   "K80": 59,
+   "L80": 28,
+   "M80": 30,
+   "N80": 32,
+   "O80": 33,
+   "P80": 42,
+   "Q80": 30,
+   "R80": 30,
+   "S80": 60,
+   "T80": 55,
+   "U80": 32,
+   "V80": 35,
+   "W80": 35,
+   "X80": 51,
+   "Y80": 33,
+   "Z80": 37,
+   "AA80": 37,
+   "AB80": 56,
+   "AC80": 63,
+   "AD80": 46,
+   "B81": 28,
+   "C81": 28,
+   "D81": 30,
+   "E81": 30,
+   "F81": 30,
+   "G81": 28,
+   "H81": 28,
+   "I81": 30,
+   "J81": 66,
+   "K81": 59,
+   "L81": 28,
+   "M81": 30,
+   "N81": 32,
+   "O81": 33,
+   "P81": 42,
+   "Q81": 30,
+   "R81": 30,
+   "S81": 60,
+   "T81": 55,
+   "U81": 32,
+   "V81": 35,
+   "W81": 35,
+   "X81": 51,
+   "Y81": 33,
+   "Z81": 37,
+   "AA81": 37,
+   "AB81": 56,
+   "AC81": 57,
+   "AD81": 46,
+   "B82": 67,
+   "C82": 28,
+   "D82": 30,
+   "E82": 30,
+   "F82": 30,
+   "G82": 28,
+   "H82": 28,
+   "I82": 30,
+   "J82": 66,
+   "K82": 59,
+   "L82": 28,
+   "M82": 30,
+   "N82": 32,
+   "O82": 33,
+   "P82": 42,
+   "Q82": 30,
+   "R82": 30,
+   "S82": 60,
+   "T82": 55,
+   "U82": 32,
+   "V82": 35,
+   "W82": 35,
+   "X82": 51,
+   "Y82": 33,
+   "Z82": 37,
+   "AA82": 37,
+   "AB82": 56,
+   "AC82": 57,
+   "AD82": 46,
+   "B83": 67,
+   "C83": 28,
+   "D83": 30,
+   "E83": 30,
+   "F83": 30,
+   "G83": 28,
+   "H83": 28,
+   "I83": 30,
+   "J83": 66,
+   "K83": 59,
+   "L83": 28,
+   "M83": 30,
+   "N83": 32,
+   "O83": 33,
+   "P83": 42,
+   "Q83": 30,
+   "R83": 30,
+   "S83": 60,
+   "T83": 55,
+   "U83": 32,
+   "V83": 35,
+   "W83": 35,
+   "X83": 51,
+   "Y83": 33,
+   "Z83": 37,
+   "AA83": 37,
+   "AB83": 56,
+   "AC83": 57,
+   "AD83": 46,
+   "B84": 67,
+   "C84": 28,
+   "D84": 30,
+   "E84": 30,
+   "F84": 30,
+   "G84": 28,
+   "H84": 28,
+   "I84": 30,
+   "J84": 68,
+   "K84": 59,
+   "L84": 28,
+   "M84": 30,
+   "N84": 32,
+   "O84": 33,
+   "P84": 42,
+   "Q84": 30,
+   "R84": 30,
+   "S84": 60,
+   "T84": 55,
+   "U84": 32,
+   "V84": 35,
+   "W84": 35,
+   "X84": 51,
+   "Y84": 33,
+   "Z84": 37,
+   "AA84": 37,
+   "AB84": 56,
+   "AC84": 57,
+   "AD84": 46,
+   "B85": 67,
+   "C85": 28,
+   "D85": 30,
+   "E85": 30,
+   "F85": 30,
+   "G85": 28,
+   "H85": 28,
+   "I85": 30,
+   "J85": 68,
+   "K85": 59,
+   "L85": 28,
+   "M85": 30,
+   "N85": 32,
+   "O85": 33,
+   "P85": 42,
+   "Q85": 30,
+   "R85": 30,
+   "S85": 60,
+   "T85": 55,
+   "U85": 32,
+   "V85": 35,
+   "W85": 35,
+   "X85": 51,
+   "Y85": 33,
+   "Z85": 37,
+   "AA85": 37,
+   "AB85": 56,
+   "AC85": 57,
+   "AD85": 46,
+   "B86": 67,
+   "C86": 28,
+   "D86": 30,
+   "E86": 30,
+   "F86": 30,
+   "G86": 28,
+   "H86": 28,
+   "I86": 30,
+   "J86": 68,
+   "K86": 59,
+   "L86": 61,
+   "M86": 30,
+   "N86": 32,
+   "O86": 33,
+   "P86": 42,
+   "Q86": 30,
+   "R86": 30,
+   "S86": 60,
+   "T86": 55,
+   "U86": 32,
+   "V86": 35,
+   "W86": 35,
+   "X86": 51,
+   "Y86": 33,
+   "Z86": 37,
+   "AA86": 37,
+   "AB86": 56,
+   "AC86": 64,
+   "AD86": 46,
+   "B87": 67,
+   "C87": 28,
+   "D87": 30,
+   "E87": 30,
+   "F87": 30,
+   "G87": 28,
+   "H87": 28,
+   "I87": 30,
+   "J87": 68,
+   "K87": 59,
+   "L87": 61,
+   "M87": 30,
+   "N87": 32,
+   "O87": 33,
+   "P87": 42,
+   "Q87": 30,
+   "R87": 30,
+   "S87": 60,
+   "T87": 55,
+   "U87": 32,
+   "V87": 35,
+   "W87": 35,
+   "X87": 51,
+   "Y87": 33,
+   "Z87": 37,
+   "AA87": 37,
+   "AB87": 56,
+   "AC87": 63,
+   "AD87": 46,
+   "B88": 67,
+   "C88": 28,
+   "D88": 30,
+   "E88": 30,
+   "F88": 30,
+   "G88": 28,
+   "H88": 28,
+   "I88": 30,
+   "J88": 68,
+   "K88": 59,
+   "L88": 61,
+   "M88": 30,
+   "N88": 32,
+   "O88": 33,
+   "P88": 42,
+   "Q88": 30,
+   "R88": 30,
+   "S88": 60,
+   "T88": 55,
+   "U88": 32,
+   "V88": 35,
+   "W88": 35,
+   "X88": 51,
+   "Y88": 33,
+   "Z88": 37,
+   "AA88": 37,
+   "AB88": 56,
+   "AC88": 63,
+   "B89": 67,
+   "C89": 67,
+   "D89": 69,
+   "E89": 69,
+   "F89": 69,
+   "G89": 67,
+   "H89": 67,
+   "I89": 69,
+   "J89": 68,
+   "K89": 59,
+   "L89": 70,
+   "M89": 69,
+   "N89": 32,
+   "O89": 33,
+   "P89": 71,
+   "Q89": 69,
+   "R89": 69,
+   "S89": 60,
+   "T89": 72,
+   "U89": 32,
+   "V89": 35,
+   "W89": 35,
+   "X89": 51,
+   "Y89": 33,
+   "Z89": 37,
+   "AA89": 37,
+   "AB89": 56,
+   "AC89": 63,
+   "AD89": 73,
+   "B90": 67,
+   "C90": 67,
+   "D90": 69,
+   "E90": 69,
+   "F90": 69,
+   "G90": 67,
+   "H90": 67,
+   "I90": 69,
+   "J90": 68,
+   "K90": 59,
+   "L90": 70,
+   "M90": 69,
+   "N90": 32,
+   "O90": 33,
+   "P90": 71,
+   "Q90": 69,
+   "R90": 69,
+   "S90": 60,
+   "T90": 72,
+   "U90": 32,
+   "V90": 35,
+   "W90": 35,
+   "X90": 51,
+   "Y90": 33,
+   "Z90": 37,
+   "AA90": 37,
+   "AB90": 56,
+   "AC90": 63,
+   "AD90": 73,
+   "B91": 67,
+   "C91": 67,
+   "D91": 69,
+   "E91": 69,
+   "F91": 69,
+   "G91": 67,
+   "H91": 67,
+   "I91": 69,
+   "J91": 68,
+   "K91": 59,
+   "L91": 70,
+   "M91": 69,
+   "N91": 32,
+   "O91": 33,
+   "P91": 71,
+   "Q91": 69,
+   "R91": 69,
+   "S91": 60,
+   "T91": 72,
+   "U91": 32,
+   "V91": 35,
+   "W91": 35,
+   "X91": 51,
+   "Y91": 33,
+   "Z91": 37,
+   "AA91": 37,
+   "AB91": 56,
+   "AC91": 63,
+   "AD91": 73
+  },
+  "col_widths": {
+   "A": 9.0,
+   "B": 11.44140625,
+   "C": 10.77734375,
+   "D": 10.33203125,
+   "E": 8.44140625,
+   "F": 10.109375,
+   "G": 9.77734375,
+   "H": 8.0,
+   "I": 4.44140625,
+   "J": 6.0,
+   "K": 9.109375,
+   "L": 9.44140625,
+   "M": 11.33203125,
+   "N": 13.6640625,
+   "O": 13.21875,
+   "P": 8.88671875,
+   "Q": 9.88671875,
+   "R": 12.109375,
+   "S": 10.33203125,
+   "T": 14.44140625,
+   "U": 10.33203125,
+   "AB": 11.44140625,
+   "AC": 34.44140625,
+   "AD": 38.44140625,
+   "AE": 9.109375,
+   "AF": 11.109375,
+   "AG": 10.0,
+   "AH": 9.0
+  },
+  "row_heights": {
+   "1": 8.1,
+   "2": 18.0,
+   "3": 18.0,
+   "4": 18.0,
+   "5": 38.1,
+   "6": 24.9,
+   "7": 24.9,
+   "8": 24.9,
+   "9": 24.9,
+   "10": 24.9,
+   "11": 24.9,
+   "12": 24.9,
+   "13": 24.9,
+   "14": 24.9,
+   "15": 24.9,
+   "16": 24.9,
+   "17": 24.9,
+   "18": 24.9,
+   "19": 24.9,
+   "20": 24.9,
+   "21": 24.9,
+   "22": 24.9,
+   "23": 24.9,
+   "24": 24.9,
+   "25": 24.9,
+   "26": 24.9,
+   "27": 24.9,
+   "28": 24.9,
+   "29": 24.9,
+   "30": 24.9,
+   "31": 24.9,
+   "32": 24.9,
+   "33": 24.9,
+   "34": 24.9,
+   "35": 24.9,
+   "36": 24.9,
+   "37": 24.9,
+   "38": 24.9,
+   "39": 24.9,
+   "40": 24.9,
+   "41": 24.9,
+   "42": 24.9,
+   "43": 24.9,
+   "44": 24.9,
+   "45": 24.9,
+   "46": 24.9,
+   "47": 24.9,
+   "48": 24.9,
+   "49": 24.9,
+   "50": 24.9,
+   "51": 24.9,
+   "52": 24.9,
+   "53": 24.9,
+   "54": 24.9,
+   "55": 24.9,
+   "56": 24.9,
+   "57": 24.9,
+   "58": 24.9,
+   "59": 24.9,
+   "60": 24.9,
+   "61": 24.9,
+   "62": 24.9,
+   "63": 24.9,
+   "64": 24.9,
+   "65": 24.9,
+   "66": 24.9,
+   "67": 24.9,
+   "68": 24.9,
+   "69": 24.9,
+   "70": 24.9,
+   "71": 24.9,
+   "72": 24.9,
+   "73": 24.9,
+   "74": 24.9,
+   "75": 24.9,
+   "76": 24.9,
+   "77": 24.9,
+   "78": 24.9,
+   "79": 24.9,
+   "80": 24.9,
+   "81": 24.9,
+   "82": 24.9,
+   "83": 24.9,
+   "84": 24.9,
+   "85": 24.9,
+   "86": 24.9,
+   "87": 24.9,
+   "88": 24.6,
+   "89": 24.6,
+   "90": 24.6,
+   "91": 24.6
+  },
+  "merges": [],
+  "zoom": 115,
+  "gridlines": null
+ }
+}

@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Alert, Button, Card, Descriptions, Input, InputNumber, Space, Table, Tabs, Typography, message } from 'antd'
-import { SaveOutlined } from '@ant-design/icons'
+import { ArrowDownOutlined, ArrowUpOutlined, SaveOutlined } from '@ant-design/icons'
 import {
   errMsg, fetchBill, fetchInputs, saveBill, saveInputs, type BillResp, type InputsResp,
 } from '@/api/utility'
@@ -95,13 +95,41 @@ function BillForm({ type, period }: { type: 'power' | 'water'; period: string })
   )
 }
 
+const INPUTS_ORDER_KEY = 'utility.inputs.rowOrder'
+
+function loadInputsOrder(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(INPUTS_ORDER_KEY) || '[]')
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+  } catch { return [] }
+}
+
+// 依使用者儲存的 key 順序排列；未出現在順序裡的項目保留原始順序並接在後面
+function applyOrder<T extends { key: string }>(rows: T[], order: string[]): T[] {
+  const pos = new Map(order.map((k, i) => [k, i]))
+  const rank = (k: string, i: number) => (pos.has(k) ? pos.get(k)! : order.length + i)
+  return rows
+    .map((row, i) => ({ row, r: rank(row.key, i) }))
+    .sort((a, b) => a.r - b.r)
+    .map(x => x.row)
+}
+
 function InputsForm({ period }: { period: string }) {
   const [r, setR] = useState<InputsResp | null>(null)
   const [vals, setVals] = useState<Record<string, number | null>>({})
+  const [order, setOrder] = useState<string[]>(loadInputsOrder)
   const load = () => fetchInputs(period).then(x => { setR(x); setVals({}) }).catch(e => message.error(errMsg(e, '讀取失敗')))
   useEffect(() => { load() }, [period]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!r) return <Card loading />
-  const rows = [...r.fields, ...r.overrides]
+  const rows = applyOrder([...r.fields, ...r.overrides], order)
+  const move = (idx: number, dir: -1 | 1) => {
+    const j = idx + dir
+    if (j < 0 || j >= rows.length) return
+    const next = rows.map(x => x.key)
+    ;[next[idx], next[j]] = [next[j], next[idx]]
+    localStorage.setItem(INPUTS_ORDER_KEY, JSON.stringify(next))
+    setOrder(next)
+  }
   const save = async () => {
     try { const x = await saveInputs(period, Object.entries(vals).map(([key, value]) => ({ key, value }))); setR(x); setVals({}); message.success('已存檔') }
     catch (e) { message.error(errMsg(e, '存檔失敗')) }
@@ -110,6 +138,10 @@ function InputsForm({ period }: { period: string }) {
     <Card size="small" title="營業資料、人工值與覆寫" extra={!r.closed && <Button type="primary" icon={<SaveOutlined />} disabled={!Object.keys(vals).length} onClick={save}>存檔</Button>}>
       <Alert type="info" showIcon style={{ marginBottom: 8 }} message="「人工覆寫」與「人工金額」會直接取代系統計算值，請在備註寫明依據；確認算法後可清空改回系統值。" />
       <Table size="small" rowKey="key" pagination={false} dataSource={rows} columns={[
+        { title: '排序', key: 'move', width: 84, render: (_, __, idx) => <Space size={4}>
+            <Button size="small" icon={<ArrowUpOutlined />} aria-label="上移" disabled={idx === 0} onClick={() => move(idx, -1)} />
+            <Button size="small" icon={<ArrowDownOutlined />} aria-label="下移" disabled={idx === rows.length - 1} onClick={() => move(idx, 1)} />
+          </Space> },
         { title: '項目', dataIndex: 'label', render: (t, x) => <div>{t}<div><Text type="secondary" style={{ fontSize: 11 }}>{x.key}</Text></div></div> },
         { title: '數值', dataIndex: 'value', width: 180, render: (v, x) => <InputNumber disabled={r.closed} style={{ width: '100%' }}
             value={x.key in vals ? vals[x.key] : v} onChange={n => setVals({ ...vals, [x.key]: n === null ? null : Number(n) })} /> },

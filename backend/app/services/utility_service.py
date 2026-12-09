@@ -586,10 +586,17 @@ def evaluate_reading(db: Session, mt: UtilityMeter, sess: UtilitySession, rd: Ut
     return status, codes
 
 
+def _wrap_step(mx: float) -> float:
+    """錶頭歸零後下一個最小刻度的增量：整數錶為 1，最大值為一位小數（如 99999.9）則為 0.1。
+    以最大值去掉尾隨 0 後的小數位數決定，避免小數錶的換算少算／多算。"""
+    exp = Decimal(str(mx)).normalize().as_tuple().exponent
+    return float(Decimal(1).scaleb(exp)) if exp < 0 else 1.0
+
+
 def _step_cumulative(p_face: Optional[float], p_cum: Optional[float], face: Optional[float],
                      mx: Optional[float], rollover: bool) -> tuple[Optional[float], bool]:
     """由上一筆（面值、累計）推算本筆累計；回傳 (累計, 是否跨輪)。
-    面值變小（錶頭歸零）或使用者勾選跨輪時，依錶頭最大值換算：累計 = 上期累計 + (最大值+1-上期面值) + 本期面值。
+    面值變小（錶頭歸零）或使用者勾選跨輪時，依錶頭最大值換算：累計 = 上期累計 + (最大值+刻度-上期面值) + 本期面值（刻度見 _wrap_step）。
     未設定錶頭最大值時無法換算，跨輪維持舊行為（累計＝面值）。"""
     if face is None:
         return None, bool(rollover)
@@ -597,7 +604,8 @@ def _step_cumulative(p_face: Optional[float], p_cum: Optional[float], face: Opti
         return face, bool(rollover)
     if mx:
         if bool(rollover) or face < p_face:
-            return p_cum + (mx + 1 - p_face) + face, True
+            step = _wrap_step(mx)
+            return p_cum + (mx + step - p_face) + face, True
     elif rollover:
         return face, True
     return p_cum + (face - p_face), False

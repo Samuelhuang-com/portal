@@ -270,6 +270,21 @@ export interface MeterSheetResp {
 export const fetchMeterSheet = (period: string) => g<MeterSheetResp>('/meter-sheet', { period })
 export const fetchMeterSheetExport = (period: string) =>
   apiClient.get(BASE + '/meter-sheet/export', { params: { period }, responseType: 'blob' }).then(r => r.data as Blob)
+export interface KpiStyleSpec {
+  styles: { font: { name?: string; sz?: number; b?: boolean; i?: boolean; color?: { rgb: string } | null }
+    fill?: { type: string; fg: { rgb: string } | null }; align?: { h?: string; v?: string; wrap?: boolean }; nf?: string }[]
+  cells: Record<string, number>; col_widths: Record<string, number>; row_heights: Record<string, number>; zoom?: number
+}
+export interface KpiRow { row: number; year: number; month: number; source: string; values: Record<string, number | string | null> }
+export interface KpiAnnual { year: number; months: number; last_month: number; [k: string]: number | string | null }
+export interface KpiFlag { year: number; month: number; col: string; reason: string }
+export interface KpiResp {
+  sheet: string; header: Record<string, number | string>; style: KpiStyleSpec
+  rows: KpiRow[]; annual: KpiAnnual[]; flags: KpiFlag[]
+}
+export const fetchKpi = () => g<KpiResp>('/kpi')
+export const fetchKpiExport = () =>
+  apiClient.get(BASE + '/kpi/export', { responseType: 'blob' }).then(r => r.data as Blob)
 export const deleteTenantMeter = (code: string, mid: number) =>
   apiClient.delete<{ ok: boolean; deleted_readings: number }>(BASE + `/tenants/${encodeURIComponent(code)}/meters/${mid}`).then(r => r.data)
 export const saveTenantMeterEffective = (code: string, mid: number, active_from: string) =>

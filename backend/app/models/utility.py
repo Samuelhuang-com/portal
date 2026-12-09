@@ -281,3 +281,17 @@ class UtilityTenantName(Base):
     updated_at     = Column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
 
     __table_args__ = (UniqueConstraint("tenant_code", "effective_from", name="uq_tenant_name_from"),)
+
+
+class UtilityKpiMonthly(Base):
+    """飯店商場電費指標總表（2026-12-09）：2019–2025 月度數字，自 Excel「飯店商場電費指標總表-Fion更新」匯入，
+    data 以欄位字母（B..AD）為鍵保存 Excel 快取值。2026 不存於此表，由計算引擎即時算出（已月結者用月結快照）。"""
+    __tablename__ = "utility_kpi_monthly"
+
+    id     = Column(Integer, primary_key=True, autoincrement=True)
+    year   = Column(Integer, nullable=False)
+    month  = Column(Integer, nullable=False)
+    data   = Column(JSON, nullable=False)
+    source = Column(String(60), nullable=False, default="excel-import")
+
+    __table_args__ = (UniqueConstraint("year", "month", name="uq_kpi_year_month"),)

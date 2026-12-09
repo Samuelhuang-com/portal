@@ -764,6 +764,16 @@ def tenant_history(tenant_code: str, db: Session = Depends(get_db)):
     }
 
 
+def _start_dates(db: Session, period: str, task: str) -> set[date]:
+    """月表「上月最後」起算列可寫入的日期：上月最後一筆（同類別，與 get_matrix 的 start 一致）；上月沒資料時為上月月底。"""
+    prev = S.prev_period(period)
+    out = {S.last_day(prev)}
+    ps = S.month_end_session(db, prev, task)
+    if ps is not None:
+        out.add(ps.read_date)
+    return out
+
+
 @router.put("/matrix")
 def put_matrix(body: MatrixIn, period: str = Query(...), task_type: str = Query("building"), db: Session = Depends(get_db),
                user: User = Depends(_need("utility_read_entry", "utility_admin"))):
@@ -772,7 +782,7 @@ def put_matrix(body: MatrixIn, period: str = Query(...), task_type: str = Query(
     try:
         # 起算列（上月最後一天）可在本月月表直接輸入（2026-11-30 15:57）
         stat = MX.save_matrix(db, period, task_type, rows, [{"from": m.from_, "to": m.to} for m in body.moves], body.deletes,
-                              _uname(user), allow_dates_outside={S.last_day(S.prev_period(period))})
+                              _uname(user), allow_dates_outside=_start_dates(db, period, task_type))
     except ValueError as e:
         db.rollback()
         raise HTTPException(422, str(e))
@@ -1537,3 +1547,23 @@ def meter_sheet_export(period: str = Query(...), db: Session = Depends(get_db)):
     return Response(content=buf.getvalue(),
                     media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+# ── 飯店商場電費指標總表（utility/reports 新 TAB，2026-12-09） ─────────────────────
+from app.services import utility_kpi as KPI  # noqa: E402
+
+
+@router.get("/kpi", dependencies=[Depends(_need(*VIEW))])
+def get_kpi(db: Session = Depends(get_db)):
+    """2019–2025 讀匯入值；2026 讀計算引擎（月結者讀快照）。樣式與版型同 Excel 原檔。"""
+    return KPI.build(db)
+
+
+@router.get("/kpi/export", dependencies=[Depends(_need(*VIEW))])
+def export_kpi(db: Session = Depends(get_db)):
+    """匯出 .xlsx：第一張為原版型（顏色、框線、欄寬），第二張為年度合計。"""
+    filename = "飯店商場電費指標總表.xlsx"
+    from urllib.parse import quote
+    return Response(content=KPI.export_xlsx(db),
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"})

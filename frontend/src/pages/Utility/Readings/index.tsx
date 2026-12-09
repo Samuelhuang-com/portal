@@ -133,9 +133,10 @@ export default function UtilityReadingsPage() {
     const ex = data.rows.filter(r => !deletes.includes(r.date)).map(r => ({ key: r.date, date: moves[r.date] ?? r.date, isNew: false, orig: r.date }))
     const nw = added.map(d => ({ key: `new:${d}`, date: d, isNew: true }))
     // 上月月底缺任何一支電錶的讀數（含上月完全沒資料）：最上面加一列可輸入的「上月最後一天（起算）」，已有的值顯示在格內、缺的可直接填，存檔寫入上月（2026-11-30 15:57；2026-11-30 16:20 改為缺任一支即顯示）
+    // 起算列日期＝上月最後一筆的抄表日（2026-12-09，原為日曆月底 09/30）；上月沒資料時才退回日曆月底
     // 基地台／台水計費（Excel 排法）一律保留「上月最後」可輸入列，對應 Excel 的月底那一列
     const needStart = !data.start || tenantGrid || splitGrid || data.meters.some(m => data.start!.cells[String(m.id)]?.face == null)
-    const st: ViewRow[] = needStart ? [{ key: 'start', date: dayjs(`${data.period}-01`).subtract(1, 'day').format('YYYY-MM-DD'), isNew: true, isStart: true }] : []
+    const st: ViewRow[] = needStart ? [{ key: 'start', date: data.start?.date ?? dayjs(`${data.period}-01`).subtract(1, 'day').format('YYYY-MM-DD'), isNew: true, isStart: true }] : []
     return [...st, ...[...ex, ...nw].sort((a, b) => a.date.localeCompare(b.date))]
   }, [data, added, moves, deletes, tenantGrid, splitGrid])
   const rowCells = useMemo(() => Object.fromEntries((data?.rows ?? []).map(r => [r.date, r.cells])), [data])
@@ -329,7 +330,7 @@ export default function UtilityReadingsPage() {
           style={{ background: e !== undefined ? '#e6f4ff' : meta?.bg ?? (blank ? '#f0f7ff' : undefined), boxShadow: blank ? 'inset 0 0 0 1px #91caff' : undefined, borderLeft: `3px solid ${e !== undefined ? ACCENT : meta?.border ?? 'transparent'}`, padding: '1px 2px' }}>
           {unread ? <Tag color="purple" style={{ margin: 0, fontSize: 11 }}>無法抄讀</Tag> : (
             <InputNumber ref={el => { inputs.current[keyOf(r.key, m.id)] = el as unknown as HTMLInputElement }} size="small" variant="borderless"
-              controls={false} disabled={readOnly} value={faceOf(r, m.id)} placeholder={blank ? '輸入' : undefined} style={{ width: '100%' }} precision={m.decimals ?? undefined}
+              controls={false} disabled={readOnly} value={faceOf(r, m.id)} placeholder={blank ? '輸入' : undefined} style={{ width: '100%' }} precision={cellPrecision(m)}
               onChange={v => setCell(r, m.id, { ...baseEdit(r, m.id), face: v === null || v === undefined ? null : Number(v) })}
               onPressEnter={() => move(r.key, m.id, 1)}
               onKeyDown={ev => { if (ev.key === 'ArrowDown') { ev.preventDefault(); move(r.key, m.id, 1) } if (ev.key === 'ArrowUp') { ev.preventDefault(); move(r.key, m.id, -1) } }} />
@@ -747,6 +748,15 @@ function excelCol(m: MatrixMeter): { sheet: 'main' | 'acbox'; col: string } | nu
 }
 const colLetter = (i: number) => { let s = ''; let n = i + 1; while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26) } return s }
 const toNum = (s: string) => { const t = s.replace(/,/g, '').trim(); if (!t) return null; const n = Number(t); return Number.isFinite(n) ? n : null }
+// 格子小數位數：錶頭最大值有小數（如 99999.9）→ 允許該位數（可輸入整數或小數）；否則依電錶 decimals（預設整數）
+const cellPrecision = (m: MatrixMeter): number => {
+  const mx = m.max_reading
+  if (mx !== null && mx !== undefined) {
+    const frac = (String(mx).split('.')[1] ?? '').replace(/0+$/, '').length
+    if (frac > 0) return frac
+  }
+  return m.decimals ?? 0
+}
 
 function PasteModal({ open, onClose, getContainer, task, period, meters, rows, onApply }: {
   open: boolean; onClose: () => void; getContainer: () => HTMLElement; task: TaskType; period: string

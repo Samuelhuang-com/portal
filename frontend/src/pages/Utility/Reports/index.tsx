@@ -9,6 +9,7 @@ import { UtilityHeader, useUtilityPeriod } from '../common'
 import NodeTable from '../NodeTable'
 import TraceDrawer from '../TraceDrawer'
 import MeterFeeSheet from './MeterFeeSheet'
+import KpiSummarySheet from './KpiSummarySheet'
 
 const { Text } = Typography
 
@@ -42,6 +43,7 @@ export default function UtilityReportsPage() {
       <TraceDrawer period={ps.period} nodeKey={trace} onClose={() => setTrace(null)} />
       </div>) },
         { key: 'meter', label: '電錶記錄及費用計算', children: ps.period ? <MeterFeeSheet period={ps.period} /> : null },
+        { key: 'kpi', label: '飯店商場電費指標總表', children: <KpiSummarySheet /> },
       ]} />
     </div>
   )
