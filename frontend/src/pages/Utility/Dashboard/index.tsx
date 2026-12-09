@@ -6,10 +6,11 @@
  */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Alert, Card, Col, Empty, Progress, Row, Space, Spin, Statistic, Table, Tag, Tooltip, Typography } from 'antd'
+import { Alert, Card, Col, Empty, Progress, Row, Space, Spin, Statistic, Table, Tabs, Tag, Tooltip, Typography } from 'antd'
 import { errMsg, fetchDashboard, type DashMeter, type DashboardResp } from '@/api/utility'
 import { BRAND, CheckTag, ExcelRefTag, STATUS_META, UtilityHeader, fmt, useUtilityPeriod } from '../common'
 import TraceDrawer from '../TraceDrawer'
+import MeterDiagram from './MeterDiagram'
 
 const { Text } = Typography
 
@@ -51,6 +52,12 @@ export default function UtilityDashboardPage() {
     <div>
       <UtilityHeader title="電錶架構 Dashboard" sub="大西瓜：每支錶的當月用量與抄表狀態；點錶可前往抄表工作台" periodState={ps} />
       {err && <Alert type="error" message={err} style={{ marginBottom: 12 }} />}
+      <Tabs items={[
+        { key: 'diagram', label: '電表架構圖', children: data ? (
+          <MeterDiagram byCode={byCode} kpi={data.kpi} tenant={data.tenant} kids={kids} onMeter={go}
+            onTenant={() => nav(`/utility/readings?period=${ps.period}&task=tenant`)} />
+        ) : <Spin spinning={loading}><Empty /></Spin> },
+        { key: 'data', label: '電錶架構資料', children: (
       <Spin spinning={loading}>
         <Row gutter={[12, 12]}>
           {kpis.map(x => (
@@ -143,6 +150,8 @@ export default function UtilityDashboardPage() {
           </Row>
         )}
       </Spin>
+        ) },
+      ]} />
       <TraceDrawer period={ps.period} nodeKey={trace} onClose={() => setTrace(null)} />
     </div>
   )
