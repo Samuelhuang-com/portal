@@ -519,6 +519,7 @@ def import_checkpoints(db, wbV):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", default=r"C:\OneDrive\_Ragic\myDoc\20261128商場與飯店水電管理")
+    ap.add_argument("--dry-run", action="store_true", help="跑完整匯入與對數但最後 rollback，不寫入資料庫")
     args = ap.parse_args()
     args.dir = resolve_dir(args.dir)
     engine.echo = False
@@ -540,6 +541,10 @@ def main():
         import_checkpoints(db, wbV)
         db.flush()  # 先寫入讀數，ensure_sessions 才不會把只有外部讀數的場次刪掉
         S.ensure_sessions(db, PERIOD)
+        if args.dry_run:
+            db.rollback()
+            print("[utility] --dry-run：已 rollback，資料庫未變更")
+            return
         db.commit()
         n_m = db.query(M.UtilityMeter).count()
         n_r = db.query(M.UtilityReading).count()
