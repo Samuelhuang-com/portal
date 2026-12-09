@@ -11,7 +11,7 @@ import type { ColumnsType } from 'antd/es/table'
 import { DeleteOutlined, EditOutlined, MenuOutlined, PlusOutlined, RedoOutlined, SaveOutlined, StopOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import {
-  addTenantMeters, createTenant, deleteTenantMeter, errMsg, fetchTenantHistory, fetchTenants, reorderTenants, saveTenantMeterEffective, saveTenantWaterPrice,
+  addTenantMeters, createTenant, deleteTenant, deleteTenantMeter, errMsg, fetchTenantHistory, fetchTenants, reorderTenants, saveTenantMeterEffective, saveTenantWaterPrice,
   setTenantStatus, updateTenant,
   type TenantChange, type TenantCreateBody, type TenantGroup, type TenantHistory, type TenantMeterInfo, type TenantNameVersion,
   type TenantPriceVersion, type TenantWaterVersion,
@@ -111,6 +111,17 @@ export default function TenantMaster({ period, kind }: { period: string; kind: T
       setOpen(false)
       load()
     } catch (e) { message.error(errMsg(e, '新增失敗')) } finally { setSaving(false) }
+  }
+
+  // 刪除整個專櫃（2026-12-09 裁示）：電與水的電錶、未結帳讀數、單價與名稱版本一併刪除；已月結讀數不可刪，請改用停用
+  const removeTenant = async (t: TenantGroup) => {
+    setBusy(true)
+    try {
+      const res = await deleteTenant(t.tenant_code)
+      message.success(`已刪除專櫃 ${t.tenant_code}（${res.deleted_meters} 支電錶${res.deleted_readings ? `，連同 ${res.deleted_readings} 筆未結帳讀數` : ''}）`)
+      if (editing?.tenant_code === t.tenant_code) setEditing(null)
+      load()
+    } catch (e) { message.error(errMsg(e, '刪除失敗')) } finally { setBusy(false) }
   }
 
   const stop = (t: TenantGroup) => Modal.confirm({
@@ -256,13 +267,19 @@ export default function TenantMaster({ period, kind }: { period: string; kind: T
     { title: '生效', key: 'f', width: 110, render: (_, t) => t.active_from ?? '—' },
     { title: '狀態', key: 's', width: 130, render: (_, t) => (t.active_to
         ? <Tag>{t.active_to} 起停用</Tag> : <Tag color="success">使用中</Tag>) },
-    { title: '', key: 'op', width: 240, render: (_, t) => (
+    { title: '', key: 'op', width: 300, render: (_, t) => {
+        return (
         <Space>
           <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(t)}>編輯／歷史</Button>
           {t.active_to
             ? <Button size="small" icon={<RedoOutlined />} onClick={() => resume(t)}>啟用</Button>
             : <Button size="small" danger icon={<StopOutlined />} onClick={() => stop(t)}>停用</Button>}
-        </Space>) },
+          <Popconfirm title={`刪除專櫃 ${t.tenant_code}？`}
+            description={`會刪除此專櫃的所有電錶（${t.meters.map(m => m.code).join('、') || '無'}）、名稱與電／水單價版本；未結帳月份的讀數一併刪除，已月結月份有讀數者不可刪除（請改用停用）。`}
+            okText="刪除" okButtonProps={{ danger: true }} cancelText="取消" onConfirm={() => removeTenant(t)} disabled={busy}>
+            <Button size="small" danger icon={<DeleteOutlined />} disabled={busy} aria-label="刪除專櫃" />
+          </Popconfirm>
+        </Space>) } },
   ]
 
   const powerVersionColumns: ColumnsType<TenantPriceVersion> = [

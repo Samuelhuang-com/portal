@@ -294,6 +294,11 @@ export const fetchKpiExport = () =>
   apiClient.get(BASE + '/kpi/export', { responseType: 'blob' }).then(r => r.data as Blob)
 export const deleteTenantMeter = (code: string, mid: number) =>
   apiClient.delete<{ ok: boolean; deleted_readings: number }>(BASE + `/tenants/${encodeURIComponent(code)}/meters/${mid}`).then(r => r.data)
+export const deleteMeter = (mid: number) =>
+  apiClient.delete<{ ok: boolean; deleted_readings: number }>(BASE + `/meters/${mid}`).then(r => r.data)
+// 刪除整個專櫃（電與水、單價與名稱版本）（2026-12-09）
+export const deleteTenant = (code: string) =>
+  apiClient.delete<{ ok: boolean; deleted_meters: number; deleted_readings: number }>(BASE + `/tenants/${encodeURIComponent(code)}`).then(r => r.data)
 export const saveTenantMeterEffective = (code: string, mid: number, active_from: string) =>
   put<{ ok: boolean; changed: boolean }>(`/tenants/${encodeURIComponent(code)}/meters/${mid}/effective`, { active_from })
 

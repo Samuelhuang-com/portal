@@ -4,10 +4,11 @@
  */
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Alert, Button, Card, Col, Descriptions, Form, Input, InputNumber, Modal, Row, Select, Space, Switch, Table, Tabs, Tag, Typography, message } from 'antd'
-import { DownloadOutlined, EditOutlined } from '@ant-design/icons'
+import { Alert, Button, Card, Col, Descriptions, Form, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Switch, Table, Tabs, Tag, Typography, message } from 'antd'
+import { DeleteOutlined, DownloadOutlined, EditOutlined } from '@ant-design/icons'
 import { downloadFile } from '@/api/downloadFile'
 import {
+  deleteMeter, deleteTenantMeter,
   errMsg, excelDownloadUrl, fetchAudit, fetchExcelFiles, fetchMeters, fetchParams, fetchTouPrices, saveExcelDir, saveExcelFile, saveParam,
   saveTouPrices, updateMeter,
   type AuditRow, type ExcelFile, type ExcelFilesResp, type MeterRow, type ParamRow, type TouPricesResp, type TouVersion,
@@ -53,6 +54,14 @@ function Meters() {
     const v = await form.validateFields()
     try { await updateMeter(edit!.id, v); message.success('已更新'); setEdit(null); load() } catch (e) { message.error(errMsg(e, '更新失敗')) }
   }
+  // 刪除電錶（2026-12-09）：專櫃電錶走既有的專櫃電錶刪除；一般電錶走 /meters/{id}。規則同電錶刪除（已月結讀數不可刪）
+  const removeMeter = async (r: MeterRow) => {
+    try {
+      const res = r.tenant_code ? await deleteTenantMeter(r.tenant_code, r.id) : await deleteMeter(r.id)
+      message.success(`已刪除電錶 ${r.code}${res.deleted_readings ? `（連同 ${res.deleted_readings} 筆未結帳讀數）` : ''}`)
+      load()
+    } catch (e) { message.error(errMsg(e, '刪除電錶失敗')) }
+  }
   return (
     <Card size="small" title={<span>電錶主檔 <Text type="secondary">{data.length} 支</Text></span>} extra={<>
       <Input.Search allowClear placeholder="錶號／名稱" style={{ width: 200, marginRight: 8 }} onSearch={setQ} />
@@ -68,7 +77,15 @@ function Meters() {
         { title: '順序', dataIndex: 'route_seq', width: 60, align: 'right' },
         { title: 'Excel', dataIndex: 'excel_ref', width: 70, align: 'center', render: l => <ExcelRefTag link={l} /> },
         { title: '備註', dataIndex: 'notes', render: t => <Text type="secondary" style={{ fontSize: 12 }}>{t ?? ''}</Text> },
-        { title: '', key: 'op', width: 60, fixed: 'right', render: (_, r) => <Button size="small" icon={<EditOutlined />} onClick={() => { setEdit(r); form.setFieldsValue(r) }} /> },
+        { title: '', key: 'op', width: 100, fixed: 'right', render: (_, r) => (
+          <Space size="small">
+            <Button size="small" icon={<EditOutlined />} onClick={() => { setEdit(r); form.setFieldsValue(r) }} />
+            <Popconfirm title={`刪除電錶 ${r.code}？`}
+              description="未結帳月份的讀數會一併刪除；已月結月份有讀數者不可刪除（請改用停用）。"
+              okText="刪除" okButtonProps={{ danger: true }} cancelText="取消" onConfirm={() => removeMeter(r)}>
+              <Button size="small" danger icon={<DeleteOutlined />} aria-label="刪除電錶" />
+            </Popconfirm>
+          </Space>) },
       ]} />
       <Modal open={!!edit} title={`編輯 ${edit?.code}`} onCancel={() => setEdit(null)} onOk={save} width={560}>
         <Form form={form} layout="vertical">
