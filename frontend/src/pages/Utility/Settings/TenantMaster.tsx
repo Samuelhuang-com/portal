@@ -11,7 +11,7 @@ import type { ColumnsType } from 'antd/es/table'
 import { DeleteOutlined, EditOutlined, MenuOutlined, PlusOutlined, RedoOutlined, SaveOutlined, StopOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import {
-  addTenantMeters, createTenant, deleteTenant, deleteTenantMeter, errMsg, fetchTenantHistory, fetchTenants, reorderTenants, saveTenantMeterEffective, saveTenantWaterPrice,
+  addTenantMeters, createTenant, deleteTenant, deleteTenantMeter, errMsg, fetchTenantHistory, fetchTenants, renameTenantCode, reorderTenants, saveTenantMeterEffective, saveTenantWaterPrice,
   setTenantStatus, updateTenant,
   type TenantChange, type TenantCreateBody, type TenantGroup, type TenantHistory, type TenantMeterInfo, type TenantNameVersion,
   type TenantPriceVersion, type TenantWaterVersion,
@@ -57,6 +57,7 @@ export default function TenantMaster({ period, kind }: { period: string; kind: T
   const [editing, setEditing] = useState<TenantGroup | null>(null)
   const [hist, setHist] = useState<TenantHistory | null>(null)
   const [brandDraft, setBrandDraft] = useState('')
+  const [codeDraft, setCodeDraft] = useState('')
   const [viewPeriod, setViewPeriod] = useState(period)            // 基本資料的時間軸：檢視／編輯的月份
   const [meterEff, setMeterEff] = useState<Record<number, string>>({})   // 電錶生效月份的暫存修改
   const [priceForm] = Form.useForm<PriceForm>()
@@ -163,6 +164,28 @@ export default function TenantMaster({ period, kind }: { period: string; kind: T
     meterForm.resetFields()
     meterForm.setFieldsValue({ period: dayjs(`${period}-01`), kinds: [], water_effective: dayjs(`${period}-01`) })
     loadHistory(t.tenant_code)
+  }
+
+  const renameCode = () => {
+    if (!editing) return
+    const from = editing.tenant_code
+    const next = codeDraft.trim()
+    Modal.confirm({
+      title: `變更專櫃代碼 ${from} → ${next}？`,
+      content: '會同步更新電錶代碼、名稱與單價版本；已月結快照與舊稽核紀錄保留舊代碼。',
+      okText: '變更', okButtonProps: { danger: true }, cancelText: '取消',
+      onOk: async () => {
+        setBusy(true)
+        try {
+          const res = await renameTenantCode(from, next)
+          message.success(`已將專櫃代碼 ${from} 變更為 ${res.tenant_code}（${res.meters} 支電錶）`)
+          setCodeDraft('')
+          await load()
+          await refreshEditing(res.tenant_code)
+          loadHistory(res.tenant_code)
+        } catch (e) { message.error(errMsg(e, '變更專櫃代碼失敗')) } finally { setBusy(false) }
+      },
+    })
   }
 
   const removeMeter = async (m: TenantMeterInfo) => {
@@ -417,6 +440,12 @@ export default function TenantMaster({ period, kind }: { period: string; kind: T
                         { title: '更新者', key: 'u', width: 180, render: (_, v) => <Text type="secondary" style={{ fontSize: 12 }}>{v.updated_by ?? '—'}<br />{stamp(v.updated_at)}</Text> },
                       ]} />
                     <Text>狀態：{editing.active_to ? `${editing.active_to} 起停用` : '使用中'}</Text>
+                    <Space size="small" wrap>
+                      <Input size="small" style={{ width: 140 }} placeholder="新專櫃代碼" value={codeDraft} disabled={busy}
+                        onChange={e => setCodeDraft(e.target.value)} />
+                      <Button size="small" danger disabled={busy || !codeDraft.trim()} onClick={renameCode}>變更專櫃代碼</Button>
+                      <Text type="secondary" style={{ fontSize: 12 }}>會同步更新電錶代碼、名稱與單價版本；已月結快照與舊稽核紀錄保留舊代碼。</Text>
+                    </Space>
                     <Text strong>電錶與生效月份</Text>
                     <Table<TenantMeterInfo> size="small" bordered pagination={false} rowKey="id" dataSource={meterRows}
                       locale={{ emptyText: '此專櫃尚無電錶' }}

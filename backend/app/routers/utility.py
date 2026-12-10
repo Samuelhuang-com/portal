@@ -570,6 +570,42 @@ def update_tenant(tenant_code: str, body: TenantUpdateIn, db: Session = Depends(
     return {"ok": True}
 
 
+class TenantCodeIn(BaseModel):
+    new_code: str = Field(..., min_length=1, max_length=40)
+
+
+@router.put("/tenants/{tenant_code}/code")
+def rename_tenant_code(tenant_code: str, body: TenantCodeIn, db: Session = Depends(get_db),
+                       user: User = Depends(_need("utility_admin"))):
+    """變更專櫃代碼（2026-12-10）：同步更新電錶（含電錶代碼中的專櫃段與收費群組）、名稱版本、電費／水費單價版本。
+    讀數以電錶 ID 連結，不受影響；已月結快照與舊稽核紀錄保留舊代碼（歷史不改寫）。新代碼已存在則拒絕。"""
+    new = body.new_code.strip()
+    if not new or new == tenant_code:
+        raise HTTPException(422, "新專櫃代碼不可空白，且必須與原代碼不同")
+    ms = db.query(UtilityMeter).filter(UtilityMeter.tenant_code == tenant_code).all()
+    if not ms:
+        raise HTTPException(404, f"找不到專櫃 {tenant_code}")
+    if db.query(UtilityMeter.id).filter(UtilityMeter.tenant_code == new).first() is not None:
+        raise HTTPException(422, f"專櫃代碼 {new} 已存在")
+    new_codes = {m.id: ":".join(new if p == tenant_code else p for p in m.code.split(":")) for m in ms}
+    clash = [c for c in new_codes.values() if db.query(UtilityMeter.id).filter(UtilityMeter.code == c).first() is not None]
+    if clash:
+        raise HTTPException(422, f"電錶代碼 {clash[0]} 已存在")
+    uname = _uname(user)
+    for m in ms:
+        old_code = m.code
+        S.audit(db, "meter", new_codes[m.id], "code", old_code, new_codes[m.id], f"專櫃代碼 {tenant_code} → {new}", uname)
+        m.code = new_codes[m.id]
+        m.tenant_code = new
+        if m.billing_group == tenant_code:
+            m.billing_group = new
+    for model in (UtilityTenantName, UtilityTenantPrice, UtilityTenantWaterPrice):
+        db.query(model).filter(model.tenant_code == tenant_code).update({model.tenant_code: new}, synchronize_session=False)
+    S.audit(db, "tenant_code", new, "tenant_code", tenant_code, new, "變更專櫃代碼（電錶代碼一併更新）", uname)
+    db.commit()
+    return {"ok": True, "tenant_code": new, "meters": len(ms)}
+
+
 @router.put("/tenants/{tenant_code}/water-price")
 def put_tenant_water_price(tenant_code: str, body: WaterPriceIn, db: Session = Depends(get_db),
                            user: User = Depends(_need("utility_admin"))):
@@ -804,7 +840,7 @@ def tenant_history(tenant_code: str, db: Session = Depends(get_db)):
                       .order_by(UtilityTenantWaterPrice.effective_date.desc(), UtilityTenantWaterPrice.id.desc()).all())
     codes = [m.code for m in ms]
     logs = (db.query(UtilityAuditLog)
-            .filter(UtilityAuditLog.entity.in_(["meter", "tenant_price", "tenant_name"]),
+            .filter(UtilityAuditLog.entity.in_(["meter", "tenant_price", "tenant_name", "tenant_code"]),
                     or_(UtilityAuditLog.entity_id.in_(codes), UtilityAuditLog.entity_id == tenant_code))
             .order_by(UtilityAuditLog.at.desc(), UtilityAuditLog.id.desc()).limit(300).all())
     return {

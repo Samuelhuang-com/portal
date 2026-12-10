@@ -292,6 +292,8 @@ export const saveKpiRow = (year: number, month: number, values: Record<string, u
   apiClient.put<{ ok: boolean }>(BASE + `/kpi/${year}/${month}`, { values }).then(r => r.data)
 export const fetchKpiExport = () =>
   apiClient.get(BASE + '/kpi/export', { responseType: 'blob' }).then(r => r.data as Blob)
+export const renameTenantCode = (code: string, new_code: string) =>
+  put<{ ok: boolean; tenant_code: string; meters: number }>(`/tenants/${encodeURIComponent(code)}/code`, { new_code })
 export const deleteTenantMeter = (code: string, mid: number) =>
   apiClient.delete<{ ok: boolean; deleted_readings: number }>(BASE + `/tenants/${encodeURIComponent(code)}/meters/${mid}`).then(r => r.data)
 export const deleteMeter = (mid: number) =>
