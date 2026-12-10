@@ -1304,7 +1304,10 @@ def ev_cpms_apply(items: list[EvIn], period: str = Query(...), db: Session = Dep
             raise HTTPException(422, f"{it.day} 不在 {period}")
         if it.kwh is not None:
             daily[it.day] = round(it.kwh, 3)
-    n = EVS.apply_daily(db, period, daily, f"CPMS 同步 {period}", _uname(user))
+    try:
+        n = EVS.apply_daily(db, period, daily, f"CPMS 同步 {period}", _uname(user))
+    except EVS.EvClosedError as e:
+        raise HTTPException(409, str(e))
     return {"period": period, "written": n}
 
 

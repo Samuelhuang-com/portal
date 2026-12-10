@@ -12,11 +12,14 @@ from collections import defaultdict
 from datetime import date, datetime
 from typing import Optional
 
-from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.models import utility as M
 from app.services import utility_service as S
+
+class EvClosedError(Exception):
+    """指定期間已月結鎖定；路由層轉成 HTTP 409，排程層記錄為錯誤。"""
+
 
 DATE_FORMATS = ("%Y-%m-%d", "%Y/%m/%d", "%Y%m%d", "%Y-%m-%d %H:%M:%S", "%Y/%m/%d %H:%M:%S")
 
@@ -122,7 +125,7 @@ def is_closed(db: Session, period: str) -> bool:
 def apply_daily(db: Session, period: str, daily: dict[date, float], source: str, user: str) -> int:
     """只寫入新增與變更的日期；回傳寫入筆數。不自行 commit，由呼叫端決定。"""
     if is_closed(db, period):
-        raise HTTPException(409, f"{period} 已月結鎖定，無法寫入（需先由月結權限人員解鎖）")
+        raise EvClosedError(f"{period} 已月結鎖定，無法寫入（需先由月結權限人員解鎖）")
     existing = {r.day: r for r in db.query(M.UtilityEvDaily).filter(M.UtilityEvDaily.period == period)}
     n = 0
     for d, new in sorted(daily.items()):
