@@ -1207,6 +1207,7 @@ async def _auto_sync():
     from app.services.dazhi_repair_sync import sync_from_ragic as sync_dazhi
     from app.services.luqun_repair_sync import sync_from_ragic as sync_luqun
     from app.services.security_patrol_sync import sync_all as sync_security
+    from app.services.ev_cpms_sync import sync_from_cpms as sync_ev_cpms
     from app.services.mall_facility_inspection_sync import sync_all as sync_mfi
     from app.services.hotel_daily_inspection_sync import sync_all as sync_hdi
     from app.services.hotel_meter_readings_sync import sync_all as sync_hmr
@@ -1242,6 +1243,7 @@ async def _auto_sync():
     await _run_loop("大直工務報修",        sync_dazhi)
     await _run_loop("商場工務報修",        sync_luqun)
     await _run_loop("保全巡檢",           sync_security)
+    await _run_loop("充電樁CPMS",         sync_ev_cpms)
     await _run_loop("商場工務巡檢",        sync_mfi)
     await _run_loop("飯店每日巡檢",        sync_hdi)
     await _run_loop("每日數值登錄",        sync_hmr)
@@ -1326,6 +1328,7 @@ _SINGLE_MODULE_MAP: dict[str, tuple[str, str]] = {
     "大直工務報修":       ("app.services.dazhi_repair_sync",             "sync_from_ragic"),
     "商場工務報修":       ("app.services.luqun_repair_sync",             "sync_from_ragic"),
     "保全巡檢":          ("app.services.security_patrol_sync",          "sync_all"),
+    "充電樁CPMS":        ("app.services.ev_cpms_sync",                  "sync_from_cpms"),
     "商場工務巡檢":       ("app.services.mall_facility_inspection_sync", "sync_all"),
     "飯店每日巡檢":       ("app.services.hotel_daily_inspection_sync",   "sync_all"),
     "每日數值登錄":       ("app.services.hotel_meter_readings_sync",     "sync_all"),

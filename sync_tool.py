@@ -224,6 +224,7 @@ MODULES: list[tuple[str, str, str]] = [
     ("大直工務報修",   "app.services.dazhi_repair_sync",              "sync_from_ragic"),
     ("商場工務報修",   "app.services.luqun_repair_sync",              "sync_from_ragic"),
     ("保全巡檢",       "app.services.security_patrol_sync",           "sync_all"),
+    ("充電樁CPMS",     "app.services.ev_cpms_sync",                   "sync_from_cpms"),
     ("商場工務巡檢",   "app.services.mall_facility_inspection_sync",  "sync_all"),
     # 飯店每日巡檢：2026-11-10 改接 main-project-inspection/17、28～33＋archive-old-data/31～40
     #   （來源見 app/services/hotel_daily_inspection_sources.py）；Alembic hdi1 未跑時同步會自行拒絕並回報錯誤

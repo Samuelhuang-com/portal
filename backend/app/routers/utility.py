@@ -1272,7 +1272,8 @@ def ev_cpms_preview(period: str = Query(...), db: Session = Depends(get_db),
     period = _period(period)
     if EVS.is_closed(db, period):
         raise HTTPException(409, f"{period} 已月結鎖定，無法同步")
-    path = os.environ.get("EV_CPMS_CSV_PATH", r"C:\temp\cpms.csv")
+    from app.core.config import settings as _cfg
+    path = _cfg.EV_CPMS_CSV_PATH
     if not os.path.isfile(path):
         raise HTTPException(404, f"找不到 CPMS 檔案：{path}（請先執行 CPMS 下載作業）")
     with open(path, "rb") as f:
