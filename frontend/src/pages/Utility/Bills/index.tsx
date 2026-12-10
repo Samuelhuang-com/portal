@@ -5,8 +5,8 @@
  */
 import { createContext, useContext, useEffect, useState, type CSSProperties, type HTMLAttributes } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Alert, Button, Card, Descriptions, Input, InputNumber, Modal, Space, Table, Tabs, Tag, Typography, message } from 'antd'
-import { MenuOutlined, PlusOutlined, SaveOutlined } from '@ant-design/icons'
+import { Alert, Button, Card, Descriptions, Input, InputNumber, Modal, Popover, Space, Table, Tabs, Tag, Typography, message } from 'antd'
+import { MenuOutlined, PlusOutlined, QuestionCircleOutlined, SaveOutlined } from '@ant-design/icons'
 import {
   DndContext, closestCenter, PointerSensor, useSensor, useSensors, type DragEndEvent, type DraggableSyntheticListeners,
 } from '@dnd-kit/core'
@@ -16,6 +16,7 @@ import {
   addInputItem, errMsg, fetchBill, fetchInputs, reorderInputItems, renameInputItem, saveBill, saveInputs, type BillResp, type InputsResp,
 } from '@/api/utility'
 import { ExcelRefTag, UtilityHeader, fmt, useUtilityPeriod } from '../common'
+import { checkBilledKwh, checkPowerBillAmount } from './billCheck'
 
 const { Text } = Typography
 
@@ -35,6 +36,17 @@ export default function UtilityBillsPage() {
   )
 }
 
+/** 千分位顯示（整數部分）；輸入時允許不含逗號 */
+const thousandsProps = {
+  formatter: (v: string | number | null | undefined) => {
+    if (v === null || v === undefined || v === '') return ''
+    const [i, dec] = String(v).split('.')
+    const int = i.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+    return dec !== undefined ? `${int}.${dec}` : int
+  },
+  parser: (v: string | undefined) => (v ?? '').replace(/,/g, ''),
+}
+
 function BillForm({ type, period }: { type: 'power' | 'water'; period: string }) {
   const [b, setB] = useState<BillResp | null>(null)
   const [d, setD] = useState<Record<string, any>>({})
@@ -46,6 +58,15 @@ function BillForm({ type, period }: { type: 'power' | 'water'; period: string })
   const tou: { band: string; price: number | null; kwh: number | null }[] = d.tou ?? []
   const touKwh = tou.reduce((a, x) => a + (x.kwh ?? 0), 0)
   const touFee = tou.reduce((a, x) => a + (x.kwh ?? 0) * (x.price ?? 0), 0)
+  // 帳單金額驗算：流動電費依金額（Σ度數×單價）計算；儲存值已含正負號，直接相加
+  const amt = type === 'power' ? checkPowerBillAmount({
+    basic_fee: d.basic_fee, flow_fee: touFee, pf_adjust: d.pf_adjust, price_adjust: d.price_adjust,
+    outage_deduct: d.outage_deduct, ebill_deduct: d.ebill_deduct, total_amount: d.total_amount,
+  }) : null
+  const amtMismatch = !!amt?.mismatch
+  // 帳單金額唯讀；外框：不一致紅色、一致綠色、未輸入無外框
+  const amtClass = 'bill-amount ' + (!amt || amt.entered === null ? '' : amt.mismatch ? 'bill-amount-mismatch' : 'bill-amount-ok')
+  const kwhChk = type === 'power' ? checkBilledKwh(touKwh, d.mof_kwh) : null
   const save = async () => {
     setSaving(true)
     try {
@@ -73,24 +94,32 @@ function BillForm({ type, period }: { type: 'power' | 'water'; period: string })
             </Table.Summary.Row>}
             columns={[
               { title: '時段', dataIndex: 'band' },
-              { title: '單價（元/度）', dataIndex: 'price', width: 150, render: (v, _, i) => b.tou_price_version ? <Text strong>{fmt(v, 2)}</Text> : <InputNumber disabled={ro} value={v} step={0.01} style={{ width: '100%' }}
+              { title: '單價（元/度）', dataIndex: 'price', width: 150, render: (v, _, i) => b.tou_price_version ? <Text strong>{fmt(v, 2)}</Text> : <InputNumber {...thousandsProps} disabled={ro} value={v} step={0.01} style={{ width: '100%' }}
                   onChange={x => setD({ ...d, tou: tou.map((t, j) => j === i ? { ...t, price: x } : t) })} /> },
-              { title: '度數', dataIndex: 'kwh', width: 150, render: (v, _, i) => <InputNumber disabled={ro} value={v} min={0} style={{ width: '100%' }}
+              { title: '度數', dataIndex: 'kwh', width: 150, render: (v, _, i) => <InputNumber {...thousandsProps} disabled={ro} value={v} min={0} style={{ width: '100%' }}
                   onChange={x => setD({ ...d, tou: tou.map((t, j) => j === i ? { ...t, kwh: x } : t) })} /> },
               { title: '金額', key: 'amt', width: 140, align: 'right', render: (_, r) => fmt((r.kwh ?? 0) * (r.price ?? 0), 2) },
             ]} />
           {d.mof_kwh != null && touKwh > 0 && (
             <Alert type={Math.abs(touKwh - d.mof_kwh) / touKwh > 0.03 ? 'warning' : 'success'} showIcon style={{ marginBottom: 12 }}
-              message={`計費度數 ${fmt(touKwh)} 與 MOF 度數 ${fmt(d.mof_kwh)} 差 ${fmt(touKwh - d.mof_kwh)}（${((touKwh - d.mof_kwh) / touKwh * 100).toFixed(2)}%）；系統以「計費度數 ÷ MOF 度數」做第二次校正`} />
+              message={<>計費度數 {fmt(touKwh)} 與 MOF 度數 {fmt(d.mof_kwh)} <span style={kwhChk?.mismatch ? redBoldStyle : undefined}>差 {fmt(touKwh - d.mof_kwh)}（{((touKwh - d.mof_kwh) / touKwh * 100).toFixed(2)}%）</span>；系統以「計費度數 ÷ MOF 度數」做第二次校正</>} />
           )}
         </>
       )}
       <Descriptions size="small" bordered column={{ xs: 1, md: 2 }}>
         {b.fields.map(f => (
-          <Descriptions.Item key={f.key} label={f.label}>
+          <Descriptions.Item key={f.key} label={f.key === 'total_amount' && amt ? <Space size={4}>{f.label}
+              <Popover trigger={['hover', 'click']} overlayStyle={{ maxWidth: 420 }} title="帳單金額計算公式"
+                content={<AmountFormulaPopover amt={amt} kwhChk={kwhChk} />}>
+                <QuestionCircleOutlined style={{ color: '#1677ff', cursor: 'pointer' }} />
+              </Popover>
+            </Space> : f.label}>
             <Space>
               {f.key.startsWith('bill_') ? <Input disabled={ro} value={d[f.key] ?? ''} style={{ width: 140 }} onChange={e => setD({ ...d, [f.key]: e.target.value })} />
-                : <InputNumber disabled={ro} value={d[f.key]} style={{ width: 160 }} onChange={x => setD({ ...d, [f.key]: x })} />}
+                : f.key === 'total_amount' && amt ? <span className={amtClass}>
+                    <InputNumber {...thousandsProps} disabled value={d[f.key]} style={{ width: 160 }} />
+                  </span>
+                : <InputNumber {...thousandsProps} disabled={ro} value={d[f.key]} style={{ width: 160 }} onChange={x => setD({ ...d, [f.key]: x })} />}
               <ExcelRefTag link={b.sources[f.key]} />
             </Space>
           </Descriptions.Item>
@@ -99,6 +128,42 @@ function BillForm({ type, period }: { type: 'power' | 'water'; period: string })
     </Card>
   )
 }
+
+/** 帳單金額「計算公式」圖示的內容：公式、各項數值、計算值；差異超過容差時以紅色粗體說明 */
+function AmountFormulaPopover({ amt, kwhChk }: { amt: ReturnType<typeof checkPowerBillAmount>; kwhChk: ReturnType<typeof checkBilledKwh> }) {
+  return (
+    <div style={{ fontSize: 13 }}>
+      <div style={{ marginBottom: 6 }}>
+        帳單金額 = 基本電費（含稅）+ 流動電費 + 功率因數調整費 + 電價調整金額 + 停電扣減 + 電子帳單扣減
+      </div>
+      <div style={{ fontSize: 12, color: '#666', marginBottom: 8 }}>
+        扣減與調整值以負數儲存，直接相加；流動電費 = Σ（時段度數 × 單價）
+      </div>
+      {amt.components.map(c => (
+        <div key={c.key} style={{ display: 'flex', justifyContent: 'space-between', gap: 16 }}>
+          <span>{c.label}</span><span>{fmt(c.value, 2)}</span>
+        </div>
+      ))}
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, borderTop: '1px solid #f0f0f0', marginTop: 6, paddingTop: 6 }}>
+        <Text strong>計算值</Text><Text strong>{fmt(amt.computed, 2)}</Text>
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16 }}>
+        <span>帳單金額（輸入值）</span><span>{amt.entered === null ? '尚未輸入' : fmt(amt.entered, 2)}</span>
+      </div>
+      {amt.mismatch && amt.diff !== null && (
+        <div style={{ marginTop: 8, ...redBoldStyle }}>
+          帳單金額與計算值不一致：差 {fmt(amt.diff, 2)} 元（容差 1 元）。帳單金額為唯讀，請核對台電帳單與各項數字（含正負號）。
+        </div>
+      )}
+      {kwhChk?.mismatch && (
+        <div style={{ marginTop: 8, ...redBoldStyle }}>
+          計費度數 {fmt(kwhChk.billed)} 與 MOF 度數 {fmt(kwhChk.mof)} 不一致：差 {fmt(kwhChk.diff)} 度。
+        </div>
+      )}
+    </div>
+  )
+}
+const redBoldStyle = { color: '#cf1322', fontWeight: 700 } as const
 
 // 拖曳排序用：把把手的 listeners 透過 context 傳給表格的第一欄
 const DragListenersCtx = createContext<DraggableSyntheticListeners>(undefined)
