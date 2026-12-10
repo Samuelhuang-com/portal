@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import os
+from datetime import datetime as _dt
 import uuid
 from datetime import date, datetime
 from typing import Any, Optional
@@ -33,6 +34,7 @@ from app.models.utility import (
 from app.services import utility_calc_service as calc
 from app.services import utility_matrix_service as MX
 from app.services import utility_service as S
+from app.services import utility_ev_sync as EVS
 
 
 def _allowed_emails() -> set[str]:
@@ -1260,6 +1262,49 @@ def put_ev(items: list[EvIn], period: str = Query(...), db: Session = Depends(ge
         r.kwh = it.kwh or 0
     db.commit()
     return get_ev(period, db)
+
+
+# ── 充電椿 CPMS 同步（設定頁「同步充電樁」TAB）：預覽 → 確認寫入 ───────────────
+@router.post("/ev/cpms/preview")
+def ev_cpms_preview(period: str = Query(...), db: Session = Depends(get_db),
+                    user: User = Depends(_need("utility_bill_entry", "utility_admin"))):
+    """讀取同步 Server 上已下載的 CPMS CSV（由排程的 sync_tool 負責下載），回傳與現有資料的差異，不寫入。"""
+    period = _period(period)
+    if EVS.is_closed(db, period):
+        raise HTTPException(409, f"{period} 已月結鎖定，無法同步")
+    path = os.environ.get("EV_CPMS_CSV_PATH", r"C:\temp\cpms.csv")
+    if not os.path.isfile(path):
+        raise HTTPException(404, f"找不到 CPMS 檔案：{path}（請先執行 CPMS 下載作業）")
+    with open(path, "rb") as f:
+        raw = f.read()
+    try:
+        daily, skipped = EVS.parse_csv_text(EVS.decode_csv_bytes(raw))
+        file_period = EVS.derive_period(daily.keys())
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    if file_period != period:
+        raise HTTPException(422, f"CPMS 檔案是 {file_period} 的資料，與所選期間 {period} 不符")
+    plan = EVS.build_plan(db, period, daily)
+    plan["skipped"] = skipped
+    plan["daily"] = [{"day": d.isoformat(), "kwh": v} for d, v in sorted(daily.items())]
+    plan["source_path"] = path
+    plan["source_updated_at"] = _dt.fromtimestamp(os.path.getmtime(path)).strftime("%Y-%m-%d %H:%M")
+    return plan
+
+
+@router.post("/ev/cpms/apply")
+def ev_cpms_apply(items: list[EvIn], period: str = Query(...), db: Session = Depends(get_db),
+                  user: User = Depends(_need("utility_bill_entry", "utility_admin"))):
+    """寫入預覽確認過的每日用電量（只寫新增與變更的日期；既有但 CSV 沒有的日期保留）。"""
+    period = _period(period)
+    daily = {}
+    for it in items:
+        if it.day.strftime("%Y-%m") != period:
+            raise HTTPException(422, f"{it.day} 不在 {period}")
+        if it.kwh is not None:
+            daily[it.day] = round(it.kwh, 3)
+    n = EVS.apply_daily(db, period, daily, f"CPMS 同步 {period}", _uname(user))
+    return {"period": period, "written": n}
 
 
 # ── 計算、追溯、驗證 ──────────────────────────────────────────────────────────

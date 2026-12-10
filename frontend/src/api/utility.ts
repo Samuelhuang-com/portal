@@ -57,6 +57,18 @@ export interface BillResp {
 }
 export interface InputField { key: string; label: string; value: number | null; note: string | null; source: ExcelLink | null; updated_by: string | null; default_label?: string | null; is_custom?: boolean }
 export interface InputsResp { period: string; fields: InputField[]; overrides: InputField[]; closed: boolean; ext_prices?: Record<string, number | null> }
+export interface EvCpmsPlan {
+  period: string
+  rows: { day: string; old: number | null; new: number | null; action: string }[]
+  counts: Record<string, number>
+  old_total: number
+  new_total: number
+  days_in_source: number
+  skipped: string[]
+  daily: { day: string; kwh: number }[]
+  source_path: string
+  source_updated_at: string
+}
 export interface EvResp { period: string; rows: { day: string; kwh: number | null; source: ExcelLink | null }[]; total: number; closed: boolean }
 
 export interface CalcNode {
@@ -115,6 +127,8 @@ export const reorderInputItems = (keys: string[]) => put<{ ok: boolean }>('/inpu
 export const addInputItem = (label: string) => post<{ key: string }>('/inputs/items', { label })
 export const fetchEv = (period: string) => g<EvResp>('/ev', { period })
 export const saveEv = (period: string, items: { day: string; kwh: number | null }[]) => put<EvResp>('/ev', items, { period })
+export const previewEvCpms = (period: string) => post<EvCpmsPlan>('/ev/cpms/preview', {}, { period })
+export const applyEvCpms = (period: string, items: { day: string; kwh: number | null }[]) => post<{ period: string; written: number }>('/ev/cpms/apply', items, { period })
 export const fetchCalc = (period: string, group?: string) => g<CalcResp>('/calc', { period, group })
 export const fetchTrace = (period: string, key: string) => g<CalcNode>(`/trace/${encodeURIComponent(key)}`, { period })
 export const fetchVerify = (period: string) => g<VerifyResp>('/verify', { period })

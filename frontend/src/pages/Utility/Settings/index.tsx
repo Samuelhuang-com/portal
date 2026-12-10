@@ -19,6 +19,7 @@ const { Text } = Typography
 const KIND: Record<string, string> = { power: '電錶', water: '水錶', ac_box: '空調箱', tenant_power: '專櫃電', tenant_water: '專櫃水', external: '基地台' }
 
 import TenantMaster from './TenantMaster'
+import EvSync from './EvSync'
 
 export default function UtilitySettingsPage() {
   const ps = useUtilityPeriod()
@@ -35,6 +36,7 @@ export default function UtilitySettingsPage() {
         { key: 'tou', label: '三段式電費單價', children: <TouPrices period={ps.period} /> },
         { key: 'params', label: '計算參數', children: <Params period={ps.period} /> },
         { key: 'files', label: '現行 Excel 檔', children: <Files period={ps.period} /> },
+        { key: 'ev_sync', label: '同步充電樁', children: <EvSync period={ps.period} /> },
         { key: 'audit', label: '異動紀錄', children: <Audit /> },
       ]} />
     </div>

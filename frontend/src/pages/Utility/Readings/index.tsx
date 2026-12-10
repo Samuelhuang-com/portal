@@ -544,6 +544,8 @@ export default function UtilityReadingsPage() {
           <Space wrap style={{ marginBottom: 8 }}>
             <Segmented value={view} onChange={v => setTask(v as TaskType)} options={TASKS} />
           </Space>
+          <Alert type="info" showIcon style={{ marginBottom: 8 }}
+            message="充電椿每月自動抓取 CPMS 數值：同步排程（sync_tool）每日從 CPMS 分析工具下載 CSV，存到同步 Server；到「主檔設定 → 同步充電樁」預覽差異後寫入本頁。以下為每日用電量，合計即當月總度數。" />
           <EvPanel period={ps.period} onDirtyChange={setEvDirty} />
         </Card>
       </div>
