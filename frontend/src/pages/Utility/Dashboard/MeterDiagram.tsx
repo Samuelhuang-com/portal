@@ -88,7 +88,8 @@ export default function MeterDiagram({ byCode, kpi, tenant, kids, onMeter, onTen
 
   const totalsUnsure = pubUnsure || thaiUnsure
 
-  const mof = u('MOF') ?? kpi['bill.kwh'] ?? null
+  // MOF 方框統一顯示台電帳單計費度數（2026-12-11 依 Samuel 指示）；無帳單時才退回 MOF 錶抄表用量
+  const mof = kpi['bill.kwh'] ?? u('MOF') ?? null
   // 商場組成（與後端 f3.mall 相同的校正後數字，逐項列出）
   const pub65 = pub == null ? null : pub * 0.65
   const acb1 = kpi['cal1.ACB1'] ?? null

@@ -74,7 +74,7 @@ export default function UtilityDashboardPage() {
           <Row gutter={[12, 12]} style={{ marginTop: 12 }}>
             <Col xs={24} xl={17}>
               <Card size="small" title="電 — 台電 MOF 以下" extra={<Legend />}>
-                <Tree root={byCode['MOF']} onClick={go}>
+                <Tree root={byCode['MOF'] && { ...byCode['MOF'], usage: k['bill.kwh'] ?? byCode['MOF'].usage }} onClick={go}>
                   <Branch m={byCode['ACB1']} onClick={go} title="商場大錶">
                     <Group title="公共電盤 6 盤（商場 35%・飯店 65%）" items={kids('ACB1', 'public')} onClick={go} />
                     <Group title="基地台" items={kids('ACB1', 'ext')} onClick={go} />
