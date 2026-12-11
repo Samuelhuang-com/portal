@@ -178,7 +178,8 @@ def dashboard(period: str = Query(...), db: Session = Depends(get_db)):
                              "w.bill_total", "claim.water_total", "ext.base_kwh", "ev.kwh", "esg.carbon", "tenant.fee_total")}
     # 2026-12-08 依「電錶架構圖」補齊：ACMP2 拆泰市場／飯店、飯店大錶殘值、商場／飯店總度數（抄表檔公式）
     thai_raw = sum((v(f"usage.{c}") or 0) for c in S.calc.THAI6)
-    kpi.update({k: v(k) for k in ("cal3.ACMP2_THAI", "cal3.ACMP2_HOTEL", "f3.mall", "f3.hotel", "f3.total", "cal1.ACB3", "cal1.ACB1", "pub.total")})
+    kpi.update({k: v(k) for k in ("cal3.ACMP2_THAI", "cal3.ACMP2_HOTEL", "f3.mall", "f3.hotel", "f3.total", "cal1.ACB3", "cal1.ACB1", "pub.total",
+                             "cal2.thai", "cal3.ACMP1", "cal3.01L01", "cal3.03L01")})
     kpi["hotel.residual"] = None if v("usage.ACB3") is None else v("usage.ACB3") - thai_raw   # 飯店大錶度數＝ACB3－泰市場6錶
     kpi["thai6.raw"] = thai_raw
     return {"period": period, "closed": _closed(db, period), "kpi": kpi, "meters": meter_out, "tenant": tenant,
