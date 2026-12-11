@@ -1729,7 +1729,7 @@ def _meter_sheet_data(db: Session, period: str) -> dict:
     matrix = _matrix_out(db, period, "building")
     params = S.get_params(db, period)
     db.commit()
-    out = US.render(nodes, bill, matrix, params)
+    out = US.render(nodes, bill, matrix, params, period=period)
     out["period"] = period
     return out
 
@@ -1751,7 +1751,7 @@ def meter_sheet_export(period: str = Query(...), db: Session = Depends(get_db)):
     wb = Workbook()
     wb.remove(wb.active)
     for name in (US.SHEET_A, US.SHEET_B):
-        ws = wb.create_sheet(name)
+        ws = wb.create_sheet(US.sheet_title(name, period))
         for cell, d in data["sheets"][name].items():
             if d.get("err"):
                 # 依賴缺讀值的公式：不寫公式（Excel 會把空白當 0 算出錯誤數字），改寫出原因

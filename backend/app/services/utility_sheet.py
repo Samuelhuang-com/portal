@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import calendar
 import json
 import re
 from pathlib import Path
@@ -313,7 +314,31 @@ def build_inputs_b(nodes: dict[str, Any], bill_power: dict[str, Any], params: di
     return inp
 
 
-def render(nodes: dict[str, Any], bill_power: dict[str, Any], matrix: dict, params: dict[str, Any]) -> dict[str, Any]:
+def sheet_title(name: str, period: Optional[str]) -> str:
+    """匯出工作表名稱依期間：202610抄錶ACB123 → 202611抄錶ACB123（樣板公式不參照工作表名稱，可安全改名）。"""
+    if not period:
+        return name
+    return name.replace("202610", period.replace("-", "")[:6], 1)
+
+
+def month_texts(period: str) -> dict[str, dict[str, str]]:
+    """樣板中寫死的月份文字（Excel 10 月版）依期間改寫：標題日期、計費區間、電價適用期間。"""
+    y, m = int(period[:4]), int(period[5:7])
+    last = calendar.monthrange(y, m)[1]
+    py, pm = (y, m - 1) if m > 1 else (y - 1, 12)
+    plast = calendar.monthrange(py, pm)[1]
+    a = {"A10": f"{y}/{m}", "A11": f"{py}/{pm}/{plast}"}
+    a.update({c: f"{m}/1-{m}/{last}" for c in ("C25", "C32", "C40", "C48")})
+    b = {"C3": f"商場{m}月份 電費", "I3": f"商場{m}月份 電費"}
+    if m != 10:  # 10 月版的電價說明（10/1~10/15 夏季）保留原文
+        season = "夏季" if 6 <= m <= 9 else "非夏月"
+        tariff = f"{y - 1911}年{m}月\n{season} {m}/1~{m}/{last}"
+        b.update({"C38": tariff, "I38": tariff})
+    return {SHEET_A: a, SHEET_B: b}
+
+
+def render(nodes: dict[str, Any], bill_power: dict[str, Any], matrix: dict, params: dict[str, Any],
+           period: Optional[str] = None) -> dict[str, Any]:
     """回傳兩張表每一格的值（數字或文字）與公式；無法對應的輸入格列在 missing。"""
     a_inputs, a_blanks, unplaced = build_inputs_a(matrix, code_columns_a())
     ratio = params.get("ct_ratio")
@@ -336,6 +361,11 @@ def render(nodes: dict[str, Any], bill_power: dict[str, Any], matrix: dict, para
                 cells[cell] = {"v": None, "f": c.get("f"), "t": None, "err": sh.errors[cell]}
                 continue
             cells[cell] = {"v": vals.get(cell), "f": c.get("f"), "t": c.get("t") if "f" not in c else None}
+        if period:
+            for cell, text in month_texts(period).get(name, {}).items():
+                if cell in cells and cells[cell].get("f") is None:
+                    cells[cell]["t"] = text
+                    cells[cell]["v"] = text
         out["sheets"][name] = cells
         out["missing"][name] = sorted(sh.missing_inputs | sh.blank_inputs | {k for k, v in cells.items() if v.get("missing")})
         out["errors"][name] = sh.errors
