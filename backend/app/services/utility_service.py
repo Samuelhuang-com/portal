@@ -533,6 +533,22 @@ def build_calc_input(db: Session, period: str) -> calc.CalcInput:
     )
 
 
+THAI6_CODES = ["4HEPA", "4HEPB", "4HERD", "4HERE", "B1HELD", "THAI-EXT"]
+THAI6_LABEL = {"THAI-EXT": "泰市場另接"}
+
+
+def thai_formula_note(nodes: dict) -> str | None:
+    """「人工覆寫：泰市場請款度數」的備註：依目前抄錶用量動態組出六分錶加總公式；資料不足時回傳 None。"""
+    parts, total = [], 0.0
+    for c in THAI6_CODES:
+        n = nodes.get(f"usage.{c}")
+        if n is None or n.value is None:
+            return None
+        parts.append(f"{THAI6_LABEL.get(c, c)} {n.value:,.0f}")
+        total += n.value
+    return " + ".join(parts) + f" = {total:,.0f}（泰市場六分錶合計）"
+
+
 def run_calc(db: Session, period: str) -> dict[str, calc.Node]:
     return calc.calculate(build_calc_input(db, period))
 

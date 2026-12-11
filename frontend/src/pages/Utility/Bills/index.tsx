@@ -243,7 +243,6 @@ function InputsForm({ period }: { period: string }) {
         <Button icon={<PlusOutlined />} onClick={() => setAddOpen(true)}>新增項目</Button>
         {!r.closed && <Button type="primary" icon={<SaveOutlined />} disabled={!Object.keys(vals).length} onClick={save}>存檔</Button>}
       </Space>}>
-      <Alert type="info" showIcon style={{ marginBottom: 8 }} message="「人工覆寫」與「人工金額」會直接取代系統計算值，請在備註寫明依據；確認算法後可清空改回系統值。項目名稱與順序為全站共用。「台北市月均溫」為唯讀，由中央氣象署月統計自動抓取（每日排程，亦可按上方按鈕立即抓取）。" />
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={r.fields.map(x => x.key)} strategy={verticalListSortingStrategy}>
           <Table size="small" rowKey="key" pagination={false} dataSource={rows} components={{ body: { row: SortableBodyRow } }} columns={[

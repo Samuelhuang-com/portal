@@ -1119,10 +1119,14 @@ def put_bill(bill_type: str, body: dict[str, Any], period: str = Query(...), db:
 def get_inputs(period: str = Query(...), db: Session = Depends(get_db)):
     period = _period(period)
     rows = {r.key: r for r in db.query(UtilityMonthlyInput).filter(UtilityMonthlyInput.period == period)}
+    try:
+        thai_note = S.thai_formula_note(S.run_calc(db, period))
+    except Exception:  # 計算失敗時退回已存備註
+        thai_note = None
     items = _ensure_input_items(db)
     out = [{"key": it.key, "label": it.label, "default_label": it.default_label, "is_custom": bool(it.is_custom),
             "value": S.f(rows[it.key].value_num) if it.key in rows else None,
-            "note": (rows[it.key].note or S.INPUT_FIELD_NOTES.get(it.key)) if it.key in rows else S.INPUT_FIELD_NOTES.get(it.key),
+            "note": (thai_note if it.key == "override.thai_kwh" and thai_note else None) or ((rows[it.key].note or S.INPUT_FIELD_NOTES.get(it.key)) if it.key in rows else S.INPUT_FIELD_NOTES.get(it.key)),
             "source": _excel_link(rows[it.key].source_ref) if it.key in rows else None,
             "updated_by": rows[it.key].updated_by if it.key in rows else None} for it in items]
     overrides = [{"key": k, "label": f"人工金額：{k.split(':', 1)[1]}", "value": S.f(r.value_num), "note": r.note,
