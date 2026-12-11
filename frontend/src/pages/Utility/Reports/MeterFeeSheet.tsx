@@ -102,14 +102,14 @@ export default function MeterFeeSheet({ period }: { period: string }) {
         <Button icon={<DownloadOutlined />} loading={exporting} onClick={doExport}>匯出 .xlsx（抄錶 ACB123＋分攤計價表）</Button>
         {missingCount > 0 && <Text type="secondary" style={{ fontSize: 12 }}>尚有 {missingCount} 格未對應，請補 Portal 資料</Text>}
       </Space>
-      <Text strong style={{ color: BRAND }}>一、抄錶 ACB123（Sheet：{SHEET_A}）</Text>
+      <Text strong style={{ color: BRAND }}>一、抄錶 ACB123（Sheet：{period.replace('-', '')}抄錶ACB123）</Text>
       <div style={{ marginTop: 8 }}>
         <SheetGrid cells={data.sheets[SHEET_A] ?? {}} firstCol={1} lastCol={60} lastRow={49} hiddenRows={[17, 18, 19, 20, 21, 22]} />
       </div>
       <Text type="secondary" style={{ fontSize: 12 }}>
         抄表數值來自 Portal 抄表工作台（全棟）。Excel 的 #REF! 已改為正確參照；水錶欄（BA～BH）已接入 Portal 水錶抄表。
       </Text>
-      <Text strong style={{ color: BRAND, display: 'block', marginTop: 24 }}>二、分攤計價表（Sheet：{SHEET_B}）</Text>
+      <Text strong style={{ color: BRAND, display: 'block', marginTop: 24 }}>二、分攤計價表（Sheet：{period.replace('-', '')}分攤計價表）</Text>
       <div style={{ marginTop: 8 }}>
         <SheetGrid cells={data.sheets[SHEET_B] ?? {}} firstCol={2} lastCol={25} lastRow={57} />
       </div>

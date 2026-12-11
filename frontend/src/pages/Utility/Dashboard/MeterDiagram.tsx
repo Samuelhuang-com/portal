@@ -1,13 +1,13 @@
 /**
- * 電表架構圖（2026-12-09 依附圖重繪，保留圓形版型；2026-12-11 加入待確認標記）。
+ * 電表架構圖（2026-12-09 依附圖重繪；2026-12-11 依會議紀要與 Samuel 指示修正）。
+ * 數字以校正後為準：ACB1／CAM／ACB2／ACB3 採第一段校正（calibrated），ACMP1／01L01／03L01／ACMP2 採第三段校正，
+ * 泰市場 6 錶為原值，合計採第二段校正（cal2.thai）。公共電盤六表採原值，依 35% 商場／65% 飯店分攤。
  * 數字全部來自 /utility/dashboard 的 kpi 與 meters；點錶可前往抄表工作台。
- * 配置寫死在這裡只是版面座標，錶的歸屬仍以後端主檔為準。
  *
- * 紅色「?」＝數字待確認（不影響其他數字）：
- *  1. 公共用電：參考圖數字 10,318.3 與公共電盤 6 錶合計不符時標示。
- *  2. 泰市場空調 ACMP2×10%：與 ACMP2 原值的 10% 不符時標示（校正後的值會與原值不同，屬正常，但需人工確認）。
- *  3. 泰市場 6 錶：分組尚未由使用者確認，一律標示。
- *  4. 商場／飯店總度數、差額：其輸入項目任一待確認即標示。
+ * 紅色「?」＝仍待確認的數字：
+ *  1. 公共電盤：六表原值合計與系統 pub.total 不一致時。
+ *  2. 泰市場空調 ACMP2×10%：校正後值缺漏時。
+ *  3. 商場／飯店總度數與差額：其輸入任一待確認時。
  */
 import type { DashMeter, DashboardResp } from '@/api/utility'
 import { fmt } from '../common'
@@ -26,8 +26,6 @@ interface Props {
 const RED = '#d4142a', GREEN = '#4f7a2e', BLUE = '#1f3fd1', ORANGE = '#c25b12', BLACK = '#111'
 
 const PUBLIC6 = ['B1TEL', 'B4FP', 'B4CW', 'B4CP', 'B4RW', 'B1CS']
-/** 參考圖（Excel）上的公共用電合計，用來比對後端 pub.total；確認後可改為 null 以停用比對。 */
-const PUB_REF_TOTAL = 10318.3
 
 function Q() {
   return <tspan fill={RED} fontWeight={700} dx={4}>?</tspan>
@@ -50,33 +48,48 @@ function Node({ x, y, w = 130, h = 50, label, value, color = BLACK, dashed, onCl
   )
 }
 
+/** 無圈的文字標籤（用於不需要圓圈的錶：ACMP1、ACMP2、11 個空調箱、泰市場空調、01L01、03L01）。 */
+function Lbl({ x, y, text, value, color = BLUE, uncertain, onClick, tip }: {
+  x: number; y: number; text: string; value: string; color?: string
+  uncertain?: boolean; onClick?: () => void; tip?: string
+}) {
+  return (
+    <g onClick={onClick} style={{ cursor: onClick ? 'pointer' : 'default' }}>
+      {tip && <title>{tip}</title>}
+      <text x={x} y={y} textAnchor="middle" fontSize={13} fill={color}>
+        <tspan fontWeight={600}>{text}</tspan>{'　'}{value}{uncertain && <Q />}
+      </text>
+    </g>
+  )
+}
+
 export default function MeterDiagram({ byCode, kpi, tenant, kids, onMeter, onTenant }: Props) {
   const u = (code: string) => byCode[code]?.usage ?? null
+  /** 校正後度數：後端 calibrated（第一段 cal1、第三段 cal3）；沒有校正值時退回原值。 */
+  const c = (code: string) => byCode[code]?.calibrated ?? byCode[code]?.usage ?? null
   const s = (items: DashMeter[]) => (items.length ? items.reduce((a, b) => a + (b.usage ?? 0), 0) : null)
   const m = (code: string) => (byCode[code] ? () => onMeter(byCode[code]) : undefined)
   const f = (x?: number | null) => fmt(x ?? null, 1)
   const pub = kpi['pub.total'] ?? null
   const pubMall = pub == null ? null : pub * 0.35
+  const pubHotel = pub == null ? null : pub * 0.65
   const ext = s(kids('ACB1', 'ext'))
   const airBox = s(kids('ACMP1', 'acbox'))
 
   // ── 待確認判斷 ──
-  const pubMeters = PUBLIC6.map(c => byCode[c]).filter((x): x is DashMeter => Boolean(x))
+  const pubMeters = PUBLIC6.map(code => byCode[code]).filter((x): x is DashMeter => Boolean(x))
   const pubSix = pubMeters.length === PUBLIC6.length ? s(pubMeters) : null
   const pubUnsure = pub == null || pubSix == null || Math.abs(pub - pubSix) > 0.05
-    || (PUB_REF_TOTAL != null && Math.abs(pub - PUB_REF_TOTAL) > 0.05)
-  const pubTip = `公共電盤 6 錶合計 ${f(pubSix)}；參考圖 ${f(PUB_REF_TOTAL)}；系統 pub.total ${f(pub)}`
+  const pubTip = `公共電盤 6 錶原值合計 ${f(pubSix)}；商場 35% ${f(pubMall)}、飯店 65% ${f(pubHotel)}`
 
-  const acmp2 = u('ACMP2')
-  const thai = kpi['cal3.ACMP2_THAI'] ?? null
-  const thaiUnsure = thai == null || acmp2 == null || Math.abs(thai - acmp2 * 0.1) > 0.05
-  const thaiTip = `ACMP2 原值 ${f(acmp2)} 的 10% ＝ ${f(acmp2 == null ? null : acmp2 * 0.1)}；系統值（校正後）${f(thai)}`
+  const thaiAc = kpi['cal3.ACMP2_THAI'] ?? null
+  const thaiUnsure = thaiAc == null
+  const thaiTip = `泰市場空調 ＝ ACMP2 原值的 10% ＋ 第三段校正差 ＝ ${f(thaiAc)}`
 
-  const thai6Unsure = true // 泰市場 6 錶分組尚待確認
-  const totalsUnsure = pubUnsure || thaiUnsure || thai6Unsure
+  const totalsUnsure = pubUnsure || thaiUnsure
 
   const mof = u('MOF') ?? kpi['bill.kwh'] ?? null
-  // 商場組成（與後端 f3.mall 相同的校正後數字，逐項列出，確認 01L01／03L01 確實計入）
+  // 商場組成（與後端 f3.mall 相同的校正後數字，逐項列出）
   const pub65 = pub == null ? null : pub * 0.65
   const acb1 = kpi['cal1.ACB1'] ?? null
   const acb1Net = acb1 == null || pub65 == null ? null : acb1 - pub65
@@ -94,60 +107,62 @@ export default function MeterDiagram({ byCode, kpi, tenant, kids, onMeter, onTen
       {/* 外圈 */}
       <ellipse cx={500} cy={420} rx={440} ry={320} fill="none" stroke={RED} strokeWidth={4} />
       {/* 總空調 CAM / ACB2 */}
-      <ellipse cx={500} cy={215} rx={265} ry={110} fill="none" stroke={RED} strokeWidth={3} />
+      <ellipse cx={500} cy={215} rx={265} ry={110} fill="none" stroke={BLUE} strokeWidth={3} />
       <text x={500} y={140} textAnchor="middle" fontSize={20} fontWeight={700} fill={RED}>總空調 CAM ／ ACB2</text>
-      <text x={500} y={162} textAnchor="middle" fontSize={14} fill="#222">CAM {f(u('CAM'))}　｜　ACB2 {f(u('ACB2'))}</text>
+      <text x={500} y={162} textAnchor="middle" fontSize={14} fill="#222">CAM {f(c('CAM'))}　｜　ACB2 {f(c('ACB2'))}</text>
       {/* 商場 / 飯店 分界線 */}
       <line x1={500} y1={100} x2={500} y2={740} stroke={BLACK} strokeWidth={3} />
-      <Node x={320} y={205} w={170} label="商場空調 ACMP1" value={f(u('ACMP1'))} color={BLUE} onClick={m('ACMP1')} />
-      <Node x={680} y={205} w={170} label="飯店空調 ACMP2" value={f(acmp2)} color={BLUE} onClick={m('ACMP2')} />
-      <Node x={320} y={278} w={150} h={56} label="商場11個空調箱" value={f(airBox)} color={BLUE} dashed />
-      <Node x={680} y={278} w={170} h={56} label="泰市場空調 ACMP2×10%" value={f(thai)} color={BLUE} dashed
-        uncertain={thaiUnsure} tip={thaiTip} />
-      {/* 01L01／03L01：紅箭頭指向商場側，表示計入商場總度數 */}
-      <line x1={500} y1={236} x2={418} y2={236} stroke={RED} strokeWidth={2.5} />
-      <polygon points="410,236 422,231 422,241" fill={RED} />
-      <text x={456} y={228} textAnchor="middle" fontSize={13} fill={BLUE}>01L01 {f(u('01L01'))}</text>
-      <line x1={500} y1={300} x2={418} y2={300} stroke={RED} strokeWidth={2.5} />
-      <polygon points="410,300 422,295 422,305" fill={RED} />
-      <text x={456} y={292} textAnchor="middle" fontSize={13} fill={BLUE}>03L01 {f(u('03L01'))}</text>
+
+      {/* 商場側（無圈標籤） */}
+      <Lbl x={375} y={196} text="商場空調 ACMP1" value={f(c('ACMP1'))} onClick={m('ACMP1')} />
+      <Lbl x={375} y={224} text="商場11個空調箱" value={f(airBox)} />
+      <Lbl x={375} y={252} text="01L01" value={f(c('01L01'))} onClick={m('01L01')} />
+      <Lbl x={375} y={280} text="03L01" value={f(c('03L01'))} onClick={m('03L01')} />
+
+      {/* 飯店側（無圈標籤） */}
+      <Lbl x={625} y={196} text="飯店空調 ACMP2" value={f(c('ACMP2'))} onClick={m('ACMP2')} />
+      <Lbl x={625} y={224} text="泰市場空調 ACMP2×10%" value={f(thaiAc)} uncertain={thaiUnsure} tip={thaiTip} />
+
       {/* 商場錶 ACB1 */}
       <text x={240} y={385} textAnchor="middle" fontSize={24} fontWeight={700} fill={GREEN}>商場錶 ACB1</text>
-      <text x={240} y={408} textAnchor="middle" fontSize={14} fill="#222">{f(u('ACB1'))}</text>
-      <Node x={220} y={456} w={230} label="公區用電（公共電盤 商場35%）" value={f(pubMall)} color={GREEN}
+      <text x={240} y={408} textAnchor="middle" fontSize={14} fill="#222">{f(c('ACB1'))}</text>
+      <Node x={250} y={456} w={210} label="公共電盤 商場35%" value={f(pubMall)} color={GREEN}
         uncertain={pubUnsure} tip={pubTip} />
-      <Node x={220} y={516} w={230} label="基地台" value={f(ext)} color={GREEN} />
-      <Node x={220} y={576} w={230} label="充電樁" value={f(kpi['ev.kwh'])} color={GREEN} onClick={() => undefined} />
-      {/* 專櫃（商場錶下方區域） */}
-      <line x1={70} y1={622} x2={500} y2={622} stroke={GREEN} strokeWidth={2.5} strokeDasharray="10 6" />
-      <Node x={300} y={668} w={200} h={56} label="各專櫃小電錶＋緊急電錶＋餐車電錶" value={f(tenant.power_kwh)} color={GREEN} onClick={onTenant} />
-      {/* 公共電盤 6 盤 */}
+      <Node x={250} y={516} w={210} label="基地台" value={f(ext)} color={GREEN} />
+      <Node x={250} y={576} w={210} label="充電樁" value={f(kpi['ev.kwh'])} color={GREEN} onClick={() => undefined} />
+      {/* 專櫃：不計入商場總度數（虛線） */}
+      <Node x={360} y={640} w={220} h={50} label="各專櫃小電錶＋緊急電錶＋餐車電錶" value={f(tenant.power_kwh)} color={GREEN}
+        dashed onClick={onTenant} />
+      {/* 公共電盤 6 盤（原值） */}
       <rect x={20} y={640} width={160} height={150} fill="#fff" stroke="#888" />
-      <text x={100} y={658} textAnchor="middle" fontSize={12} fontWeight={600} fill="#333">公共設備用電 6 個錶</text>
-      {PUBLIC6.map((c, i) => (
-        <text key={c} x={28} y={678 + i * 18} fontSize={12} fill="#333" onClick={m(c)} style={{ cursor: byCode[c] ? 'pointer' : 'default' }}>
-          {c} {f(u(c))}
+      <text x={100} y={658} textAnchor="middle" fontSize={12} fontWeight={600} fill="#333">公共裝置用電六個表</text>
+      {PUBLIC6.map((code, i) => (
+        <text key={code} x={28} y={678 + i * 18} fontSize={12} fill="#333" onClick={m(code)} style={{ cursor: byCode[code] ? 'pointer' : 'default' }}>
+          {code} {f(u(code))}
         </text>
       ))}
-      <text x={100} y={790} textAnchor="middle" fontSize={11} fill={GREEN}>商場35%＋飯店65%</text>
-      <line x1={180} y1={760} x2={440} y2={600} stroke={GREEN} strokeWidth={2.5} strokeDasharray="10 6" />
+      <text x={100} y={790} textAnchor="middle" fontSize={11} fill={GREEN}>
+        合計 {f(pub)}：商場35%＋飯店65%{pubUnsure && <Q />}
+      </text>
+
       {/* 飯店錶 ACB3 */}
       <text x={800} y={330} textAnchor="middle" fontSize={24} fontWeight={700} fill={BLACK}>飯店錶 ACB3</text>
-      <text x={800} y={352} textAnchor="middle" fontSize={14} fill="#222">{f(u('ACB3'))}</text>
-      <Node x={800} y={408} w={250} h={56} label="飯店大錶度數（客房・酒吧宴會廳・大廳・行政辦公室）" value={f(kpi['hotel.residual'])} />
-      {/* 泰市場 6 錶 */}
-      <text x={700} y={456} textAnchor="middle" fontSize={13} fontWeight={600} fill={ORANGE}>
-        泰市場 6 錶（分組待確認）<tspan fill={RED} fontWeight={700} dx={4}>?</tspan>
+      <text x={800} y={352} textAnchor="middle" fontSize={14} fill="#222">{f(c('ACB3'))}</text>
+      <Node x={760} y={410} w={320} h={56} label="飯店大錶度數（客房・酒吧宴會廳・大廳・行政辦公室）" value={f(kpi['hotel.residual'])} />
+      {/* 泰市場 6 錶（原值；合計採校正後） */}
+      <text x={670} y={456} textAnchor="middle" fontSize={13} fontWeight={600} fill={ORANGE}>
+        泰市場 6 錶（原值）　校正後合計 {f(kpi['cal2.thai'])}
       </text>
-      <Node x={640} y={492} w={112} label="4HEPA 泰市場" value={f(u('4HEPA'))} color={ORANGE} onClick={m('4HEPA')} />
-      <Node x={760} y={492} w={112} label="4HERE 泰市場" value={f(u('4HERE'))} color={ORANGE} onClick={m('4HERE')} />
-      <Node x={640} y={552} w={112} label="4HEPB 外場" value={f(u('4HEPB'))} color={ORANGE} onClick={m('4HEPB')} />
-      <Node x={760} y={552} w={112} label="B1HELD 點心房" value={f(u('B1HELD'))} color={ORANGE} onClick={m('B1HELD')} />
-      <Node x={640} y={612} w={112} label="4HERD 廚房內場" value={f(u('4HERD'))} color={ORANGE} onClick={m('4HERD')} />
-      <Node x={760} y={612} w={112} label="THAI-EXT 廚房" value={f(u('THAI-EXT'))} color={ORANGE} onClick={m('THAI-EXT')} />
+      <Node x={610} y={492} w={112} label="4HEPA 泰市場" value={f(u('4HEPA'))} color={ORANGE} onClick={m('4HEPA')} />
+      <Node x={730} y={492} w={112} label="4HERE 泰市場" value={f(u('4HERE'))} color={ORANGE} onClick={m('4HERE')} />
+      <Node x={610} y={552} w={112} label="4HEPB 外場" value={f(u('4HEPB'))} color={ORANGE} onClick={m('4HEPB')} />
+      <Node x={730} y={552} w={112} label="B1HELD 點心房" value={f(u('B1HELD'))} color={ORANGE} onClick={m('B1HELD')} />
+      <Node x={610} y={612} w={112} label="4HERD 廚房內場" value={f(u('4HERD'))} color={ORANGE} onClick={m('4HERD')} />
+      <Node x={730} y={612} w={112} label="THAI-EXT 廚房" value={f(u('THAI-EXT'))} color={ORANGE} onClick={m('THAI-EXT')} />
       {/* 飯店四樓 */}
-      <Node x={900} y={492} w={112} label="4AHR 宴會廳" value={f(u('4AHR'))} onClick={m('4AHR')} />
-      <Node x={900} y={552} w={112} label="4HARF 戶外花園" value={f(u('4HARF'))} onClick={m('4HARF')} />
+      <Node x={850} y={488} w={100} h={50} label="4AHR 宴會廳" value={f(u('4AHR'))} onClick={m('4AHR')} />
+      <Node x={850} y={548} w={100} h={50} label="4HARF 戶外花園" value={f(u('4HARF'))} onClick={m('4HARF')} />
+
       {/* 公式與總計 */}
       <text x={20} y={815} fontSize={14} fill="#222">
         商場總度數 ＝ [ACB1 − 公共65%] ＋ [ACMP1 ＋ 01L01 ＋ 03L01 ＋ 泰市場6錶 ＋ ACMP2×10%] ＝ {f(kpi['f3.mall'])}
@@ -163,7 +178,9 @@ export default function MeterDiagram({ byCode, kpi, tenant, kids, onMeter, onTen
       <text x={20} y={890} fontSize={14} fill="#222">
         差額（MOF − 商場 − 飯店）＝ {f(gap)}{totalsUnsure && <Q />}
       </text>
-      <text x={20} y={915} fontSize={12} fill={RED}>紅色「?」＝數字待確認；不確定的數字已標示，其餘數字不受影響。</text>
+      <text x={20} y={915} fontSize={12} fill={RED}>紅色「?」＝數字待確認。數字以校正後為準；泰市場 6 錶的分錶為原值，合計為校正後。</text>
+
+      {/* 商場組成（校正後） */}
       <text x={20} y={945} fontSize={13} fill="#222">
         商場組成（校正後）：ACB1−公共65% {f(acb1Net)} ＋ ACMP1 {f(kpi['cal3.ACMP1'])} ＋ 01L01 {f(kpi['cal3.01L01'])} ＋ 03L01 {f(kpi['cal3.03L01'])}
       </text>
