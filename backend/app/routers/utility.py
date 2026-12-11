@@ -180,7 +180,9 @@ def dashboard(period: str = Query(...), db: Session = Depends(get_db)):
     thai_raw = sum((v(f"usage.{c}") or 0) for c in S.calc.THAI6)
     kpi.update({k: v(k) for k in ("cal3.ACMP2_THAI", "cal3.ACMP2_HOTEL", "f3.mall", "f3.hotel", "f3.total", "cal1.ACB3", "cal1.ACB1", "pub.total",
                              "cal2.thai", "cal3.ACMP1", "cal3.01L01", "cal3.03L01")})
-    kpi["hotel.residual"] = None if v("usage.ACB3") is None else v("usage.ACB3") - thai_raw   # 飯店大錶度數＝ACB3－泰市場6錶
+    # 飯店大錶度數＝ACB3－泰市場6錶（校正後；2026-12-11 改為校正後數字，與 f3.hotel 一致）
+    kpi["hotel.residual"] = (None if v("cal1.ACB3") is None or v("cal2.thai") is None
+                             else v("cal1.ACB3") - v("cal2.thai"))
     kpi["thai6.raw"] = thai_raw
     return {"period": period, "closed": _closed(db, period), "kpi": kpi, "meters": meter_out, "tenant": tenant,
             "sum_checks": checks, "tasks": _task_summary(db, period)}

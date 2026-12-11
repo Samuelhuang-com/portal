@@ -101,7 +101,7 @@ export default function UtilityDashboardPage() {
                     )}
                   </Branch>
                   <Branch m={byCode['ACB3']} onClick={go} title="飯店大錶">
-                    <Group title="泰市場 6 分錶" items={kids('ACB3', 'thai6')} onClick={go} />
+                    <Group title={`泰市場 6 分錶（校正後合計 ${fmt(k['cal2.thai'], 1)}）`} items={kids('ACB3', 'thai6')} onClick={go} />
                     <Virtual title="飯店大錶度數（客房・酒吧宴會廳・大廳・行政辦公室）＝ACB3－泰市場6錶" value={k['hotel.residual']} unit="度" onClick={() => undefined} />
                     <Group title="飯店四樓（4AHR 宴會廳・4HARF 戶外花園）" items={kids('ACB3', 'hotel_sub')} onClick={go} />
                   </Branch>
@@ -178,7 +178,8 @@ function MeterBox({ m, onClick, small }: { m: DashMeter; onClick: (m: DashMeter)
       }}>
         <div style={{ fontWeight: 600, fontSize: small ? 12 : 13, color: BRAND }}>{m.code}</div>
         {!small && <div style={{ fontSize: 11, color: '#666', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 150 }}>{m.name}</div>}
-        <div style={{ fontSize: 12 }}>{fmt(m.usage, 1)}</div>
+        {/* 2026-12-11：顯示校正後度數（有校正值時）；原值見提示 */}
+        <div style={{ fontSize: 12 }}>{fmt(m.calibrated ?? m.usage, 1)}{m.calibrated !== null && m.calibrated !== undefined && <span style={{ fontSize: 10, color: '#888' }}>　校正後</span>}</div>
       </div>
     </Tooltip>
   )
