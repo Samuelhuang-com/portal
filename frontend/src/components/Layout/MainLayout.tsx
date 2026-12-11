@@ -5,6 +5,7 @@
  */
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import CycleCompanySwitcher from './CycleCompanySwitcher'
+import HeaderWeather from './HeaderWeather'
 import { Layout, Menu, Typography, Avatar, Dropdown, Space, theme, Skeleton, Modal, Button, Form, Input, Alert } from 'antd'
 import ChangePasswordModal from '@/components/ChangePasswordModal'
 import { useIdleTimeout } from '@/hooks/useIdleTimeout'
@@ -1449,6 +1450,8 @@ export default function MainLayout() {
           >
             {collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
           </div>
+
+          <HeaderWeather />
 
           {location.pathname.startsWith('/cycle-purchase') && <CycleCompanySwitcher />}
 

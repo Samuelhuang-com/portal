@@ -52,3 +52,11 @@ body {
 .bill-amount-ok .ant-input-number:hover {
   border: 2px solid #52c41a !important;
 }
+
+/* 唯讀數值（如台北市月均溫）：字色正常，不套灰色 disabled 字色 */
+.readonly-value .ant-input-number-input,
+.readonly-value .ant-input-number-disabled .ant-input-number-input {
+  color: #000000d9 !important;
+  -webkit-text-fill-color: #000000d9 !important;
+}
+

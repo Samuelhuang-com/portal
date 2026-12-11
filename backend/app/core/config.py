@@ -7,6 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     EV_CPMS_CSV_PATH: str = r"C:\temp\cpms.csv"  # 充電椿 CPMS 同步：sync_tool 下載後的 CSV 路徑
+    CWA_API_KEY: str = ""  # 中央氣象署開放資料平台授權碼（O-A0003-001 實測溫度）；只放 .env，不寫入程式
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

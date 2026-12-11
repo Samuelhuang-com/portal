@@ -13,7 +13,7 @@ import {
 import { SortableContext, useSortable, verticalListSortingStrategy, arrayMove } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import {
-  addInputItem, errMsg, fetchBill, fetchInputs, reorderInputItems, renameInputItem, saveBill, saveInputs, type BillResp, type InputsResp,
+  addInputItem, errMsg, fetchBill, fetchInputs, reorderInputItems, renameInputItem, saveBill, saveInputs, syncAvgTemp, type BillResp, type InputsResp,
 } from '@/api/utility'
 import { ExcelRefTag, UtilityHeader, fmt, useUtilityPeriod } from '../common'
 import { checkBilledKwh, checkPowerBillAmount } from './billCheck'
@@ -199,6 +199,7 @@ function InputsForm({ period }: { period: string }) {
   const [vals, setVals] = useState<Record<string, number | null>>({})
   const [addOpen, setAddOpen] = useState(false)
   const [addLabel, setAddLabel] = useState('')
+  const [syncing, setSyncing] = useState(false)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
   const load = () => fetchInputs(period).then(x => { setR(x); setVals({}) }).catch(e => message.error(errMsg(e, '讀取失敗')))
   // 更名、排序、新增後只重新抓項目，不清掉尚未存檔的數值
@@ -226,6 +227,11 @@ function InputsForm({ period }: { period: string }) {
     try { await addInputItem(t); setAddOpen(false); setAddLabel(''); await refresh(); message.success('已新增項目') }
     catch (err) { message.error(errMsg(err, '新增失敗')) }
   }
+  const syncTemp = async () => {
+    setSyncing(true)
+    try { const x = await syncAvgTemp(period); setR(x); message.success('已抓取臺北月均溫') }
+    catch (e) { message.error(errMsg(e, '抓取失敗')) } finally { setSyncing(false) }
+  }
   const save = async () => {
     try { const x = await saveInputs(period, Object.entries(vals).map(([key, value]) => ({ key, value }))); setR(x); setVals({}); message.success('已存檔') }
     catch (e) { message.error(errMsg(e, '存檔失敗')) }
@@ -233,10 +239,11 @@ function InputsForm({ period }: { period: string }) {
   return (
     <Card size="small" title="營業資料、人工值與覆寫"
       extra={<Space>
+        <Button loading={syncing} onClick={syncTemp}>抓取臺北月均溫（CWA）</Button>
         <Button icon={<PlusOutlined />} onClick={() => setAddOpen(true)}>新增項目</Button>
         {!r.closed && <Button type="primary" icon={<SaveOutlined />} disabled={!Object.keys(vals).length} onClick={save}>存檔</Button>}
       </Space>}>
-      <Alert type="info" showIcon style={{ marginBottom: 8 }} message="「人工覆寫」與「人工金額」會直接取代系統計算值，請在備註寫明依據；確認算法後可清空改回系統值。項目名稱與順序為全站共用。" />
+      <Alert type="info" showIcon style={{ marginBottom: 8 }} message="「人工覆寫」與「人工金額」會直接取代系統計算值，請在備註寫明依據；確認算法後可清空改回系統值。項目名稱與順序為全站共用。「台北市月均溫」為唯讀，由中央氣象署月統計自動抓取（每日排程，亦可按上方按鈕立即抓取）。" />
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={r.fields.map(x => x.key)} strategy={verticalListSortingStrategy}>
           <Table size="small" rowKey="key" pagination={false} dataSource={rows} components={{ body: { row: SortableBodyRow } }} columns={[
@@ -246,7 +253,9 @@ function InputsForm({ period }: { period: string }) {
                 {x.is_custom && <Tag color="blue" style={{ marginLeft: 6 }}>自訂</Tag>}
                 <div><Text type="secondary" style={{ fontSize: 11 }}>{x.key}</Text></div>
               </div> },
-            { title: '數值', dataIndex: 'value', width: 180, render: (v, x) => <InputNumber disabled={r.closed} style={{ width: '100%' }}
+            { title: '數值', dataIndex: 'value', width: 180, render: (v, x) => x.key === 'avg_temp'
+                ? <span className="readonly-value"><InputNumber disabled style={{ width: '100%' }} value={v} /></span>
+                : <InputNumber disabled={r.closed} style={{ width: '100%' }}
                 value={x.key in vals ? vals[x.key] : v} onChange={n => setVals({ ...vals, [x.key]: n === null ? null : Number(n) })} /> },
             { title: '來源', dataIndex: 'source', width: 90, render: s => <ExcelRefTag link={s} /> },
             { title: '備註', dataIndex: 'note', render: t => <Text type="secondary" style={{ fontSize: 12 }}>{t ?? ''}</Text> },

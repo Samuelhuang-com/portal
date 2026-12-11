@@ -85,6 +85,24 @@ INPUT_FIELDS: list[tuple[str, str]] = [
     ("override.thai_kwh", "人工覆寫：泰市場請款度數（② K30）"),
 ]
 
+# 「營業與其他資料」各項目的預設說明（備註欄未填時顯示；使用者填寫的備註優先）
+INPUT_FIELD_NOTES: dict[str, str] = {
+    "revenue_actual": "商場當月實際營業額（未稅），手動輸入。",
+    "revenue_budget": "商場當月營業額預算（未稅），手動輸入。",
+    "chiller_fee": "空調冰水主機當月收費（未稅），手動輸入。",
+    "tenant_power_fee_reported": "營業回報的專櫃電費收費金額，手動輸入。",
+    "tenant_water_fee_reported": "營業回報的專櫃水費收費金額，手動輸入。",
+    "power_budget": "當月電費預算，手動輸入。",
+    "water_budget": "當月水費預算，手動輸入。",
+    "hotel_revenue": "飯店當月營收，手動輸入。",
+    "occupancy": "飯店當月住房率，手動輸入。",
+    "invoice_count": "當月發票張數，手動輸入。",
+    "avg_temp": "臺北平均溫度（℃），由中央氣象署月統計「臺北」列自動抓取，唯讀。",
+    "thai_other_fee": "泰市場其他收費，對應電費分析 O79 格；來源與公式待確認。",
+    "ev_half_year_before": "充電樁本半年度（本月以前）收費合計（元），由充電樁每日資料加總。",
+    "override.thai_kwh": "泰市場請款度數的人工覆寫（對應 ② K30）；填值會取代系統計算值。",
+}
+
 POWER_BILL_FIELDS = [
     ("mof_kwh", "MOF 度數（台電）"), ("basic_fee", "基本電費（含稅）"), ("pf_adjust", "功率因數調整費"),
     ("price_adjust", "電價調整金額"), ("outage_deduct", "停電扣減"), ("ebill_deduct", "電子帳單扣減"),

@@ -122,6 +122,7 @@ export const fetchBill = (type: 'power' | 'water', period: string) => g<BillResp
 export const saveBill = (type: 'power' | 'water', period: string, body: Record<string, any>) => put<BillResp>(`/bills/${type}`, body, { period })
 export const fetchInputs = (period: string) => g<InputsResp>('/inputs', { period })
 export const saveInputs = (period: string, items: { key: string; value: number | null; note?: string | null }[]) => put<InputsResp>('/inputs', items, { period })
+export const syncAvgTemp = (period: string) => post<InputsResp>('/inputs/avg-temp/sync', {}, { period })
 export const renameInputItem = (key: string, label: string) => patch<{ ok: boolean }>(`/inputs/items/${encodeURIComponent(key)}`, { label })
 export const reorderInputItems = (keys: string[]) => put<{ ok: boolean }>('/inputs/items/order', { keys })
 export const addInputItem = (label: string) => post<{ key: string }>('/inputs/items', { label })

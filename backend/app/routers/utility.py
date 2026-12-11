@@ -34,6 +34,7 @@ from app.models.utility import (
 from app.services import utility_calc_service as calc
 from app.services import utility_matrix_service as MX
 from app.services import utility_service as S
+from app.services import utility_cwa_temp as UTS
 from app.services import utility_ev_sync as EVS
 
 
@@ -1121,7 +1122,7 @@ def get_inputs(period: str = Query(...), db: Session = Depends(get_db)):
     items = _ensure_input_items(db)
     out = [{"key": it.key, "label": it.label, "default_label": it.default_label, "is_custom": bool(it.is_custom),
             "value": S.f(rows[it.key].value_num) if it.key in rows else None,
-            "note": rows[it.key].note if it.key in rows else None,
+            "note": (rows[it.key].note or S.INPUT_FIELD_NOTES.get(it.key)) if it.key in rows else S.INPUT_FIELD_NOTES.get(it.key),
             "source": _excel_link(rows[it.key].source_ref) if it.key in rows else None,
             "updated_by": rows[it.key].updated_by if it.key in rows else None} for it in items]
     overrides = [{"key": k, "label": f"人工金額：{k.split(':', 1)[1]}", "value": S.f(r.value_num), "note": r.note,
@@ -1144,6 +1145,8 @@ def put_inputs(items: list[InputIn], period: str = Query(...), db: Session = Dep
     _guard_open(db, period)
     valid = {k for k, _ in S.INPUT_FIELDS} | {r.key for r in db.query(UtilityInputItem).all()}
     for it in items:
+        if it.key == "avg_temp":
+            raise HTTPException(422, "台北市月均溫由中央氣象署自動抓取，不可手動修改")
         if it.key not in valid and not it.key.startswith(("tenant_fee_override:", "ext_price:")):
             raise HTTPException(422, f"不認得的欄位：{it.key}")
         r = db.query(UtilityMonthlyInput).filter(UtilityMonthlyInput.period == period, UtilityMonthlyInput.key == it.key).first()
@@ -1155,6 +1158,19 @@ def put_inputs(items: list[InputIn], period: str = Query(...), db: Session = Dep
             r.source_ref = "Portal 輸入"
         r.value_num, r.note, r.updated_by = it.value, it.note, _uname(user)
     db.commit()
+    return get_inputs(period, db)
+
+
+@router.post("/inputs/avg-temp/sync")
+def sync_avg_temp(period: str = Query(...), db: Session = Depends(get_db),
+                  user: User = Depends(_need("utility_bill_entry", "utility_admin"))):
+    """立即向中央氣象署抓取該月臺北平均溫度並寫入（唯讀欄位的唯一寫入途徑）。"""
+    period = _period(period)
+    _guard_open(db, period)
+    try:
+        UTS.sync_period(db, period, user=_uname(user))
+    except Exception as exc:
+        raise HTTPException(502, f"氣象署抓取失敗：{exc}")
     return get_inputs(period, db)
 
 

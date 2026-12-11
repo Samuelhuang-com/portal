@@ -1329,6 +1329,7 @@ _SINGLE_MODULE_MAP: dict[str, tuple[str, str]] = {
     "商場工務報修":       ("app.services.luqun_repair_sync",             "sync_from_ragic"),
     "保全巡檢":          ("app.services.security_patrol_sync",          "sync_all"),
     "充電樁CPMS":        ("app.services.ev_cpms_sync",                  "sync_from_cpms"),
+    "台北月均溫CWA":     ("app.services.utility_cwa_temp",              "sync_from_cwa"),
     "商場工務巡檢":       ("app.services.mall_facility_inspection_sync", "sync_all"),
     "飯店每日巡檢":       ("app.services.hotel_daily_inspection_sync",   "sync_all"),
     "每日數值登錄":       ("app.services.hotel_meter_readings_sync",     "sync_all"),
@@ -2075,12 +2076,14 @@ app.add_middleware(AuditMiddleware)
 API_PREFIX = "/api/v1"
 
 # 既有模組
+from app.routers import weather  # noqa: E402
 app.include_router(auth.router, prefix=f"{API_PREFIX}/auth", tags=["認證"])
 app.include_router(users.router, prefix=f"{API_PREFIX}/users", tags=["使用者"])
 app.include_router(tenants.router, prefix=f"{API_PREFIX}/tenants", tags=["據點"])
 app.include_router(ragic.router, prefix=f"{API_PREFIX}/ragic", tags=["Ragic"])
 # 2026-07-22 新增：公開版本資訊端點，供正式區/測試區比對 git commit（唯一無需登入的端點，見 version.py 檔頭說明）
 app.include_router(version.router, prefix=f"{API_PREFIX}/version", tags=["系統資訊"])
+app.include_router(weather.router, prefix=f"{API_PREFIX}/weather", tags=["天氣"])
 # 2026-08-11 新增：站台基本設定（品牌名稱）。GET 為公開端點（登入頁未認證就要顯示站台名稱），
 # PUT 仍需 system_admin。必須註冊在檔案最下方的 spa_fallback catch-all 之前，
 # 否則 /api/v1/site-config 會拿到 200 + index.html（見 site_config.py 檔頭）。
