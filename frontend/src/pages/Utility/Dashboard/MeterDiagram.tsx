@@ -132,7 +132,7 @@ export default function MeterDiagram({ byCode, kpi, tenant, kids, onMeter, onTen
       <Node x={250} y={576} w={210} label="充電樁" value={f(kpi['ev.kwh'])} color={GREEN} onClick={() => undefined} />
       {/* 專櫃：不計入商場總度數（虛線） */}
       <Node x={360} y={640} w={220} h={50} label="各專櫃小電錶＋緊急電錶＋餐車電錶" value={f(tenant.power_kwh)} color={GREEN}
-        dashed onClick={onTenant} />
+        dashed onClick={onTenant} uncertain tip="專櫃度數為營業輸入的計費資料，未經校正，待營業確認" />
       {/* 公共電盤 6 盤（原值） */}
       <rect x={20} y={640} width={160} height={150} fill="#fff" stroke="#888" />
       <text x={100} y={658} textAnchor="middle" fontSize={12} fontWeight={600} fill="#333">公共裝置用電六個表</text>
