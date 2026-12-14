@@ -270,8 +270,14 @@ function InputsForm({ period }: { period: string }) {
               </div> },
             { title: '數值', dataIndex: 'value', width: 180, render: (v, x) => x.key === 'avg_temp'
                 ? <span className="readonly-value"><InputNumber disabled style={{ width: '100%' }} value={v} /></span>
-                : <InputNumber disabled={r.closed} style={{ width: '100%' }}
-                value={x.key in vals ? vals[x.key] : v} onChange={n => setVals({ ...vals, [x.key]: n === null ? null : Number(n) })} /> },
+                : <div>
+                  <InputNumber disabled={r.closed} style={{ width: '100%' }}
+                    value={x.key in vals ? vals[x.key] : v} onChange={n => setVals({ ...vals, [x.key]: n === null ? null : Number(n) })} />
+                  {x.auto_value != null && <div style={{ fontSize: 12, marginTop: 4 }}>
+                    <Text type="secondary">系統計算：{x.auto_value.toLocaleString('zh-TW')}</Text>
+                    <Button size="small" type="link" disabled={r.closed} onClick={() => setVals({ ...vals, [x.key]: x.auto_value ?? null })}>帶入</Button>
+                  </div>}
+                </div> },
             { title: '來源', dataIndex: 'source', width: 90, render: s => <ExcelRefTag link={s} /> },
             { title: '備註', dataIndex: 'note', render: t => <Text type="secondary" style={{ fontSize: 12 }}>{t ?? ''}</Text> },
             { title: '刪除', key: 'del', width: 64, align: 'center', render: (_, x) => {

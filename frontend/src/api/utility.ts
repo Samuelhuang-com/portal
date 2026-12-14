@@ -55,7 +55,7 @@ export interface BillResp {
   period: string; bill_type: 'power' | 'water'; fields: { key: string; label: string }[]
   data: Record<string, any>; tou_price_version: { effective_from: string; note: string | null } | null; sources: Record<string, ExcelLink | null>; updated_by: string | null; updated_at: string | null; closed: boolean
 }
-export interface InputField { key: string; label: string; value: number | null; note: string | null; source: ExcelLink | null; updated_by: string | null; default_label?: string | null; is_custom?: boolean }
+export interface InputField { key: string; label: string; value: number | null; auto_value?: number | null; note: string | null; source: ExcelLink | null; updated_by: string | null; default_label?: string | null; is_custom?: boolean }
 export interface InputsResp { period: string; fields: InputField[]; overrides: InputField[]; closed: boolean; ext_prices?: Record<string, number | null> }
 export interface EvCpmsPlan {
   period: string
