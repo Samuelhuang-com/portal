@@ -15,7 +15,7 @@ import { CSS } from '@dnd-kit/utilities'
 import {
   addInputItem, deleteInputItem, deleteInputOverride, errMsg, fetchBill, fetchInputs, reorderInputItems, reorderInputOverrides, renameInputItem, saveBill, saveInputs, syncAvgTemp, type BillResp, type InputsResp,
 } from '@/api/utility'
-import { ExcelRefTag, UtilityHeader, fmt, useUtilityPeriod } from '../common'
+import { ExcelRefTag, UtilityHeader, fmt, thousandsProps, useUtilityPeriod } from '../common'
 import { checkBilledKwh, checkPowerBillAmount } from './billCheck'
 
 const { Text } = Typography
@@ -34,17 +34,6 @@ export default function UtilityBillsPage() {
       ]} />
     </div>
   )
-}
-
-/** 千分位顯示（整數部分）；輸入時允許不含逗號 */
-const thousandsProps = {
-  formatter: (v: string | number | null | undefined) => {
-    if (v === null || v === undefined || v === '') return ''
-    const [i, dec] = String(v).split('.')
-    const int = i.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
-    return dec !== undefined ? `${int}.${dec}` : int
-  },
-  parser: (v: string | undefined) => (v ?? '').replace(/,/g, ''),
 }
 
 function BillForm({ type, period }: { type: 'power' | 'water'; period: string }) {

@@ -5,6 +5,7 @@
  * 同一專櫃代碼可同時有電與水；專櫃水頁新增專櫃＝僅水的專櫃，既有專櫃補水錶請在編輯中新增。
  * 編輯：名稱；單價版本；異動紀錄。停用：設定最後有效月份，不刪除；停用月份以前的月表仍會顯示。
  */
+import { thousandsProps } from '../common'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Checkbox, DatePicker, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Space, Table, Tabs, Tag, Typography, message } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
@@ -379,7 +380,7 @@ export default function TenantMaster({ period, kind }: { period: string; kind: T
                 <DatePicker allowClear={false} style={{ width: 170 }} />
               </Form.Item>
               <Form.Item name="water_price" label="水費單價（手動輸入）" rules={[{ required: true, message: '請輸入' }]}>
-                <InputNumber min={0} step={0.01} style={{ width: 200 }} />
+                <InputNumber {...thousandsProps} min={0} step={0.01} style={{ width: 200 }} />
               </Form.Item>
             </Space>
           ) : (
@@ -392,10 +393,10 @@ export default function TenantMaster({ period, kind }: { period: string; kind: T
               </Form.Item>
               <Space size="large" align="start">
                 <Form.Item name="price_summer" label="夏季電費單價（手動輸入）" rules={[{ required: true, message: '請輸入' }]}>
-                  <InputNumber min={0} step={0.01} style={{ width: 200 }} />
+                  <InputNumber {...thousandsProps} min={0} step={0.01} style={{ width: 200 }} />
                 </Form.Item>
                 <Form.Item name="price_nonsummer" label="非夏季電費單價（手動輸入）" rules={[{ required: true, message: '請輸入' }]}>
-                  <InputNumber min={0} step={0.01} style={{ width: 200 }} />
+                  <InputNumber {...thousandsProps} min={0} step={0.01} style={{ width: 200 }} />
                 </Form.Item>
               </Space>
             </>
@@ -505,10 +506,10 @@ export default function TenantMaster({ period, kind }: { period: string; kind: T
                             <Space size="large" align="start" wrap>
                               {pw && <>
                                 <Form.Item name="price_summer" label="夏季電費單價" rules={[{ required: true, message: '請輸入' }]}>
-                                  <InputNumber min={0} step={0.01} style={{ width: 140 }} />
+                                  <InputNumber {...thousandsProps} min={0} step={0.01} style={{ width: 140 }} />
                                 </Form.Item>
                                 <Form.Item name="price_nonsummer" label="非夏季電費單價" rules={[{ required: true, message: '請輸入' }]}>
-                                  <InputNumber min={0} step={0.01} style={{ width: 140 }} />
+                                  <InputNumber {...thousandsProps} min={0} step={0.01} style={{ width: 140 }} />
                                 </Form.Item>
                               </>}
                               {wt && <>
@@ -516,7 +517,7 @@ export default function TenantMaster({ period, kind }: { period: string; kind: T
                                   <DatePicker allowClear={false} style={{ width: 160 }} />
                                 </Form.Item>
                                 <Form.Item name="water_price" label="水費單價" rules={[{ required: true, message: '請輸入' }]}>
-                                  <InputNumber min={0} step={0.01} style={{ width: 140 }} />
+                                  <InputNumber {...thousandsProps} min={0} step={0.01} style={{ width: 140 }} />
                                 </Form.Item>
                               </>}
                             </Space>
@@ -554,15 +555,15 @@ export default function TenantMaster({ period, kind }: { period: string; kind: T
                       )}
                       {isWater ? (
                         <Form.Item name="water_price" label="水費" rules={[{ required: true, message: '請輸入' }]}>
-                          <InputNumber min={0} step={0.01} style={{ width: 140 }} />
+                          <InputNumber {...thousandsProps} min={0} step={0.01} style={{ width: 140 }} />
                         </Form.Item>
                       ) : (
                         <>
                           <Form.Item name="price_summer" label="夏季" rules={[{ required: true, message: '請輸入' }]}>
-                            <InputNumber min={0} step={0.01} style={{ width: 140 }} />
+                            <InputNumber {...thousandsProps} min={0} step={0.01} style={{ width: 140 }} />
                           </Form.Item>
                           <Form.Item name="price_nonsummer" label="非夏季" rules={[{ required: true, message: '請輸入' }]}>
-                            <InputNumber min={0} step={0.01} style={{ width: 140 }} />
+                            <InputNumber {...thousandsProps} min={0} step={0.01} style={{ width: 140 }} />
                           </Form.Item>
                         </>
                       )}

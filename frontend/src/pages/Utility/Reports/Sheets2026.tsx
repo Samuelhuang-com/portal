@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Alert, Button, Input, InputNumber, Space, Spin, Table, Tag, Typography, message } from 'antd'
 import { DownloadOutlined, SaveOutlined } from '@ant-design/icons'
 import { errMsg, fetchS2026, fetchS2026Export, saveS2026, type S26Cell, type S26Col, type S26Resp, type S26Item } from '@/api/utility'
-import { BRAND } from '../common'
+import { BRAND, thousandsProps } from '../common'
 
 const { Text } = Typography
 
@@ -95,7 +95,7 @@ export default function Sheets2026({ tab, year = 2026 }: { tab: string; year?: n
           onChange={e => setEdit(row.period, col, e.target.value)} style={{ minWidth: 140 }} />
       }
       const cur = edit ? (edit.value as number | null) : (typeof cell.v === 'number' ? cell.v : null)
-      return <InputNumber size="small" value={cur} controls={false} style={{ width: 160 }}
+      return <InputNumber {...thousandsProps} size="small" value={cur} controls={false} style={{ width: 160 }}
         placeholder={cell.s === 'missing' ? missingText : undefined}
         onChange={v => setEdit(row.period, col, v === undefined ? null : v)} />
     }

@@ -222,3 +222,14 @@ export const CHECK_META = {
   mismatch: { color: 'error', text: '不一致' }, missing: { color: 'default', text: 'Portal 無值' },
 } as const
 export const CheckTag = ({ s }: { s: keyof typeof CHECK_META }) => <Tag color={CHECK_META[s].color} style={{ marginInlineEnd: 0 }}>{CHECK_META[s].text}</Tag>
+
+/** 千分位顯示（整數部分）；輸入時允許不含逗號。供所有 utility 模組的數字輸入框共用 */
+export const thousandsProps = {
+  formatter: (v: string | number | null | undefined) => {
+    if (v === null || v === undefined || v === '') return ''
+    const [i, dec] = String(v).split('.')
+    const int = i.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+    return dec !== undefined ? `${int}.${dec}` : int
+  },
+  parser: (v: string | undefined) => (v ?? '').replace(/,/g, ''),
+}

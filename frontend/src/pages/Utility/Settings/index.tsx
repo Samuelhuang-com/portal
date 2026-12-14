@@ -13,7 +13,7 @@ import {
   saveTouPrices, updateMeter,
   type AuditRow, type ExcelFile, type ExcelFilesResp, type MeterRow, type ParamRow, type TouPricesResp, type TouVersion,
 } from '@/api/utility'
-import { ExcelRefTag, UtilityHeader, fmtAuto, resetExcelFilesCache, useUtilityPeriod } from '../common'
+import { ExcelRefTag, UtilityHeader, fmtAuto, resetExcelFilesCache, thousandsProps, useUtilityPeriod } from '../common'
 
 const { Text } = Typography
 const KIND: Record<string, string> = { power: '電錶', water: '水錶', ac_box: '空調箱', tenant_power: '專櫃電', tenant_water: '專櫃水', external: '基地台' }
@@ -95,10 +95,10 @@ function Meters() {
           <Form.Item name="floor" label="樓層"><Input /></Form.Item>
           <Form.Item name="location" label="位置說明（抄表人找錶用）"><Input /></Form.Item>
           <Form.Item name="route_seq" label="抄表順序"><InputNumber style={{ width: '100%' }} /></Form.Item>
-          <Form.Item name="multiplier" label="倍率"><InputNumber style={{ width: '100%' }} min={0.0001} /></Form.Item>
-          <Form.Item name="max_reading" label="錶頭最大值（歸零換算用）"><InputNumber style={{ width: '100%' }} /></Form.Item>
-          <Form.Item name="price_summer" label="單價（夏月／季節切換前）"><InputNumber style={{ width: '100%' }} min={0} step={0.01} /></Form.Item>
-          <Form.Item name="price_nonsummer" label="單價（非夏月／季節切換後）"><InputNumber style={{ width: '100%' }} min={0} step={0.01} /></Form.Item>
+          <Form.Item name="multiplier" label="倍率"><InputNumber {...thousandsProps} style={{ width: '100%' }} min={0.0001} /></Form.Item>
+          <Form.Item name="max_reading" label="錶頭最大值（歸零換算用）"><InputNumber {...thousandsProps} style={{ width: '100%' }} /></Form.Item>
+          <Form.Item name="price_summer" label="單價（夏月／季節切換前）"><InputNumber {...thousandsProps} style={{ width: '100%' }} min={0} step={0.01} /></Form.Item>
+          <Form.Item name="price_nonsummer" label="單價（非夏月／季節切換後）"><InputNumber {...thousandsProps} style={{ width: '100%' }} min={0} step={0.01} /></Form.Item>
           <Form.Item name="billing_group" label="收費群組"><Input /></Form.Item>
           <Form.Item name="allow_zero" label="允許用量為 0" valuePropName="checked"><Switch /></Form.Item>
           <Form.Item name="is_active" label="使用中" valuePropName="checked"><Switch /></Form.Item>
@@ -181,7 +181,7 @@ function TouPrices({ period }: { period: string }) {
           <Form.Item label="生效月份（YYYY-MM）" required><Input value={eff} placeholder="例如 2027-04" onChange={e => setEff(e.target.value.trim())} /></Form.Item>
           {d.bands.map((b, i) => (
             <Form.Item key={b} label={b} required>
-              <InputNumber value={prices[i]} min={0} step={0.01} style={{ width: '100%' }} addonAfter="元/度"
+              <InputNumber {...thousandsProps} value={prices[i]} min={0} step={0.01} style={{ width: '100%' }} addonAfter="元/度"
                 onChange={v => setPrices(p => p.map((x, j) => (j === i ? (v === null ? null : Number(v)) : x)))} />
             </Form.Item>
           ))}
@@ -214,7 +214,7 @@ function Params({ period }: { period: string }) {
       <Modal open={!!edit} title={edit?.label} onCancel={() => setEdit(null)} onOk={save}>
         <Form layout="vertical">
           <Form.Item label="生效月份（YYYY-MM）"><Input value={eff} onChange={e => setEff(e.target.value)} /></Form.Item>
-          <Form.Item label="值">{edit?.is_text ? <Input value={val} onChange={e => setVal(e.target.value)} /> : <InputNumber style={{ width: '100%' }} value={val} onChange={setVal} />}</Form.Item>
+          <Form.Item label="值">{edit?.is_text ? <Input value={val} onChange={e => setVal(e.target.value)} /> : <InputNumber {...thousandsProps} style={{ width: '100%' }} value={val} onChange={setVal} />}</Form.Item>
         </Form>
       </Modal>
     </Card>
