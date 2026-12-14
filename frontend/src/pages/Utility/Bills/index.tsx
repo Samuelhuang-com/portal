@@ -5,15 +5,15 @@
  */
 import { createContext, useContext, useEffect, useState, type CSSProperties, type HTMLAttributes } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Alert, Button, Card, Descriptions, Input, InputNumber, Modal, Popover, Space, Table, Tabs, Tag, Typography, message } from 'antd'
-import { MenuOutlined, PlusOutlined, QuestionCircleOutlined, SaveOutlined } from '@ant-design/icons'
+import { Alert, Button, Card, Descriptions, Input, InputNumber, Modal, Popconfirm, Popover, Space, Table, Tabs, Tag, Typography, message } from 'antd'
+import { DeleteOutlined, MenuOutlined, PlusOutlined, QuestionCircleOutlined, SaveOutlined } from '@ant-design/icons'
 import {
   DndContext, closestCenter, PointerSensor, useSensor, useSensors, type DragEndEvent, type DraggableSyntheticListeners,
 } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy, arrayMove } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import {
-  addInputItem, errMsg, fetchBill, fetchInputs, reorderInputItems, renameInputItem, saveBill, saveInputs, syncAvgTemp, type BillResp, type InputsResp,
+  addInputItem, deleteInputItem, deleteInputOverride, errMsg, fetchBill, fetchInputs, reorderInputItems, reorderInputOverrides, renameInputItem, saveBill, saveInputs, syncAvgTemp, type BillResp, type InputsResp,
 } from '@/api/utility'
 import { ExcelRefTag, UtilityHeader, fmt, useUtilityPeriod } from '../common'
 import { checkBilledKwh, checkPowerBillAmount } from './billCheck'
@@ -171,7 +171,7 @@ const isOverrideKey = (k: string) => k.startsWith('tenant_fee_override:')
 
 function SortableBodyRow(props: HTMLAttributes<HTMLTableRowElement> & { 'data-row-key': string }) {
   const id = props['data-row-key']
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id, disabled: isOverrideKey(id) })
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
   const style: CSSProperties = {
     ...props.style,
     transform: CSS.Translate.toString(transform),
@@ -210,8 +210,16 @@ function InputsForm({ period }: { period: string }) {
   const onDragEnd = async (e: DragEndEvent) => {
     const { active, over } = e
     if (!over || active.id === over.id) return
+    const a = String(active.id), b = String(over.id)
+    if (isOverrideKey(a) !== isOverrideKey(b)) return // 項目與人工金額不互換位置
+    if (isOverrideKey(a)) {
+      const okeys = r.overrides.map(x => x.key)
+      try { const x = await reorderInputOverrides(period, arrayMove(okeys, okeys.indexOf(a), okeys.indexOf(b))); setR(x) }
+      catch (err) { message.error(errMsg(err, '排序存檔失敗')) }
+      return
+    }
     const keys = r.fields.map(x => x.key)
-    const next = arrayMove(keys, keys.indexOf(String(active.id)), keys.indexOf(String(over.id)))
+    const next = arrayMove(keys, keys.indexOf(a), keys.indexOf(b))
     try { await reorderInputItems(next); await refresh() }
     catch (err) { message.error(errMsg(err, '排序存檔失敗')) }
   }
@@ -226,6 +234,14 @@ function InputsForm({ period }: { period: string }) {
     if (!t) { message.warning('請輸入項目名稱'); return }
     try { await addInputItem(t); setAddOpen(false); setAddLabel(''); await refresh(); message.success('已新增項目') }
     catch (err) { message.error(errMsg(err, '新增失敗')) }
+  }
+  const delItem = async (key: string) => {
+    try { const x = await deleteInputItem(period, key); setR(x); message.success('已刪除項目') }
+    catch (err) { message.error(errMsg(err, '刪除失敗')) }
+  }
+  const delOverride = async (key: string) => {
+    try { const x = await deleteInputOverride(period, key); setR(x); message.success('已刪除') }
+    catch (err) { message.error(errMsg(err, '刪除失敗')) }
   }
   const syncTemp = async () => {
     setSyncing(true)
@@ -244,9 +260,9 @@ function InputsForm({ period }: { period: string }) {
         {!r.closed && <Button type="primary" icon={<SaveOutlined />} disabled={!Object.keys(vals).length} onClick={save}>存檔</Button>}
       </Space>}>
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-        <SortableContext items={r.fields.map(x => x.key)} strategy={verticalListSortingStrategy}>
+        <SortableContext items={rows.map(x => x.key)} strategy={verticalListSortingStrategy}>
           <Table size="small" rowKey="key" pagination={false} dataSource={rows} components={{ body: { row: SortableBodyRow } }} columns={[
-            { title: '排序', key: 'move', width: 56, align: 'center', render: (_, x) => isOverrideKey(x.key) ? null : <DragHandle /> },
+            { title: '排序', key: 'move', width: 56, align: 'center', render: () => <DragHandle /> },
             { title: '項目', dataIndex: 'label', render: (t, x) => <div>
                 {isOverrideKey(x.key) ? t : <Text editable={{ tooltip: '編輯名稱', onChange: v => rename(x.key, v, t) }}>{t}</Text>}
                 {x.is_custom && <Tag color="blue" style={{ marginLeft: 6 }}>自訂</Tag>}
@@ -258,6 +274,14 @@ function InputsForm({ period }: { period: string }) {
                 value={x.key in vals ? vals[x.key] : v} onChange={n => setVals({ ...vals, [x.key]: n === null ? null : Number(n) })} /> },
             { title: '來源', dataIndex: 'source', width: 90, render: s => <ExcelRefTag link={s} /> },
             { title: '備註', dataIndex: 'note', render: t => <Text type="secondary" style={{ fontSize: 12 }}>{t ?? ''}</Text> },
+            { title: '刪除', key: 'del', width: 64, align: 'center', render: (_, x) => {
+                const onDel = isOverrideKey(x.key) ? () => delOverride(x.key) : x.is_custom ? () => delItem(x.key) : null
+                if (!onDel) return null
+                const tip = isOverrideKey(x.key) ? '刪除此人工金額？' : '刪除此自訂項目（所有月份的數值一併刪除）？'
+                return <Popconfirm title={tip} okText="刪除" cancelText="取消" disabled={r.closed} onConfirm={onDel}>
+                  <Button danger type="text" size="small" icon={<DeleteOutlined />} disabled={r.closed} title={r.closed ? '本月已月結，不可刪除' : '刪除'} />
+                </Popconfirm>
+              } },
           ]} />
         </SortableContext>
       </DndContext>

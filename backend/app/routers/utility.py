@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 
+import json
 import os
 from datetime import datetime as _dt
 import uuid
@@ -1129,9 +1130,11 @@ def get_inputs(period: str = Query(...), db: Session = Depends(get_db)):
             "note": (thai_note if it.key == "override.thai_kwh" and thai_note else None) or ((rows[it.key].note or S.INPUT_FIELD_NOTES.get(it.key)) if it.key in rows else S.INPUT_FIELD_NOTES.get(it.key)),
             "source": _excel_link(rows[it.key].source_ref) if it.key in rows else None,
             "updated_by": rows[it.key].updated_by if it.key in rows else None} for it in items]
+    order = _override_order(rows)
     overrides = [{"key": k, "label": f"人工金額：{k.split(':', 1)[1]}", "value": S.f(r.value_num), "note": r.note,
                   "source": _excel_link(r.source_ref), "updated_by": r.updated_by}
                  for k, r in rows.items() if k.startswith("tenant_fee_override:")]
+    overrides.sort(key=lambda o: (order.index(o["key"]) if o["key"] in order else len(order), o["key"]))
     ext_prices = {k.split(":", 1)[1]: S.f(r.value_num) for k, r in rows.items() if k.startswith("ext_price:")}
     return {"period": period, "fields": out, "overrides": overrides, "closed": _closed(db, period), "ext_prices": ext_prices}
 
@@ -1178,6 +1181,82 @@ def sync_avg_temp(period: str = Query(...), db: Session = Depends(get_db),
     return get_inputs(period, db)
 
 
+OVERRIDE_ORDER_KEY = "_override_order"   # 每月一列，value_text 存人工金額的顯示順序（JSON）
+
+
+def _override_order(rows: dict) -> list[str]:
+    r = rows.get(OVERRIDE_ORDER_KEY)
+    if r is None or not r.value_text:
+        return []
+    try:
+        v = json.loads(r.value_text)
+        return [str(x) for x in v] if isinstance(v, list) else []
+    except ValueError:
+        return []
+
+
+class OverrideOrderIn(BaseModel):
+    keys: list[str]
+
+
+@router.put("/inputs/overrides/order")
+def reorder_input_overrides(body: OverrideOrderIn, period: str = Query(...), db: Session = Depends(get_db),
+                            user: User = Depends(_need("utility_admin", "utility_bill_entry"))):
+    period = _period(period)
+    _guard_open(db, period)
+    if any(not k.startswith("tenant_fee_override:") for k in body.keys):
+        raise HTTPException(422, "排序只能套用在人工金額項目")
+    r = db.query(UtilityMonthlyInput).filter(UtilityMonthlyInput.period == period, UtilityMonthlyInput.key == OVERRIDE_ORDER_KEY).first()
+    if r is None:
+        r = UtilityMonthlyInput(period=period, key=OVERRIDE_ORDER_KEY)
+        db.add(r)
+    r.value_text = json.dumps(body.keys, ensure_ascii=False)
+    r.updated_by = _uname(user)
+    db.commit()
+    return get_inputs(period, db)
+
+
+@router.delete("/inputs/items/{key}")
+def delete_input_item(key: str, period: str = Query(...), db: Session = Depends(get_db),
+                      user: User = Depends(_need("utility_admin", "utility_bill_entry"))):
+    """刪除自訂項目（custom:*）及其各月數值。任一已月結的月份有此項目數值時拒絕刪除。"""
+    period = _period(period)
+    _guard_open(db, period)
+    if not key.startswith("custom:"):
+        raise HTTPException(422, "只能刪除自訂項目")
+    item = db.query(UtilityInputItem).filter(UtilityInputItem.key == key).first()
+    if item is None:
+        raise HTTPException(404, "找不到此項目")
+    periods = [p for (p,) in db.query(UtilityMonthlyInput.period).filter(UtilityMonthlyInput.key == key).distinct()]
+    closed = sorted(p for p in periods if _closed(db, p))
+    if closed:
+        raise HTTPException(409, f"{'、'.join(closed)} 已月結，不可刪除此項目")
+    for r in db.query(UtilityMonthlyInput).filter(UtilityMonthlyInput.key == key).all():
+        S.audit(db, "input", r.period, key, S.f(r.value_num), None, "刪除自訂項目", _uname(user))
+        db.delete(r)
+    S.audit(db, "input_item", "-", key, item.label, None, "刪除自訂項目", _uname(user))
+    db.delete(item)
+    db.commit()
+    return get_inputs(period, db)
+
+
+@router.delete("/inputs/override")
+def delete_input_override(key: str = Query(...), period: str = Query(...), db: Session = Depends(get_db),
+                          user: User = Depends(_need("utility_admin", "utility_bill_entry"))):
+    """刪除人工金額（tenant_fee_override:*）。月結後鎖定，不可刪除。"""
+    period = _period(period)
+    _guard_open(db, period)
+    if not key.startswith("tenant_fee_override:"):
+        raise HTTPException(422, "只能刪除人工金額項目")
+    r = db.query(UtilityMonthlyInput).filter(UtilityMonthlyInput.period == period, UtilityMonthlyInput.key == key).first()
+    if r is None:
+        raise HTTPException(404, "找不到此項目")
+    S.audit(db, "input", period, key, S.f(r.value_num), None, "刪除人工金額", _uname(user))
+    db.delete(r)
+    db.commit()
+    return get_inputs(period, db)
+
+
 # ── 營業與其他資料：項目名稱、順序（伺服器共用）、新增項目 ──
 INPUT_EDIT_KEYS = ("utility_admin", "utility_bill_entry")
 
@@ -1207,7 +1286,7 @@ class InputItemOrderIn(BaseModel):
 
 @router.patch("/inputs/items/{key}")
 def rename_input_item(key: str, body: InputItemLabelIn, db: Session = Depends(get_db),
-                      user: User = Depends(_need(*INPUT_EDIT_KEYS))):
+                      user: User = Depends(_need("utility_admin", "utility_bill_entry"))):
     label = body.label.strip()
     if not label:
         raise HTTPException(422, "項目名稱不可為空")
@@ -1223,7 +1302,7 @@ def rename_input_item(key: str, body: InputItemLabelIn, db: Session = Depends(ge
 
 @router.put("/inputs/items/order")
 def reorder_input_items(body: InputItemOrderIn, db: Session = Depends(get_db),
-                        user: User = Depends(_need(*INPUT_EDIT_KEYS))):
+                        user: User = Depends(_need("utility_admin", "utility_bill_entry"))):
     items = _ensure_input_items(db)
     by_key = {r.key: r for r in items}
     listed = [k for k in dict.fromkeys(body.keys) if k in by_key]
@@ -1237,7 +1316,7 @@ def reorder_input_items(body: InputItemOrderIn, db: Session = Depends(get_db),
 
 @router.post("/inputs/items")
 def add_input_item(body: InputItemLabelIn, db: Session = Depends(get_db),
-                   user: User = Depends(_need(*INPUT_EDIT_KEYS))):
+                   user: User = Depends(_need("utility_admin", "utility_bill_entry"))):
     label = body.label.strip()
     if not label:
         raise HTTPException(422, "項目名稱不可為空")

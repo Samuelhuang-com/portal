@@ -349,7 +349,8 @@ export default function UtilityReadingsPage() {
   // ── 日期操作 ─────────────────────────────────────────────────────────────
   const periodStart = ps.period ? dayjs(`${ps.period}-01`) : dayjs()
   const usedDates = new Set(rows.map(r => r.date))
-  const disabledDate = (d: dayjs.Dayjs) => d.format('YYYY-MM') !== ps.period || d.isAfter(dayjs(), 'day') || usedDates.has(d.format('YYYY-MM-DD'))
+  // 2026-12-13：Samuel 決定允許未來日期（2027-01 可先登打）；原規則 d.isAfter(dayjs(), 'day') 已移除
+  const disabledDate = (d: dayjs.Dayjs) => d.format('YYYY-MM') !== ps.period || usedDates.has(d.format('YYYY-MM-DD'))
   const addDate = (d: string) => {
     if (usedDates.has(d)) { msg.info(`${d} 已在表上`); return }
     setAdded(a => [...a, d])

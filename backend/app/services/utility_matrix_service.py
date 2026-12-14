@@ -199,8 +199,7 @@ def save_matrix(db: Session, period: str, task: str, rows: list[dict], moves: li
         earliest = d if earliest is None or d < earliest else earliest
 
     def check(d: date):
-        if d > date.today():
-            raise ValueError(f"{d} 是未來日期")
+        # 2026-12-14：允許未來日期（Samuel 決定，2027-01 可先登打）；原「是未來日期」檢查已移除
         p = d.strftime("%Y-%m")
         if p != period and not (allow_dates_outside and d in allow_dates_outside):
             raise ValueError(f"{d} 不在 {period}")
