@@ -231,5 +231,6 @@ export const thousandsProps = {
     const int = i.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
     return dec !== undefined ? `${int}.${dec}` : int
   },
-  parser: (v: string | undefined) => (v ?? '').replace(/,/g, ''),
+  // antd 要求 parser 回傳 T（數字）；實際仍傳字串，由 InputNumber 內部處理，這裡只修正型別
+  parser: (v: string | undefined) => (v ?? '').replace(/,/g, '') as never,
 }
