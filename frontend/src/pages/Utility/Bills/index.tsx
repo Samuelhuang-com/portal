@@ -15,7 +15,7 @@ import { CSS } from '@dnd-kit/utilities'
 import {
   addInputItem, deleteInputItem, deleteInputOverride, errMsg, fetchBill, fetchInputs, reorderInputItems, reorderInputOverrides, renameInputItem, saveBill, saveInputs, syncAvgTemp, type BillResp, type InputsResp,
 } from '@/api/utility'
-import { ExcelRefTag, UtilityHeader, fmt, useUtilityPeriod } from '../common'
+import { ExcelRefTag, UtilityHeader, fmt, thousandsProps, useUtilityPeriod } from '../common'
 import { checkBilledKwh, checkPowerBillAmount } from './billCheck'
 
 const { Text } = Typography
@@ -34,17 +34,6 @@ export default function UtilityBillsPage() {
       ]} />
     </div>
   )
-}
-
-/** 千分位顯示（整數部分）；輸入時允許不含逗號 */
-const thousandsProps = {
-  formatter: (v: string | number | null | undefined) => {
-    if (v === null || v === undefined || v === '') return ''
-    const [i, dec] = String(v).split('.')
-    const int = i.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
-    return dec !== undefined ? `${int}.${dec}` : int
-  },
-  parser: (v: string | undefined) => (v ?? '').replace(/,/g, ''),
 }
 
 function BillForm({ type, period }: { type: 'power' | 'water'; period: string }) {
@@ -269,9 +258,15 @@ function InputsForm({ period }: { period: string }) {
                 <div><Text type="secondary" style={{ fontSize: 11 }}>{x.key}</Text></div>
               </div> },
             { title: '數值', dataIndex: 'value', width: 180, render: (v, x) => x.key === 'avg_temp'
-                ? <span className="readonly-value"><InputNumber disabled style={{ width: '100%' }} value={v} /></span>
-                : <InputNumber disabled={r.closed} style={{ width: '100%' }}
-                value={x.key in vals ? vals[x.key] : v} onChange={n => setVals({ ...vals, [x.key]: n === null ? null : Number(n) })} /> },
+                ? <span className="readonly-value"><InputNumber {...thousandsProps} disabled style={{ width: '100%' }} value={v} /></span>
+                : <div>
+                  <InputNumber {...thousandsProps} disabled={r.closed} style={{ width: '100%' }}
+                    value={x.key in vals ? vals[x.key] : v} onChange={n => setVals({ ...vals, [x.key]: n === null ? null : Number(n) })} />
+                  {x.auto_value != null && <div style={{ fontSize: 12, marginTop: 4 }}>
+                    <Text type="secondary">系統計算：{x.auto_value.toLocaleString('zh-TW')}</Text>
+                    <Button size="small" type="link" disabled={r.closed} onClick={() => setVals({ ...vals, [x.key]: x.auto_value ?? null })}>帶入</Button>
+                  </div>}
+                </div> },
             { title: '來源', dataIndex: 'source', width: 90, render: s => <ExcelRefTag link={s} /> },
             { title: '備註', dataIndex: 'note', render: t => <Text type="secondary" style={{ fontSize: 12 }}>{t ?? ''}</Text> },
             { title: '刪除', key: 'del', width: 64, align: 'center', render: (_, x) => {

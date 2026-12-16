@@ -99,7 +99,7 @@ INPUT_FIELD_NOTES: dict[str, str] = {
     "invoice_count": "當月發票張數，手動輸入。",
     "avg_temp": "臺北平均溫度（℃），由中央氣象署月統計「臺北」列自動抓取，唯讀。",
     "thai_other_fee": "泰市場其他收費，對應電費分析 O79 格；來源與公式待確認。",
-    "ev_half_year_before": "充電樁本半年度（本月以前）收費合計（元），由充電樁每日資料加總。",
+    "ev_half_year_before": "充電樁本半年度（本月以前）收費合計（元），手動輸入。",
     "override.thai_kwh": "泰市場請款度數的人工覆寫（對應 ② K30）；填值會取代系統計算值。",
 }
 
@@ -562,6 +562,7 @@ WARN_TEXT = {
     "R07": "本次用量為 0",
     "R08": "讀數與同場次另一顆錶完全相同（可能抄錯欄）",
     "R09": "讀數位數與上次不同",
+    "R10": "面值超過錶頭最大值（換算已停用，請確認錶頭最大值或讀數）",
 }
 
 
@@ -590,7 +591,8 @@ def evaluate_reading(db: Session, mt: UtilityMeter, sess: UtilitySession, rd: Ut
         p_rd, p_sess = prev
         p_cum = f(p_rd.cumulative_value)
         if cum is not None and p_cum is not None and cum < p_cum:
-            return "error", ["R03"]
+            over = ["R10"] if (_over_max(mt.max_reading, f(rd.face_value)) or _over_max(mt.max_reading, f(p_rd.face_value))) else []
+            return "error", over + ["R03"]
         if rd.rollover:
             codes.append("R03R")
         use = (cum - p_cum) if (cum is not None and p_cum is not None) else None
@@ -610,14 +612,16 @@ def evaluate_reading(db: Session, mt: UtilityMeter, sess: UtilitySession, rd: Ut
                     if ratio > thr or ratio < 1 / thr:
                         codes.append("R06")
         if rd.face_value is not None and p_rd.face_value is not None:
-            wrapped = bool(mt.max_reading) and f(rd.face_value) < f(p_rd.face_value)   # 錶頭歸零自動換算，不是位數異常
+            wrapped = _can_wrap(mt.max_reading, f(p_rd.face_value), f(rd.face_value)) and f(rd.face_value) < f(p_rd.face_value)   # 錶頭歸零自動換算，不是位數異常
             if len(str(int(abs(f(rd.face_value))))) != len(str(int(abs(f(p_rd.face_value))))) and not rd.rollover and not wrapped:
                 codes.append("R09")
+    if _over_max(mt.max_reading, f(rd.face_value)) or (prev and _over_max(mt.max_reading, f(prev[0].face_value))):
+        codes.append("R10")
     same = (db.query(UtilityReading).filter(UtilityReading.session_id == sess.id, UtilityReading.id != rd.id,
                                             UtilityReading.face_value == rd.face_value).first())
     if same is not None and f(rd.face_value) and f(rd.face_value) > 1000:
         codes.append("R08")
-    status = "warn" if any(c in ("R05", "R06", "R07", "R08") for c in codes) else "ok"
+    status = "warn" if any(c in ("R05", "R06", "R07", "R08", "R10") for c in codes) else "ok"
     return status, codes
 
 
@@ -628,20 +632,31 @@ def _wrap_step(mx: float) -> float:
     return float(Decimal(1).scaleb(exp)) if exp < 0 else 1.0
 
 
+def _over_max(mx: Optional[float], face: Optional[float]) -> bool:
+    """面值超過錶頭最大值（資料異常，R10）。未設定最大值或面值為空時不判定。"""
+    return bool(mx) and face is not None and face > mx
+
+
+def _can_wrap(mx: Optional[float], p_face: Optional[float], face: Optional[float]) -> bool:
+    """可以套用歸零換算的條件：有設定最大值，且上期與本期面值都不超過最大值（2026-12-16）。"""
+    return bool(mx) and p_face is not None and face is not None and p_face <= mx and face <= mx
+
+
 def _step_cumulative(p_face: Optional[float], p_cum: Optional[float], face: Optional[float],
                      mx: Optional[float], rollover: bool) -> tuple[Optional[float], bool]:
     """由上一筆（面值、累計）推算本筆累計；回傳 (累計, 是否跨輪)。
     面值變小（錶頭歸零）或使用者勾選跨輪時，依錶頭最大值換算：累計 = 上期累計 + (最大值+刻度-上期面值) + 本期面值（刻度見 _wrap_step）。
+    2026-12-16：上期或本期面值超過最大值時不套用換算（避免出現負的換算項），改用一般差額並由 R10 警示。
     未設定錶頭最大值時無法換算，跨輪維持舊行為（累計＝面值）。"""
     if face is None:
         return None, bool(rollover)
     if p_face is None or p_cum is None:          # 第一筆：累計＝面值
         return face, bool(rollover)
-    if mx:
+    if _can_wrap(mx, p_face, face):
         if bool(rollover) or face < p_face:
             step = _wrap_step(mx)
             return p_cum + (mx + step - p_face) + face, True
-    elif rollover:
+    elif rollover and not mx:
         return face, True
     return p_cum + (face - p_face), False
 

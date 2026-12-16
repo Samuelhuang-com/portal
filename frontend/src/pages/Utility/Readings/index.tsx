@@ -24,7 +24,7 @@ import {
   errMsg, fetchMatrix, saveMatrix, type MatrixCell, type MatrixCellInput, type MatrixMeter, type MatrixResp, type MatrixSaveBody,
   type TaskType, fetchInputs, saveInputs,
 } from '@/api/utility'
-import { ACCENT, BRAND, ExcelRefTag, STATUS_META, StatusTag, UtilityHeader, fmt, useUtilityPeriod } from '../common'
+import { ACCENT, BRAND, ExcelRefTag, STATUS_META, StatusTag, UtilityHeader, fmt, thousandsProps, useUtilityPeriod } from '../common'
 import MeterHistoryDrawer from '../MeterHistoryDrawer'
 import ImportSheetModal from './ImportSheetModal'
 import EvPanel from './EvPanel'
@@ -329,7 +329,7 @@ export default function UtilityReadingsPage() {
         <div onDoubleClick={() => setCellOpen({ row: r, meter: m })} onPaste={ev => !readOnly && pasteIntoCell(ev, r, m)}
           style={{ background: e !== undefined ? '#e6f4ff' : meta?.bg ?? (blank ? '#f0f7ff' : undefined), boxShadow: blank ? 'inset 0 0 0 1px #91caff' : undefined, borderLeft: `3px solid ${e !== undefined ? ACCENT : meta?.border ?? 'transparent'}`, padding: '1px 2px' }}>
           {unread ? <Tag color="purple" style={{ margin: 0, fontSize: 11 }}>無法抄讀</Tag> : (
-            <InputNumber ref={el => { inputs.current[keyOf(r.key, m.id)] = el as unknown as HTMLInputElement }} size="small" variant="borderless"
+            <InputNumber {...thousandsProps} ref={el => { inputs.current[keyOf(r.key, m.id)] = el as unknown as HTMLInputElement }} size="small" variant="borderless"
               controls={false} disabled={readOnly} value={faceOf(r, m.id)} placeholder={blank ? '輸入' : undefined} style={{ width: '100%' }} precision={cellPrecision(m)}
               onChange={v => setCell(r, m.id, { ...baseEdit(r, m.id), face: v === null || v === undefined ? null : Number(v) })}
               onPressEnter={() => move(r.key, m.id, 1)}
@@ -526,7 +526,7 @@ export default function UtilityReadingsPage() {
     { title: '度數（度）', key: 'kwh', width: 150, align: 'right', render: (_: unknown, r: ExtRow) => r.kwh === null
       ? <Text type="secondary">—</Text> : <Text strong={r.kind !== 'meter'}>{fmt(r.kwh, 0)}{r.partial ? '*' : ''}</Text> },
     { title: '單價（元／度）', key: 'price', width: 170, align: 'right', render: (_: unknown, r: ExtRow) => r.kind !== 'sub' || r.group === undefined ? null : (
-      <InputNumber size="small" min={0} step={0.01} precision={2} style={{ width: 130 }} placeholder="手動輸入"
+      <InputNumber {...thousandsProps} size="small" min={0} step={0.01} precision={2} style={{ width: 130 }} placeholder="手動輸入"
         value={extPriceOf(r.group)} disabled={!!data?.closed || extClosed}
         onChange={v => setExtDraft(d => ({ ...d, [r.group as string]: typeof v === 'number' ? v : null }))} />) },
     { title: '金額（元）', key: 'amt', width: 140, align: 'right', render: (_: unknown, r: ExtRow) => {
@@ -730,7 +730,7 @@ function CellDrawer({ open, onClose, getContainer, cell, edit, onApply, readOnly
         <Descriptions.Item label="輸入">{cell?.entered_by ? `${cell.entered_by}　${String(cell.entered_at ?? '').replace('T', ' ').slice(0, 16)}` : '—'}</Descriptions.Item>
       </Descriptions>
       <Space direction="vertical" style={{ width: '100%' }}>
-        <div>讀數<InputNumber disabled={readOnly || !!v.unreadable_reason} style={{ width: '100%' }} value={v.face} controls={false}
+        <div>讀數<InputNumber {...thousandsProps} disabled={readOnly || !!v.unreadable_reason} style={{ width: '100%' }} value={v.face} controls={false}
           onChange={x => setV({ ...v, face: x === null ? null : Number(x) })} /></div>
         <Checkbox disabled={readOnly} checked={!!v.rollover} onChange={e => setV({ ...v, rollover: e.target.checked })}>錶頭已歸零（依主檔最大值換算累計）</Checkbox>
         <div>無法抄讀<Select allowClear disabled={readOnly} style={{ width: '100%' }} value={v.unreadable_reason ?? undefined} options={UNREADABLE.map(x => ({ value: x, label: x }))}

@@ -8,7 +8,7 @@ import { Alert, Button, Card, Input, InputNumber, Modal, Space, Table, Tag, Typo
 import { SaveOutlined, SnippetsOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { errMsg, fetchEv, saveEv, type EvResp } from '@/api/utility'
-import { BRAND, ExcelRefTag, fmt } from '../common'
+import { BRAND, ExcelRefTag, fmt, thousandsProps } from '../common'
 
 const { Text } = Typography
 const EV_PRICE = 6.13   // 電費 元/度（SPEC §6.4；與帳單頁 EvForm 同值）
@@ -103,7 +103,7 @@ export default function EvPanel({ period, onDirtyChange }: { period: string; onD
         columns={[
           { title: '日期', dataIndex: 'day', width: 120, render: (d: string) => `${dayjs(d).format('MM/DD')} 週${WD[dayjs(d).day()]}` },
           { title: '電量（度）', dataIndex: 'v', width: 180, render: (_: unknown, r) => (
-            <InputNumber disabled={closed} min={0} step={0.01} style={{ width: '100%' }} value={r.v}
+            <InputNumber {...thousandsProps} disabled={closed} min={0} step={0.01} style={{ width: '100%' }} value={r.v}
               status={r.status === 'missing' ? 'warning' : undefined}
               onChange={x => setVal(r.day, x === null ? null : Number(x))} />) },
           { title: '狀態', dataIndex: 'status', width: 120, render: (s: string) => statusTag(s) },

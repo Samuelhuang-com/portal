@@ -1116,17 +1116,27 @@ def put_bill(bill_type: str, body: dict[str, Any], period: str = Query(...), db:
     return get_bill(bill_type, period, db)
 
 
+def _thai_auto_value(nodes: dict) -> Optional[float]:
+    """系統計算的泰市場請款度數（與計算引擎 b.thai 無覆寫時相同：泰市場校正後 × 第二次校正倍率，取整數）。"""
+    a, f = nodes.get("cal2.thai"), nodes.get("b.factor")
+    if a is None or f is None or a.value is None or f.value is None:
+        return None
+    return round(a.value * f.value)
+
+
 @router.get("/inputs", dependencies=[Depends(_need(*VIEW))])
 def get_inputs(period: str = Query(...), db: Session = Depends(get_db)):
     period = _period(period)
     rows = {r.key: r for r in db.query(UtilityMonthlyInput).filter(UtilityMonthlyInput.period == period)}
     try:
-        thai_note = S.thai_formula_note(S.run_calc(db, period))
+        nodes = S.run_calc(db, period)
+        thai_note = S.thai_formula_note(nodes)
     except Exception:  # 計算失敗時退回已存備註
-        thai_note = None
+        nodes, thai_note = {}, None
     items = _ensure_input_items(db)
     out = [{"key": it.key, "label": it.label, "default_label": it.default_label, "is_custom": bool(it.is_custom),
             "value": S.f(rows[it.key].value_num) if it.key in rows else None,
+            "auto_value": _thai_auto_value(nodes) if it.key == "override.thai_kwh" else None,
             "note": (thai_note if it.key == "override.thai_kwh" and thai_note else None) or ((rows[it.key].note or S.INPUT_FIELD_NOTES.get(it.key)) if it.key in rows else S.INPUT_FIELD_NOTES.get(it.key)),
             "source": _excel_link(rows[it.key].source_ref) if it.key in rows else None,
             "updated_by": rows[it.key].updated_by if it.key in rows else None} for it in items]

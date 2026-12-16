@@ -86,3 +86,46 @@ def test_decimal_max_wraps_by_one_decimal_step(db):
     _put(db, mt, date(2026, 10, 10), 40.2)
     assert _cum(db, mt.id, date(2026, 10, 5)) == pytest.approx(100005.3)   # 99990.5 + (99999.9+0.1-99990.5) + 5.3 = 100005.3
     assert _cum(db, mt.id, date(2026, 10, 10)) == pytest.approx(100040.2)
+
+
+def _rd(db, meter_id: int, d: date):
+    return (db.query(UtilityReading).join(UtilitySession, UtilitySession.id == UtilityReading.session_id)
+            .filter(UtilityReading.meter_id == meter_id, UtilitySession.read_date == d).one())
+
+
+def test_valid_wrap_99999_to_12_keeps_step_one(db):
+    # 2026-12-16：有效換算維持不變（99999 → 00012，刻度 1）
+    mt = db.query(UtilityMeter).one()
+    mt.max_reading = 99999
+    db.flush()
+    _put(db, mt, date(2026, 11, 1), 99999)
+    _put(db, mt, date(2026, 11, 5), 12)
+    assert _cum(db, mt.id, date(2026, 11, 5)) == 100012
+    assert "R10" not in (_rd(db, mt.id, date(2026, 11, 5)).warn_codes or "")
+
+
+def test_increase_without_rollover_is_plain_difference(db):
+    mt = db.query(UtilityMeter).one()
+    _put(db, mt, date(2026, 11, 1), 100)
+    _put(db, mt, date(2026, 11, 5), 150)
+    assert _cum(db, mt.id, date(2026, 11, 5)) == 150
+    assert "R10" not in (_rd(db, mt.id, date(2026, 11, 5)).warn_codes or "")
+
+
+def test_previous_face_above_max_skips_wrap_and_raises_r10(db):
+    # 2026-12-16：上期面值 202731 超過最大值 99999 → 不套用換算，改一般差額並標 R10
+    mt = db.query(UtilityMeter).one()
+    _put(db, mt, date(2026, 12, 25), 202731)
+    _put(db, mt, date(2027, 1, 25), 108146)
+    assert _cum(db, mt.id, date(2027, 1, 25)) == 108146   # 202731 + (108146 - 202731)
+    rd = _rd(db, mt.id, date(2027, 1, 25))
+    assert "R10" in (rd.warn_codes or "")
+    assert "R03" in (rd.warn_codes or "")                 # 一般差額為負 → 既有 R03 錯誤規則照常觸發
+    assert rd.status == "error"
+
+
+def test_zero_to_zero_usage_is_zero(db):
+    mt = db.query(UtilityMeter).one()
+    _put(db, mt, date(2026, 12, 25), 0)
+    _put(db, mt, date(2027, 1, 25), 0)
+    assert _cum(db, mt.id, date(2027, 1, 25)) - _cum(db, mt.id, date(2026, 12, 25)) == 0
