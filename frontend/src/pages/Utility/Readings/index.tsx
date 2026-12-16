@@ -2,7 +2,7 @@
  * 商場與飯店水電管理 › 抄表工作台（月表輸入，2026-11-30 改版；docs/SPEC_utility_billing.md §15.12）
  *
  * 依日期登打：不預先開日期，「＋抄表日」或貼上／匯入時才建立；月用量＝本月最後一筆 − 上月最後一筆。
- * 全棟：列＝日期、欄＝電錶（欄序與現行 Excel 抄錶 Sheet 相同），格子下方小字為與上一筆的差（＝Excel「日用量」）。
+ * 全棟：列＝日期、欄＝電錶（欄序與現行 Excel 抄錶 Sheet 相同），格子下方小字為日均（＝與上一筆的區間用量 ÷ 天數）。
  * 專櫃電：列＝專櫃，欄＝抄表日×電錶（MGL／MEL，同現行 Excel 1MGL 1MEL 排法）；專櫃水：列＝專櫃，欄＝抄表日×水錶（2026-12-01 拆分，各自獨立場次）。可貼上 Excel 一欄或一塊，抄表日可改。
  * 基地台／台水：列＝電錶、欄＝日期（錶多日期少）。
  * 從 Excel 貼上整塊（抄錶 Sheet、空調箱電表 Sheet 原樣，或依畫面欄序）；匯入抄錶 Sheet（上傳→預覽→確認）。
@@ -172,27 +172,31 @@ export default function UtilityReadingsPage() {
     return { face: c?.face ?? null, rollover: c?.rollover ?? false, unreadable_reason: c?.unreadable_reason ?? null, note: c?.note ?? null }
   }
 
-  // 與上一筆的差（×倍率）＝Excel「日用量」
-  // 已存檔的格子用累計值（含錶頭歸零換算）；尚未存檔的編輯只能用面值暫算
-  const diffOf = (idx: number, m: MatrixMeter): number | null => {
+  // 區間用量（×倍率）與天數：天數＝本筆日期 − 基準日期（基準＝上一筆有值的列；都沒有則為上月最後）
+  // 日均＝區間用量 ÷ 天數（與後端 R06 同一定義）。已存檔的格子用累計值（含錶頭歸零換算）；尚未存檔的編輯只能用面值暫算
+  const diffInfo = (idx: number, m: MatrixMeter): { d: number; days: number } | null => {
     const cur = faceOf(rows[idx], m.id)
     if (cur === null) return null
     const curSaved = editOf(rows[idx], m.id) === undefined
+    const curDate = rows[idx].date
     for (let j = idx - 1; j >= 0; j--) {
       const p = faceOf(rows[j], m.id)
       if (p !== null) {
         const prevSaved = editOf(rows[j], m.id) === undefined
         const cc = cellOf(rows[idx], m.id)?.cumulative ?? null
         const pc = cellOf(rows[j], m.id)?.cumulative ?? null
-        if (curSaved && prevSaved && cc !== null && pc !== null) return (cc - pc) * m.multiplier
-        return (cur - p) * m.multiplier
+        const days = dayjs(curDate).diff(dayjs(rows[j].date), 'day')
+        if (curSaved && prevSaved && cc !== null && pc !== null) return { d: (cc - pc) * m.multiplier, days }
+        return { d: (cur - p) * m.multiplier, days }
       }
     }
     const stCell = data?.start?.cells[String(m.id)]
+    const stDate = data?.start?.date ?? dayjs(`${data?.period}-01`).subtract(1, 'day').format('YYYY-MM-DD')
+    const days = dayjs(curDate).diff(dayjs(stDate), 'day')
     if (curSaved && stCell?.cumulative != null && cellOf(rows[idx], m.id)?.cumulative != null)
-      return (cellOf(rows[idx], m.id)!.cumulative! - stCell.cumulative) * m.multiplier
+      return { d: (cellOf(rows[idx], m.id)!.cumulative! - stCell.cumulative) * m.multiplier, days }
     const st = stCell?.face
-    return st == null ? null : (cur - st) * m.multiplier
+    return st == null ? null : { d: (cur - st) * m.multiplier, days }
   }
   const monthUsage = (m: MatrixMeter): { v: number | null; partial: boolean } => {
     const valAt = (r: ViewRow): number | null => {
@@ -312,14 +316,17 @@ export default function UtilityReadingsPage() {
     const st = e !== undefined ? null : (c?.status ?? null)
     const meta = st ? STATUS_META[st] : null
     const unread = e !== undefined ? e?.unreadable_reason : c?.unreadable_reason
-    const d = diffOf(idx, m)
+    const info = diffInfo(idx, m)
+    const d = info?.d ?? null
+    const dayAvg = info && info.days > 0 ? info.d / info.days : null
+    const avgTip = info ? (info.days > 0 ? `日均 = 區間用量 ÷ 天數：${fmt(info.d, 1)} ÷ ${info.days} 天` : '同日（天數為 0），不計算日均') : undefined
     // 空白且可輸入的格子：淡藍底＋內框，並顯示「輸入」提示；已有值或已編輯的格子維持原樣
     const blank = !readOnly && !unread && e === undefined && faceOf(r, m.id) == null && !meta
     if (part === 'diff') {
-      // 日用量欄：起算列以 ✕ 表示不計（同 Excel），其餘為與上一筆的差×倍率
+      // 日用量欄：起算列以 ✕ 表示不計，其餘為日均（區間用量 ÷ 天數）
       return (
-        <div style={{ textAlign: 'right', lineHeight: '26px', color: d !== null && d < 0 ? '#cf1322' : undefined }}>
-          {r.isStart ? <Text type="secondary">✕</Text> : d === null ? <Text type="secondary">—</Text> : fmt(d, Math.abs(d) < 10 && !Number.isInteger(d) ? 1 : 0)}
+        <div title={avgTip} style={{ textAlign: 'right', lineHeight: '26px', color: d !== null && d < 0 ? '#cf1322' : undefined }}>
+          {r.isStart ? <Text type="secondary">✕</Text> : dayAvg === null ? <Text type="secondary">—</Text> : fmt(dayAvg, 1)}
         </div>
       )
     }
@@ -336,8 +343,8 @@ export default function UtilityReadingsPage() {
               onKeyDown={ev => { if (ev.key === 'ArrowDown') { ev.preventDefault(); move(r.key, m.id, 1) } if (ev.key === 'ArrowUp') { ev.preventDefault(); move(r.key, m.id, -1) } }} />
           )}
           {part === 'both' && (
-          <div style={{ fontSize: 10, color: d !== null && d < 0 ? '#cf1322' : '#999', textAlign: 'right', lineHeight: '12px', minHeight: 12 }}>
-            {d === null ? '' : `${d >= 0 ? '+' : ''}${fmt(d, Math.abs(d) < 10 && !Number.isInteger(d) ? 1 : 0)}`}
+          <div title={avgTip} style={{ fontSize: 10, color: d !== null && d < 0 ? '#cf1322' : '#999', textAlign: 'right', lineHeight: '12px', minHeight: 12 }}>
+            {d === null ? '' : dayAvg === null ? '—' : fmt(dayAvg, 1)}
             {(c?.note || e?.note) && <span style={{ color: ACCENT, marginLeft: 3 }}>●</span>}
           </div>
           )}
@@ -608,7 +615,7 @@ export default function UtilityReadingsPage() {
                 scroll={{ x: 'max-content', y: isFs ? 'calc(100vh - 330px)' : 'calc(100vh - 440px)' }}
                 locale={{ emptyText: <Empty description="本月尚無抄表資料：按「＋抄表日」、從 Excel 貼上或匯入抄錶 Sheet" /> }}
                 title={() => startRow ? (
-                  <Text type="secondary" style={{ fontSize: 12 }}>起算值＝上月最後一筆 {startRow.date}{splitGrid ? '（日用量欄＝與上一筆的差×倍率，對應 Excel「日用量」）' : '（每格下方小字＝與上一筆的差×倍率，對應 Excel「日用量」）'}。可在任一格直接 Ctrl+V 貼上 Excel 的一長條或一塊數字，從該格往下／往右填。</Text>
+                  <Text type="secondary" style={{ fontSize: 12 }}>起算值＝上月最後一筆 {startRow.date}{splitGrid ? '（日用量欄＝日均＝區間用量÷天數）' : '（每格下方小字＝日均＝與上一筆的區間用量÷天數，滑過格子可看區間與天數）'}。可在任一格直接 Ctrl+V 貼上 Excel 的一長條或一塊數字，從該格往下／往右填。</Text>
                 ) : <Text type="warning" style={{ fontSize: 12 }}>上月沒有資料：請在最上面「上月月底起算」列輸入（或 Ctrl+V 貼上 Excel 上月月底那一列）；月用量後面有 * 表示暫以本月首末筆計算。</Text>}
                 summary={splitGrid ? splitSummary : () => (
                   <Table.Summary fixed="top">
