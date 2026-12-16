@@ -148,9 +148,8 @@ def calculate(ci: CalcInput) -> dict[str, Node]:   # noqa: C901 — 依 Excel �
     put("cal2.base", "抄錶加總（ACB3＋宴會廳＋花園）", o34, "ACB3＋4AHR＋4HARF（現行公式 O34）", ["usage.ACB3", "usage.4AHR", "usage.4HARF"], f"{X_F3}｜2026010抄錶ACB123!O34", group="第二段校正")
     q34 = nz(v("cal1.ACB3")) - o34
     put("cal2.diff", "ACB3 校正差異", q34, "ACB3 校正後－抄錶加總", ["cal1.ACB3", "cal2.base"], f"{X_F3}｜2026010抄錶ACB123!Q34", group="第二段校正")
-    rn = xround(thai_raw / o34, 6) if o34 else 0.0
-    dn = xround(rn * q34, 1)
-    put("cal2.thai", "泰市場校正後度數", thai_raw + dn, "泰市場合計＋ROUND(ROUND(泰市場÷加總,6)×差異, 1)", ["cal2.thai_raw", "cal2.base", "cal2.diff"], f"{X_F3}｜2026010抄錶ACB123!N37", group="第二段校正")
+    # 2026-12-16 Samuel 指示：六錶已是校正後數值，泰市場校正後合計直接採六錶加總（不再做第二段比例分攤）
+    put("cal2.thai", "泰市場校正後度數（六錶合計）", thai_raw, "泰市場 6 錶校正後合計（直接加總）", ["cal2.thai_raw"], f"{X_F3}｜2026010抄錶ACB123!N37", group="第二段校正")
 
     # ── 3. 第三段校正：CAM 校正值拆 ACMP1／01L01／03L01／ACMP2（① D41:K44） ────────────
     g = u("ACMP2")
