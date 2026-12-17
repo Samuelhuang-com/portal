@@ -16,7 +16,8 @@
  *
  * ⭐ 「每日累計工時表」與「員工時統計數」自 2026-09-14 起改走 /work-journal/matrix，
  *    數字與「工作日誌」頁籤完全一致（單位分鐘）。其餘工時相關區塊（每月累計工時表、
- *    人員負荷與效率分析）仍走 work-category-analysis，單位為小時 —— 兩套口徑並存是已知狀態。
+ *    每月累計工時表）仍走 work-category-analysis，單位為小時 —— 兩套口徑並存是已知狀態。
+ *    「人員負荷與效率分析」已於 2026-12-17 改走工作日誌（分鐘、具名人員），與「工作日誌」頁籤一致。
  */
 import React, { useEffect, useState, useCallback, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -128,11 +129,6 @@ const EXEC_T = {
   primary:   '#1B3A5C',
   warning:   '#faad14',
   textMuted: '#8c8c8c',
-}
-
-function execRenderHr(v: number) {
-  if (v === 0) return <span style={{ color: '#ddd', fontSize: 14 }}>—</span>
-  return <span style={{ fontSize: 14, color: v >= 8 ? '#cf1322' : v >= 4 ? '#fa8c16' : '#333' }}>{v.toFixed(1)}</span>
 }
 
 // 工作日誌口徑的工時是「分鐘」。色階沿用原本的 8HR／4HR 門檻換算成分鐘
@@ -255,45 +251,68 @@ function ExecPersonDailyTable({ matrix }: { matrix: WorkJournalMatrix | null }) 
 }
 
 // 每月累計工時表仍走 work-category-analysis（單位：小時），沿用原本的型別
-type ExecHoursRow = HoursRow & { key: number }
+type ExecMonthMinRow = { key: number; category: string; months: (number | null)[]; total: number; pct: number }
+const MONTHLY_CATS = ['現場報修', '上級交辦', '緊急事件', '例行維護', '每日巡檢']
+const fmtMin = (v: number) => v.toLocaleString('en-US')
 
-function ExecMonthlyTable({ stats }: { stats: CategoryStats | null }) {
-  const monthly = stats?.monthly_hours
+/** 每月累計工時表 — 工作日誌口徑，單位分鐘，千分位顯示（逐月矩陣加總） */
+function ExecMonthlyTable({ yearMatrices, year }: { yearMatrices: (WorkJournalMatrix | null)[]; year: number }) {
   const thisY = dayjs().year()
   const thisM = dayjs().month() + 1
-  const yr = stats?.meta?.year ?? thisY
+  const catMin = (mx: WorkJournalMatrix | null, cat: string): number =>
+    mx?.by_category.rows.find(r => r.category === cat)?.total ?? 0
+  const body: ExecMonthMinRow[] = MONTHLY_CATS.map((cat, i) => {
+    const months = Array.from({ length: 12 }, (_, m) => {
+      const future = year > thisY || (year === thisY && m + 1 > thisM)
+      if (future) return null
+      return yearMatrices[m] ? catMin(yearMatrices[m], cat) : null
+    })
+    const total = months.reduce<number>((acc, v) => acc + (v ?? 0), 0)
+    return { key: i, category: cat, months, total, pct: 0 }
+  })
+  const grand = body.reduce((acc, r) => acc + r.total, 0)
+  body.forEach(r => { r.pct = grand ? Math.round((r.total / grand) * 1000) / 10 : 0 })
+  const totalRow: ExecMonthMinRow = {
+    key: 99, category: 'TOTAL',
+    months: Array.from({ length: 12 }, (_, m) => {
+      const vals = body.map(r => r.months[m])
+      return vals.every(v => v === null) ? null : vals.reduce<number>((acc, v) => acc + (v ?? 0), 0)
+    }),
+    total: grand, pct: grand ? 100 : 0,
+  }
   const cols = [
     { title: '類別', dataIndex: 'category', fixed: 'left' as const, width: 100, render: execRenderCat },
-    ...Array.from({ length: 12 }, (_, i) => {
-      const m = i + 1
-      const isFuture = yr > thisY || (yr === thisY && m > thisM)
-      return {
-        title: <span style={{ fontSize: 13 }}>{m}月</span>,
-        key: `m${m}`, width: 56, align: 'right' as const,
-        render: (_: unknown, r: ExecHoursRow) => isFuture
-          ? <span style={{ color: '#ccc', fontSize: 14 }}>—</span>
-          : execRenderHr(r.hours[i] ?? 0),
-      }
-    }),
+    ...Array.from({ length: 12 }, (_, i) => ({
+      title: <span style={{ fontSize: 13 }}>{i + 1}月</span>,
+      key: `m${i + 1}`, width: 72, align: 'right' as const,
+      render: (_: unknown, r: ExecMonthMinRow) => {
+        const v = r.months[i]
+        if (v === null) return <span style={{ color: '#ccc', fontSize: 14 }}>—</span>
+        return <span style={{ fontSize: 14, color: r.category === 'TOTAL' ? EXEC_T.primary : '#333' }}>{fmtMin(v)}</span>
+      },
+    })),
     {
-      title: 'TOTAL', dataIndex: 'total', key: 'tot', width: 62, align: 'right' as const,
-      sorter: (a: ExecHoursRow, b: ExecHoursRow) => a.total - b.total,
-      render: (v: number, r: ExecHoursRow) =>
-        <Typography.Text strong style={{ color: r.category === 'TOTAL' ? EXEC_T.primary : undefined }}>{v.toFixed(1)}</Typography.Text>,
+      title: 'TOTAL', dataIndex: 'total', key: 'tot', width: 88, align: 'right' as const,
+      render: (v: number, r: ExecMonthMinRow) =>
+        <Typography.Text strong style={{ color: r.category === 'TOTAL' ? EXEC_T.primary : undefined }}>{fmtMin(v)}</Typography.Text>,
     },
     {
-      title: '%', dataIndex: 'pct', key: 'pct', width: 54, align: 'right' as const,
-      render: (v: number, r: ExecHoursRow) =>
+      title: '%', dataIndex: 'pct', key: 'pct', width: 70, align: 'right' as const,
+      render: (v: number, r: ExecMonthMinRow) =>
         <Typography.Text style={{ color: r.category === 'TOTAL' ? EXEC_T.textMuted : EXEC_T.warning,
           fontWeight: r.category !== 'TOTAL' ? 600 : 400 }}>{v.toFixed(1)}%</Typography.Text>,
     },
   ]
   return (
-    <Table<ExecHoursRow>
-      dataSource={(monthly?.rows ?? []).map((r, i) => ({ ...r, key: i }))}
-      columns={cols} pagination={false} size="small" scroll={{ x: 'max-content' }}
-      rowClassName={r => r.category === 'TOTAL' ? 'exec-total-row' : ''}
-    />
+    <>
+      <div style={{ marginBottom: 8, color: '#666', fontSize: 13 }}>單位：分鐘（工作日誌，具名人員）</div>
+      <Table<ExecMonthMinRow>
+        dataSource={[...body, totalRow]}
+        columns={cols} pagination={false} size="small" scroll={{ x: 'max-content' }}
+        rowClassName={r => r.category === 'TOTAL' ? 'exec-total-row' : ''}
+      />
+      <JournalBasisNote />
+    </>
   )
 }
 
@@ -326,12 +345,6 @@ function ExecPersonTable({ stats }: { stats: CategoryStats | null }) {
 }
 
 type ExecRankRow = PersonRankingItem & { key: number }
-
-function burdenLabel(avgHr: number): { text: string; color: string } {
-  if (avgHr >= 3.0) return { text: '需關注', color: '#cf1322' }
-  if (avgHr >= 2.5) return { text: '工時偏高', color: '#fa8c16' }
-  return { text: '正常', color: '#52c41a' }
-}
 
 function ExecRankingTable({ stats }: { stats: CategoryStats | null }) {
   const ranking = stats?.person_ranking ?? []
@@ -369,46 +382,52 @@ function ColTip({ label, tip }: { label: string; tip: string }) {
   )
 }
 
-function ExecBurdenTable({ stats }: { stats: CategoryStats | null }) {
-  const ranking = stats?.person_ranking ?? []
+type ExecBurdenRow = { key: number; person: string; total: number; days: number; avg: number }
+
+// 人員負荷與效率分析：工作日誌口徑（分鐘、僅具名人員），與「工作日誌」頁籤整月同一份資料
+// 判斷門檻與「人員超載警示」相同：當月合計 > 80 小時（4800 分鐘）
+const OVERLOAD_MIN_MONTH = 80 * 60
+
+function ExecBurdenTable({ matrix, periodLabel }: { matrix: WorkJournalMatrix | null; periodLabel: string }) {
+  const rows: ExecBurdenRow[] = (matrix?.by_person.rows ?? [])
+    .filter((r: JournalMatrixPersonRow) => r.person !== '未指定' && r.total > 0)
+    .map((r: JournalMatrixPersonRow, i: number) => {
+      const days = r.minutes.filter((m: number) => m > 0).length
+      return { key: i, person: r.person, total: r.total, days, avg: days ? Math.round(r.total / days) : 0 }
+    })
+    .sort((x: ExecBurdenRow, y: ExecBurdenRow) => y.total - x.total)
   return (
     <>
-      <Table<ExecRankRow>
-        dataSource={ranking.map((r, i) => ({ ...r, key: i }))}
+      <div style={{ marginBottom: 8, color: '#666', fontSize: 13 }}>計算期間：{periodLabel}</div>
+      <Table<ExecBurdenRow>
+        dataSource={rows}
         columns={[
           { title: '人員', dataIndex: 'person', width: 88,
             render: (v: string) => <Typography.Text style={{ fontSize: 14 }}>{v}</Typography.Text> },
           {
-            title: <ColTip label="工時(HR)" tip="SUM(work_hours)：依人員加總，涵蓋飯店工務（大直）、商場工務（陸群）、IHG客房保養三個來源" />,
-            dataIndex: 'hours', width: 90, align: 'right' as const,
-            sorter: (a: ExecRankRow, b: ExecRankRow) => a.hours - b.hours,
-            render: (v: number) => <Typography.Text strong style={{ fontSize: 14 }}>{v.toFixed(1)}</Typography.Text>,
+            title: <ColTip label="工時(min)" tip="工作日誌當月合計（分鐘），僅具名人員，不含未指定" />,
+            dataIndex: 'total', width: 100, align: 'right' as const,
+            sorter: (x: ExecBurdenRow, y: ExecBurdenRow) => x.total - y.total,
+            render: (v: number) => <Typography.Text strong style={{ fontSize: 14 }}>{v}</Typography.Text>,
           },
           {
-            title: <ColTip label="件數" tip="COUNT(work_hours > 0 的記錄數)：該人員負責的工時記錄筆數（含重複案件），用於計算均工時/件的分母" />,
-            dataIndex: 'cases', width: 62, align: 'right' as const,
-            sorter: (a: ExecRankRow, b: ExecRankRow) => (a.cases ?? 0) - (b.cases ?? 0),
-            render: (v: number) => <Typography.Text style={{ fontSize: 14 }}>{v ?? 0}</Typography.Text>,
+            title: <ColTip label="工作天" tip="當月有工時紀錄（分鐘 > 0）的天數" />,
+            dataIndex: 'days', width: 80, align: 'right' as const,
+            sorter: (x: ExecBurdenRow, y: ExecBurdenRow) => x.days - y.days,
+            render: (v: number) => <Typography.Text style={{ fontSize: 14 }}>{v}</Typography.Text>,
           },
           {
-            title: <ColTip label="均工時/件" tip="工時(HR) ÷ 件數，四捨五入至小數 1 位。反映每筆工作記錄平均耗時" />,
-            dataIndex: 'avg_hr', width: 90, align: 'right' as const,
-            sorter: (a: ExecRankRow, b: ExecRankRow) => (a.avg_hr ?? 0) - (b.avg_hr ?? 0),
-            render: (v: number) => <Typography.Text style={{ fontSize: 14 }}>{(v ?? 0).toFixed(1)}</Typography.Text>,
+            title: <ColTip label="平均 min/天" tip="工時(min) ÷ 工作天，四捨五入至整數分鐘" />,
+            dataIndex: 'avg', width: 100, align: 'right' as const,
+            sorter: (x: ExecBurdenRow, y: ExecBurdenRow) => x.avg - y.avg,
+            render: (v: number) => <Typography.Text style={{ fontSize: 14 }}>{v}</Typography.Text>,
           },
           {
-            title: <ColTip label="主要類別" tip="該人員在現場報修／上級交辦／緊急事件／例行維護／每日巡檢五類中，工時最高的類別" />,
-            dataIndex: 'top_category', width: 90,
-            render: (v: string) => <Tag color={CATEGORY_TAG_COLORS[v] ?? 'default'} style={{ fontSize: 13 }}>{v}</Tag>,
-          },
-          {
-            title: <ColTip label="判斷" tip="依均工時/件判斷：≥ 3.0 HR → 需關注（紅）；2.5–3.0 HR → 工時偏高（橙）；< 2.5 HR → 正常（綠）" />,
+            title: <ColTip label="判斷" tip={`當月工時 > 80 小時（${OVERLOAD_MIN_MONTH} 分）→ 需關注（紅）；否則正常（綠）`} />,
             key: 'burden', width: 96, align: 'center' as const,
-            sorter: (a: ExecRankRow, b: ExecRankRow) => (a.avg_hr ?? 0) - (b.avg_hr ?? 0),
-            render: (_: unknown, r: ExecRankRow) => {
-              const { text, color } = burdenLabel(r.avg_hr ?? 0)
-              return <Tag color={color} style={{ fontSize: 13, fontWeight: 600 }}>{text}</Tag>
-            },
+            render: (_: unknown, r: ExecBurdenRow) => r.total > OVERLOAD_MIN_MONTH
+              ? <Tag color="red" style={{ fontSize: 13, fontWeight: 600 }}>需關注</Tag>
+              : <Tag color="green" style={{ fontSize: 13, fontWeight: 600 }}>正常</Tag>,
           },
         ]}
         pagination={{ pageSize: 15, showSizeChanger: false }}
@@ -416,8 +435,9 @@ function ExecBurdenTable({ stats }: { stats: CategoryStats | null }) {
         scroll={{ x: 'max-content' }}
       />
       <div style={{ marginTop: 6, color: '#aaa', fontSize: 12 }}>
-        均工時/件：≥3.0HR 🔴需關注 · 2.5–3.0HR 🟠工時偏高 · &lt;2.5HR 🟢正常
+        判斷：當月工時 &gt; 80 小時（4,800 分）🔴需關注，其餘 🟢正常。與上方「人員超載警示」同一門檻。
       </div>
+      <JournalBasisNote />
     </>
   )
 }
@@ -1268,6 +1288,23 @@ export default function ExecWorkDashboardPage() {
   const [otherTasksStats, setOtherTasksStats] = useState<Record<string, OtherTaskTypeStat> | null>(null)
   // 工作日誌月矩陣 — 「每日累計工時表」與「員工時統計數」共用，單位分鐘
   const [wjMatrix, setWjMatrix] = useState<WorkJournalMatrix | null>(null)
+  // 每月累計工時表（分鐘）：逐月抓工作日誌矩陣；未來月份不抓
+  const [wjYearMatrices, setWjYearMatrices] = useState<(WorkJournalMatrix | null)[]>([])
+  useEffect(() => {
+    let cancelled = false
+    const nowY = dayjs().year(), nowM = dayjs().month() + 1
+    setWjYearMatrices([])
+    Promise.allSettled(
+      Array.from({ length: 12 }, (_, i) => {
+        const m = i + 1
+        const future = selectedYear > nowY || (selectedYear === nowY && m > nowM)
+        return future ? Promise.resolve(null) : fetchWorkJournalMatrix(selectedYear, m, 'named')
+      }),
+    ).then(res => {
+      if (!cancelled) setWjYearMatrices(res.map(r => (r.status === 'fulfilled' ? r.value : null)))
+    })
+    return () => { cancelled = true }
+  }, [selectedYear])
   // 工作日誌 TAB 類別統計（從表格資料直接加總，確保上方摘要卡片與表格數字一致）
   const [wjStats, setWjStats] = useState<WJStats>({})
   // 受控 Collapse activeKey（全收合/全展開用）
@@ -2054,8 +2091,8 @@ export default function ExecWorkDashboardPage() {
               },
               {
                 key: 'exec-monthly',
-                label: <Space><span>📆</span><Typography.Text strong style={{ fontSize: 16 }}>每月累計工時表 — {selectedYear} 年</Typography.Text></Space>,
-                children: <ExecMonthlyTable stats={execStatsYear} />,
+                label: <Space><span>📆</span><Typography.Text strong style={{ fontSize: 16 }}>每月累計工時表（分鐘）— {selectedYear} 年</Typography.Text></Space>,
+                children: <ExecMonthlyTable yearMatrices={wjYearMatrices} year={selectedYear} />,
               },
               {
                 key: 'exec-person-daily',
@@ -2085,7 +2122,12 @@ export default function ExecWorkDashboardPage() {
               {
                 key: 'exec-burden',
                 label: <Space><span>🧮</span><Typography.Text strong style={{ fontSize: 16 }}>人員負荷與效率分析</Typography.Text></Space>,
-                children: <ExecBurdenTable stats={execStats} />,
+                children: (
+                  <ExecBurdenTable
+                    matrix={wjMatrix}
+                    periodLabel={`${selectedYear} 年 ${selectedMonth} 月`}
+                  />
+                ),
               },
             ]}
           />
