@@ -1,11 +1,13 @@
 /**
- * 行動計劃 Dashboard：篩選（YYYY-MM 區間、區段、負責人）→ KPI → 專案負責人工作量 → 月份進度圖表 → 區段 → 月份明細。
- * 圖表採 recharts（與集團管理總覽同一套），色系沿用品牌色。
+ * 行動計劃 Dashboard：篩選（YYYY-MM 區間、區段、負責人）＋可拖曳排序的卡片。
+ * 卡片排列記在瀏覽器 localStorage；圖表採 recharts，色系沿用品牌色。
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { JSX } from 'react'
 import {
   Button, Card, Col, DatePicker, Empty, Progress, Row, Segmented, Select, Space, Spin, Statistic, Typography, message,
 } from 'antd'
+import { HolderOutlined } from '@ant-design/icons'
 import type { Dayjs } from 'dayjs'
 import {
   Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart,
@@ -23,6 +25,37 @@ const SECTION_OPTIONS = [
   { value: 'hold', label: '暫緩區' },
 ]
 
+type BlockId = 'kpi' | 'owner' | 'trend' | 'pie' | 'sectionBar' | 'sectionRate' | 'monthTable'
+interface BlockDef { id: BlockId; span: 8 | 14 | 16 | 10 | 24 }
+
+const DEFAULT_LAYOUT: BlockDef[] = [
+  { id: 'kpi', span: 24 },
+  { id: 'owner', span: 24 },
+  { id: 'trend', span: 16 },
+  { id: 'pie', span: 8 },
+  { id: 'sectionBar', span: 14 },
+  { id: 'sectionRate', span: 10 },
+  { id: 'monthTable', span: 24 },
+]
+const BLOCK_TITLE: Record<BlockId, string> = {
+  kpi: '指標', owner: '專案負責人工作量', trend: '依月份進度', pie: '整體分布',
+  sectionBar: '各區段進度', sectionRate: '區段完成率', monthTable: '月份明細',
+}
+const LAYOUT_KEY = 'actionPlan.dashboard.layout.v1'
+
+function loadLayout(): BlockDef[] {
+  try {
+    const raw = window.localStorage.getItem(LAYOUT_KEY)
+    if (!raw) return DEFAULT_LAYOUT
+    const saved: BlockDef[] = JSON.parse(raw)
+    const valid = saved.filter(b => DEFAULT_LAYOUT.some(d => d.id === b.id))
+    const missing = DEFAULT_LAYOUT.filter(d => !valid.some(v => v.id === d.id))
+    return [...valid, ...missing]
+  } catch {
+    return DEFAULT_LAYOUT
+  }
+}
+
 export default function ActionPlanDashboard({ year, versionId }: { year: number; versionId?: number }) {
   const [data, setData] = useState<DashboardData | null>(null)
   const [loading, setLoading] = useState(false)
@@ -31,6 +64,8 @@ export default function ActionPlanDashboard({ year, versionId }: { year: number;
   const [section, setSection] = useState<string | undefined>(undefined)
   const [owner, setOwner] = useState<string | undefined>(undefined)
   const [ownerOptions, setOwnerOptions] = useState<string[]>([])
+  const [layout, setLayout] = useState<BlockDef[]>(loadLayout)
+  const dragId = useRef<BlockId | null>(null)
 
   useEffect(() => {
     actionPlanApi.userOptions().then(list => setOwnerOptions(list.map(u => u.value))).catch(() => setOwnerOptions([]))
@@ -49,6 +84,24 @@ export default function ActionPlanDashboard({ year, versionId }: { year: number;
       .catch(() => message.error('讀取 Dashboard 失敗'))
       .finally(() => setLoading(false))
   }, [year, versionId, range, section, owner])
+
+  const saveLayout = (next: BlockDef[]) => {
+    setLayout(next)
+    try { window.localStorage.setItem(LAYOUT_KEY, JSON.stringify(next)) } catch { /* 無法寫入時忽略 */ }
+  }
+
+  const dropBlock = (target: BlockId) => {
+    const from = dragId.current
+    dragId.current = null
+    if (!from || from === target) return
+    const next = [...layout]
+    const fi = next.findIndex(b => b.id === from)
+    const ti = next.findIndex(b => b.id === target)
+    if (fi < 0 || ti < 0) return
+    const [moved] = next.splice(fi, 1)
+    next.splice(ti, 0, moved)
+    saveLayout(next)
+  }
 
   const pieData = useMemo(() => {
     if (!data) return []
@@ -88,18 +141,19 @@ export default function ActionPlanDashboard({ year, versionId }: { year: number;
   if (!data) return <Empty />
 
   const t = data.totals
-  return (
-    <Spin spinning={loading}>
-      {filterBar}
+  const cardStyle = { borderRadius: 10, height: '100%' }
 
+  const nodes: Record<BlockId, JSX.Element> = {
+    kpi: (
       <Row gutter={[16, 16]}>
-        <Col xs={12} md={6}><Card style={{ borderRadius: 10 }}><Statistic title="項目數" value={data.item_count} /></Card></Col>
-        <Col xs={12} md={6}><Card style={{ borderRadius: 10 }}><Statistic title="完成月數" value={t.done} valueStyle={{ color: C.done }} /></Card></Col>
-        <Col xs={12} md={6}><Card style={{ borderRadius: 10 }}><Statistic title="計畫月數" value={t.planned} valueStyle={{ color: C.planned }} /></Card></Col>
-        <Col xs={12} md={6}><Card style={{ borderRadius: 10 }}><Statistic title="延後月數" value={t.deferred} valueStyle={{ color: C.deferred }} /></Card></Col>
+        <Col xs={12} md={6}><Card style={cardStyle}><Statistic title="項目數" value={data.item_count} /></Card></Col>
+        <Col xs={12} md={6}><Card style={cardStyle}><Statistic title="完成月數" value={t.done} valueStyle={{ color: C.done }} /></Card></Col>
+        <Col xs={12} md={6}><Card style={cardStyle}><Statistic title="計畫月數" value={t.planned} valueStyle={{ color: C.planned }} /></Card></Col>
+        <Col xs={12} md={6}><Card style={cardStyle}><Statistic title="延後月數" value={t.deferred} valueStyle={{ color: C.deferred }} /></Card></Col>
       </Row>
-
-      <Card style={{ borderRadius: 10, marginTop: 16 }} title={<Text strong style={{ color: C.brand }}>專案負責人工作量</Text>}>
+    ),
+    owner: (
+      <Card style={cardStyle} title={<Text strong style={{ color: C.brand }}>專案負責人工作量</Text>}>
         {data.by_owner.length === 0 ? (
           <Empty description="尚未指定負責人（或篩選後無資料）" />
         ) : (
@@ -143,110 +197,104 @@ export default function ActionPlanDashboard({ year, versionId }: { year: number;
           </>
         )}
       </Card>
-
-      <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
-        <Col xs={24} lg={16}>
-          <Card
-            style={{ borderRadius: 10 }}
-            title={<Text strong style={{ color: C.brand }}>依月份進度（{year} 年度）</Text>}
-            extra={
-              <Segmented
-                size="small"
-                value={mode}
-                onChange={v => setMode(v as 'stack' | 'rate')}
-                options={[{ label: '堆疊長條', value: 'stack' }, { label: '完成率趨勢', value: 'rate' }]}
-              />
-            }
-          >
-            {data.by_month.length === 0 ? (
-              <Empty description="所選範圍沒有月份資料" />
-            ) : mode === 'stack' ? (
-              <ResponsiveContainer width="100%" height={300}>
-                <BarChart data={data.by_month} barCategoryGap="28%">
-                  <CartesianGrid stroke={C.grid} vertical={false} />
-                  <XAxis dataKey="ym" tick={{ fontSize: 11 }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                  <Tooltip />
-                  <Legend />
-                  <Bar dataKey="done" name="完成" stackId="m" fill={C.done} animationDuration={700} />
-                  <Bar dataKey="planned" name="計畫" stackId="m" fill={C.planned} animationDuration={700} />
-                  <Bar dataKey="deferred" name="延後" stackId="m" fill={C.deferred} radius={[4, 4, 0, 0]} animationDuration={700} />
-                </BarChart>
-              </ResponsiveContainer>
-            ) : (
-              <ResponsiveContainer width="100%" height={300}>
-                <LineChart data={data.by_month}>
-                  <CartesianGrid stroke={C.grid} vertical={false} />
-                  <XAxis dataKey="ym" tick={{ fontSize: 11 }} />
-                  <YAxis unit="%" domain={[0, 100]} tick={{ fontSize: 11 }} />
-                  <Tooltip formatter={(v: number) => `${v}%`} />
-                  <Legend />
-                  <Line type="monotone" dataKey="rate" name="當月完成率" stroke={C.planned} strokeWidth={2} dot={{ r: 3 }} animationDuration={700} />
-                  <Line type="monotone" dataKey="cum_rate" name="累計完成率" stroke={C.done} strokeWidth={2} strokeDasharray="5 4" dot={false} animationDuration={700} />
-                </LineChart>
-              </ResponsiveContainer>
-            )}
-          </Card>
-        </Col>
-
-        <Col xs={24} lg={8}>
-          <Card style={{ borderRadius: 10, height: '100%' }} title={<Text strong style={{ color: C.brand }}>整體分布</Text>}>
-            {pieData.length === 0 ? (
-              <Empty description="尚無資料" />
-            ) : (
-              <>
-                <ResponsiveContainer width="100%" height={220}>
-                  <PieChart>
-                    <Pie data={pieData} dataKey="value" nameKey="name" innerRadius={55} outerRadius={85} paddingAngle={2} animationDuration={700}>
-                      {pieData.map(d => <Cell key={d.name} fill={d.color} />)}
-                    </Pie>
-                    <Tooltip />
-                    <Legend />
-                  </PieChart>
-                </ResponsiveContainer>
-                <div style={{ textAlign: 'center', marginTop: 4 }}>
-                  <Text type="secondary">整體完成率</Text>
-                  <div style={{ fontSize: 28, fontWeight: 700, color: C.brand }}>{t.rate}%</div>
-                </div>
-              </>
-            )}
-          </Card>
-        </Col>
-      </Row>
-
-      <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
-        <Col xs={24} lg={14}>
-          <Card style={{ borderRadius: 10 }} title={<Text strong style={{ color: C.brand }}>各區段進度</Text>}>
-            <ResponsiveContainer width="100%" height={Math.max(160, data.by_section.length * 56)}>
-              <BarChart data={data.by_section.map(s => ({ ...s, name: SECTION_NAME[s.section] ?? s.section }))} layout="vertical" barCategoryGap="30%">
-                <CartesianGrid stroke={C.grid} horizontal={false} />
-                <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
-                <YAxis type="category" dataKey="name" width={80} tick={{ fontSize: 12 }} />
+    ),
+    trend: (
+      <Card
+        style={cardStyle}
+        title={<Text strong style={{ color: C.brand }}>依月份進度（{year} 年度）</Text>}
+        extra={
+          <Segmented
+            size="small"
+            value={mode}
+            onChange={v => setMode(v as 'stack' | 'rate')}
+            options={[{ label: '堆疊長條', value: 'stack' }, { label: '完成率趨勢', value: 'rate' }]}
+          />
+        }
+      >
+        {data.by_month.length === 0 ? (
+          <Empty description="所選範圍沒有月份資料" />
+        ) : mode === 'stack' ? (
+          <ResponsiveContainer width="100%" height={300}>
+            <BarChart data={data.by_month} barCategoryGap="28%">
+              <CartesianGrid stroke={C.grid} vertical={false} />
+              <XAxis dataKey="ym" tick={{ fontSize: 11 }} />
+              <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+              <Tooltip />
+              <Legend />
+              <Bar dataKey="done" name="完成" stackId="m" fill={C.done} animationDuration={700} />
+              <Bar dataKey="planned" name="計畫" stackId="m" fill={C.planned} animationDuration={700} />
+              <Bar dataKey="deferred" name="延後" stackId="m" fill={C.deferred} radius={[4, 4, 0, 0]} animationDuration={700} />
+            </BarChart>
+          </ResponsiveContainer>
+        ) : (
+          <ResponsiveContainer width="100%" height={300}>
+            <LineChart data={data.by_month}>
+              <CartesianGrid stroke={C.grid} vertical={false} />
+              <XAxis dataKey="ym" tick={{ fontSize: 11 }} />
+              <YAxis unit="%" domain={[0, 100]} tick={{ fontSize: 11 }} />
+              <Tooltip formatter={(v: number) => `${v}%`} />
+              <Legend />
+              <Line type="monotone" dataKey="rate" name="當月完成率" stroke={C.planned} strokeWidth={2} dot={{ r: 3 }} animationDuration={700} />
+              <Line type="monotone" dataKey="cum_rate" name="累計完成率" stroke={C.done} strokeWidth={2} strokeDasharray="5 4" dot={false} animationDuration={700} />
+            </LineChart>
+          </ResponsiveContainer>
+        )}
+      </Card>
+    ),
+    pie: (
+      <Card style={cardStyle} title={<Text strong style={{ color: C.brand }}>整體分布</Text>}>
+        {pieData.length === 0 ? (
+          <Empty description="尚無資料" />
+        ) : (
+          <>
+            <ResponsiveContainer width="100%" height={220}>
+              <PieChart>
+                <Pie data={pieData} dataKey="value" nameKey="name" innerRadius={55} outerRadius={85} paddingAngle={2} animationDuration={700}>
+                  {pieData.map(d => <Cell key={d.name} fill={d.color} />)}
+                </Pie>
                 <Tooltip />
                 <Legend />
-                <Bar dataKey="done" name="完成" stackId="s" fill={C.done} animationDuration={700} />
-                <Bar dataKey="planned" name="計畫" stackId="s" fill={C.planned} animationDuration={700} />
-                <Bar dataKey="deferred" name="延後" stackId="s" fill={C.deferred} animationDuration={700} />
-              </BarChart>
+              </PieChart>
             </ResponsiveContainer>
-          </Card>
-        </Col>
-        <Col xs={24} lg={10}>
-          <Card style={{ borderRadius: 10 }} title={<Text strong style={{ color: C.brand }}>區段完成率</Text>}>
-            {data.by_section.map(s => (
-              <div key={s.section} style={{ marginBottom: 14 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <Text>{SECTION_NAME[s.section] ?? s.section}（{s.items} 項）</Text>
-                  <Text type="secondary">完成 {s.done}／{s.total} 月</Text>
-                </div>
-                <Progress percent={s.rate} strokeColor={C.done} trailColor={C.grid} />
-              </div>
-            ))}
-          </Card>
-        </Col>
-      </Row>
-
-      <Card style={{ borderRadius: 10, marginTop: 16 }} title={<Text strong style={{ color: C.brand }}>月份明細</Text>}>
+            <div style={{ textAlign: 'center', marginTop: 4 }}>
+              <Text type="secondary">整體完成率</Text>
+              <div style={{ fontSize: 28, fontWeight: 700, color: C.brand }}>{t.rate}%</div>
+            </div>
+          </>
+        )}
+      </Card>
+    ),
+    sectionBar: (
+      <Card style={cardStyle} title={<Text strong style={{ color: C.brand }}>各區段進度</Text>}>
+        <ResponsiveContainer width="100%" height={Math.max(160, data.by_section.length * 56)}>
+          <BarChart data={data.by_section.map(s => ({ ...s, name: SECTION_NAME[s.section] ?? s.section }))} layout="vertical" barCategoryGap="30%">
+            <CartesianGrid stroke={C.grid} horizontal={false} />
+            <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
+            <YAxis type="category" dataKey="name" width={80} tick={{ fontSize: 12 }} />
+            <Tooltip />
+            <Legend />
+            <Bar dataKey="done" name="完成" stackId="s" fill={C.done} animationDuration={700} />
+            <Bar dataKey="planned" name="計畫" stackId="s" fill={C.planned} animationDuration={700} />
+            <Bar dataKey="deferred" name="延後" stackId="s" fill={C.deferred} animationDuration={700} />
+          </BarChart>
+        </ResponsiveContainer>
+      </Card>
+    ),
+    sectionRate: (
+      <Card style={cardStyle} title={<Text strong style={{ color: C.brand }}>區段完成率</Text>}>
+        {data.by_section.map(s => (
+          <div key={s.section} style={{ marginBottom: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <Text>{SECTION_NAME[s.section] ?? s.section}（{s.items} 項）</Text>
+              <Text type="secondary">完成 {s.done}／{s.total} 月</Text>
+            </div>
+            <Progress percent={s.rate} strokeColor={C.done} trailColor={C.grid} />
+          </div>
+        ))}
+      </Card>
+    ),
+    monthTable: (
+      <Card style={cardStyle} title={<Text strong style={{ color: C.brand }}>月份明細</Text>}>
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead>
@@ -272,6 +320,36 @@ export default function ActionPlanDashboard({ year, versionId }: { year: number;
           </table>
         </div>
       </Card>
+    ),
+  }
+
+  return (
+    <Spin spinning={loading}>
+      {filterBar}
+      <Space style={{ marginBottom: 12 }} wrap>
+        <Text type="secondary">拖曳卡片標題列即可調整位置，排列會記在此瀏覽器。</Text>
+        <Button size="small" onClick={() => saveLayout(DEFAULT_LAYOUT)}>重設排列</Button>
+      </Space>
+      <Row gutter={[16, 16]}>
+        {layout.map(b => (
+          <Col key={b.id} xs={24} lg={b.span}>
+            <div
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => { e.preventDefault(); dropBlock(b.id) }}
+              style={{ height: '100%' }}
+            >
+              <div
+                draggable
+                onDragStart={() => { dragId.current = b.id }}
+                style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, cursor: 'grab', color: '#8c9bab', fontSize: 12, userSelect: 'none' }}
+              >
+                <HolderOutlined /> {BLOCK_TITLE[b.id]}
+              </div>
+              {nodes[b.id]}
+            </div>
+          </Col>
+        ))}
+      </Row>
     </Spin>
   )
 }
