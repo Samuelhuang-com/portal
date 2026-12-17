@@ -7,6 +7,7 @@
 - 複製歷史版本：把該版本整包複製為草稿（再發布即成新版本）。
 - 時間軸月份狀態：planned（計畫）／done（完成）／deferred（延後）。
 """
+import secrets
 from datetime import datetime
 from typing import Iterable, Optional
 
@@ -188,6 +189,42 @@ def update_item(db: Session, draft: ActionPlanVersion, item: ActionPlanItem,
             _log(db, draft, item.item_key, field, old, new, dept, user)
     db.commit()
     db.refresh(item)
+    return item
+
+
+SECTIONS = ("project", "kpo", "hold")
+
+
+def create_item(db: Session, draft: ActionPlanVersion, section: str, name: str, fields: dict,
+                owners: list[dict], dept: str, user: str, user_depts: Iterable[str]) -> ActionPlanItem:
+    """在草稿新增一列（排在最後，可再拖曳排序）。"""
+    check_dept_access(user_depts, dept)
+    if section not in SECTIONS:
+        raise ActionPlanError(400, "區段不正確")
+    name = (name or "").strip()
+    if not name:
+        raise ActionPlanError(400, "請輸入項目名稱")
+    max_sort = max((i.sort_order for i in draft.items), default=-1)
+    item = ActionPlanItem(
+        version_id=draft.id, item_key=f"new-{secrets.token_hex(5)}", section=section,
+        item_no=((fields.get("item_no") or "").strip() or None), name=name[:500],
+        sort_order=max_sort + 1,
+    )
+    for f in EDITABLE_FIELDS:
+        if f == "name":
+            continue
+        val = fields.get(f)
+        setattr(item, f, (val or None) if isinstance(val, str) else val)
+    if not item.owner_dept:
+        item.owner_dept = dept
+    db.add(item)
+    db.flush()
+    _log(db, draft, item.item_key, "*", None, f"新增項目：{name}", dept, user)
+    db.commit()
+    db.refresh(item)
+    if owners:
+        set_owners(db, draft, item, owners, dept, user, user_depts)
+        db.refresh(item)
     return item
 
 

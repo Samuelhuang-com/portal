@@ -95,6 +95,21 @@ class OwnersPatch(BaseModel):
     owners: list[OwnerIn]
 
 
+class ItemCreate(BaseModel):
+    dept: str
+    section: str
+    name: str
+    item_no: Optional[str] = None
+    company: Optional[str] = None
+    need_dept: Optional[str] = None
+    vendor: Optional[str] = None
+    approval_date: Optional[str] = None
+    members: Optional[str] = None
+    owner_dept: Optional[str] = None
+    remark: Optional[str] = None
+    owners: list[OwnerIn] = []
+
+
 class OrderPatch(BaseModel):
     dept: str
     item_ids: list[int]
@@ -155,6 +170,18 @@ def patch_item(item_id: int, body: ItemPatch, db: Session = Depends(get_db),
     it, draft = _get_item_in_draft(db, item_id)
     changes = body.model_dump(exclude={"dept"}, exclude_unset=True)
     _call(lambda: svc.update_item(db, draft, it, changes, body.dept, user.full_name, _user_depts(db, user)))
+    return _item_out(it)
+
+
+@router.post("/years/{year}/draft/items")
+def create_item(year: int, body: ItemCreate, db: Session = Depends(get_db),
+                user: User = Depends(get_current_user)):
+    draft = svc.get_or_create_draft(db, year, user.full_name)
+    fields = {f: getattr(body, f) for f in svc.EDITABLE_FIELDS if f != "name"}
+    fields["item_no"] = body.item_no
+    it = _call(lambda: svc.create_item(
+        db, draft, body.section, body.name, fields,
+        [o.model_dump() for o in body.owners], body.dept, user.full_name, _user_depts(db, user)))
     return _item_out(it)
 
 

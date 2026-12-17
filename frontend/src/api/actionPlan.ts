@@ -117,6 +117,10 @@ export const actionPlanApi = {
     apiClient.get<{ draft: ActionPlanVersion; published: ActionPlanVersion[] }>(`${BASE}/years/${year}/state`).then(r => r.data),
   draftItems: (year: number) =>
     apiClient.get<{ version: ActionPlanVersion; items: ActionPlanItem[] }>(`${BASE}/years/${year}/draft/items`).then(r => r.data),
+  createItem: (year: number, body: {
+    dept: string; section: 'project' | 'kpo' | 'hold'; name: string; item_no?: string | null; company?: string | null;
+    need_dept?: string | null; vendor?: string | null; approval_date?: string | null; owner_dept?: string | null;
+  }) => apiClient.post<ActionPlanItem>(`${BASE}/years/${year}/draft/items`, body).then(r => r.data),
   patchItem: (itemId: number, body: ItemPatch) =>
     apiClient.put<ActionPlanItem>(`${BASE}/items/${itemId}`, body).then(r => r.data),
   setOwners: (itemId: number, body: { dept: string; owners: OwnerRow[] }) =>

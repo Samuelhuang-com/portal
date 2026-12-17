@@ -6,7 +6,7 @@
  * - 月份進度：在月份格上拖曳選取區間，再一次套用「計畫／完成／延後／清除」，即時儲存。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, AutoComplete, Button, DatePicker, Drawer, Form, Input, Select, Space, Table, Tag, Typography, message } from 'antd'
+import { Alert, AutoComplete, Button, DatePicker, Drawer, Form, Input, Modal, Select, Space, Table, Tag, Typography, message } from 'antd'
 import dayjs from 'dayjs'
 import { DeleteOutlined, HolderOutlined, PlusOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
@@ -203,6 +203,8 @@ export default function PlanTable({
   const [depts, setDepts] = useState<string[]>([])
   const [dept, setDept] = useState<string | undefined>(undefined)
   const [editing, setEditing] = useState<ActionPlanItem | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [createForm] = Form.useForm()
   const [form] = Form.useForm<ItemPatch & { owners: OwnerRow[] }>()
   const [dirty, setDirty] = useState(false)
   const [companies, setCompanies] = useState<string[]>([])
@@ -270,6 +272,31 @@ export default function PlanTable({
       owner_dept: it.owner_dept, remark: it.remark,
       owners: it.owners.length ? it.owners : [{ person: '', task: null }],
     })
+  }
+
+  const createNew = async () => {
+    if (!dept) { message.warning('請先選擇編輯部門'); return }
+    const v = await createForm.validateFields()
+    try {
+      const it = await actionPlanApi.createItem(year, {
+        dept,
+        section: v.section,
+        name: v.name.trim(),
+        item_no: v.item_no?.trim() || null,
+        company: v.company || null,
+        need_dept: v.need_dept?.trim() || null,
+        vendor: v.vendor?.trim() || null,
+        owner_dept: v.owner_dept || dept,
+        approval_date: v.approval_date ? v.approval_date.format('YYYY-MM-DD') : null,
+      })
+      setItems(prev => [...prev, it])
+      setCreating(false)
+      createForm.resetFields()
+      message.success('已新增項目，接著請設定負責人與月份')
+      openEditor(it)
+    } catch (e: any) {
+      message.error(e?.response?.data?.detail ?? '新增失敗')
+    }
   }
 
   const save = async () => {
@@ -402,6 +429,13 @@ export default function PlanTable({
           placeholder="您沒有所屬部門"
           disabled={depts.length === 0}
         />
+        <Button
+          type="primary" icon={<PlusOutlined />} disabled={!dept}
+          style={{ background: '#1B3A5C' }}
+          onClick={() => { createForm.setFieldsValue({ section: 'project', owner_dept: dept }); setCreating(true) }}
+        >
+          新增項目
+        </Button>
         <Input.Search
           allowClear
           placeholder="全文檢索：項目、部門、廠商、人員、執行項目、備註…"
@@ -458,6 +492,47 @@ export default function PlanTable({
       {filterActive && (
         <Text type="secondary" style={{ fontSize: 12 }}>篩選中無法拖曳排序；請先清除篩選。</Text>
       )}
+
+      <Modal
+        open={creating}
+        title="新增項目"
+        okText="新增"
+        cancelText="取消"
+        onOk={createNew}
+        onCancel={() => setCreating(false)}
+      >
+        <Form form={createForm} layout="vertical">
+          <Form.Item name="section" label="區段" rules={[{ required: true, message: '請選擇區段' }]}>
+            <Select options={[
+              { value: 'project', label: '資訊專案' },
+              { value: 'kpo', label: 'KPO' },
+              { value: 'hold', label: '暫緩區' },
+            ]} />
+          </Form.Item>
+          <Form.Item name="name" label="項目名稱" rules={[{ required: true, whitespace: true, message: '請輸入項目名稱' }]}>
+            <Input.TextArea autoSize={{ minRows: 2, maxRows: 4 }} />
+          </Form.Item>
+          <Form.Item name="item_no" label="項次（選填）">
+            <Input placeholder="例：7.7" />
+          </Form.Item>
+          <Form.Item name="company" label="公司別">
+            <Select allowClear showSearch options={companies.map(c => ({ value: c, label: c }))} />
+          </Form.Item>
+          <Form.Item name="need_dept" label="需求部門">
+            <Input />
+          </Form.Item>
+          <Form.Item name="owner_dept" label="負責部門">
+            <Select allowClear showSearch options={depts.map(d => ({ value: d, label: d }))} />
+          </Form.Item>
+          <Form.Item name="vendor" label="協發廠商">
+            <Input />
+          </Form.Item>
+          <Form.Item name="approval_date" label="需求簽呈核准日">
+            <DatePicker style={{ width: '100%' }} format="YYYY-MM-DD" />
+          </Form.Item>
+          <Text type="secondary" style={{ fontSize: 12 }}>負責人與各月份進度，請於新增後在編輯視窗設定。</Text>
+        </Form>
+      </Modal>
 
       <Drawer
         open={!!editing}
