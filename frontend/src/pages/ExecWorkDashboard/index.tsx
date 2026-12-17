@@ -253,7 +253,8 @@ function ExecPersonDailyTable({ matrix }: { matrix: WorkJournalMatrix | null }) 
 // 每月累計工時表仍走 work-category-analysis（單位：小時），沿用原本的型別
 type ExecMonthMinRow = { key: number; category: string; months: (number | null)[]; total: number; pct: number }
 const MONTHLY_CATS = ['現場報修', '上級交辦', '緊急事件', '例行維護', '每日巡檢']
-const fmtMin = (v: number) => v.toLocaleString('en-US')
+// 千分位：不依賴瀏覽器 locale，直接以正規表示式加逗號
+const fmtMin = (v: number) => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 
 /** 每月累計工時表 — 工作日誌口徑，單位分鐘，千分位顯示（逐月矩陣加總） */
 function ExecMonthlyTable({ yearMatrices, year }: { yearMatrices: (WorkJournalMatrix | null)[]; year: number }) {
