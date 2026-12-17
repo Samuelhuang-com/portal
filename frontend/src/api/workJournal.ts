@@ -55,6 +55,7 @@ export interface JournalRow {
   seq:          number
   source:       JournalSource
   source_label: string
+  sheet_key?:   string          // 整棟巡檢樓層（rf/b4f/b2f/b1f），附圖端點需要
   category:     JournalCategory
   task:         string
   person:       string
@@ -205,7 +206,7 @@ export function getJournalExcelUrl(
   return `/api/v1/work-journal/export-excel?${params.toString()}`
 }
 
-export interface CaseImageItem { url: string; filename: string }
+export interface CaseImageItem { url: string; filename: string; person?: string }
 
 /**
  * 依來源模組組出附圖端點 URL。
@@ -215,11 +216,13 @@ export interface CaseImageItem { url: string; filename: string }
  *   （2026-07-14 新增，比照 full_building_maintenance／mall_periodic_maintenance
  *    模組自身明細 Drawer 既有使用的 /items/{item_ragic_id}/db-images 端點）
  */
-const IMAGE_URL_BUILDERS: Record<string, (ragicId: string) => string> = {
+const IMAGE_URL_BUILDERS: Record<string, (ragicId: string, sheetKey?: string) => string> = {
   dazhi:        (id) => `/dazhi-repair/db-images/${encodeURIComponent(id)}`,
   luqun:        (id) => `/luqun-repair/db-images/${encodeURIComponent(id)}`,
   other_tasks:  (id) => `/other-tasks/db-images/${encodeURIComponent(id)}`,
   hotel_pm:     (id) => `/periodic-maintenance/items/${encodeURIComponent(id)}/db-images`,
+  hotel_di:     (id) => `/hotel-daily-inspection/db-images/${encodeURIComponent(id)}`,
+  full_bi:      (id, k) => (k ? `/mall/${k}-inspection/db-images/${encodeURIComponent(id)}` : ''),
   full_bldg_pm: (id) => `/mall/full-building-maintenance/items/${encodeURIComponent(id)}/db-images`,
   mall_pm:      (id) => `/mall/periodic-maintenance/items/${encodeURIComponent(id)}/db-images`,
 }
@@ -233,14 +236,20 @@ export const IMAGE_CAPABLE_SOURCES = new Set(Object.keys(IMAGE_URL_BUILDERS))
 export async function fetchJournalImages(
   source: string,
   ragicId: string,
+  sheetKey?: string,
 ): Promise<CaseImageItem[]> {
   if (!ragicId) return []
   const buildUrl = IMAGE_URL_BUILDERS[source]
   if (!buildUrl) return []
   try {
     const { default: apiClient } = await import('@/api/client')
-    const res = await apiClient.get(buildUrl(ragicId))
-    return res.data?.images ?? []
+    const url = buildUrl(ragicId, sheetKey)
+    if (!url) return []
+    const res = await apiClient.get(url)
+    // 端點有兩種回傳：純陣列（periodic / full_bldg / mall 的 items/{id}/db-images）
+    // 或 { images: [...] }（dazhi / luqun / other_tasks 的 db-images/{id}）
+    const data = res.data
+    return Array.isArray(data) ? data : (data?.images ?? [])
   } catch {
     return []
   }

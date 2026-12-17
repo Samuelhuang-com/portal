@@ -264,6 +264,7 @@ export default function PlanTable({
   const openEditor = (it: ActionPlanItem) => {
     setEditing(it)
     setDirty(false)
+    // approval_date 在表單內為 Dayjs（DatePicker），ItemPatch 型別仍是 string，故此處略過型別檢查
     form.setFieldsValue({
       dept: dept ?? '',
       name: it.name, company: it.company, weight: it.weight, need_dept: it.need_dept, vendor: it.vendor,
@@ -271,7 +272,7 @@ export default function PlanTable({
       members: it.members,
       owner_dept: it.owner_dept, remark: it.remark,
       owners: it.owners.length ? it.owners : [{ person: '', task: null }],
-    })
+    } as any)
   }
 
   const createNew = async () => {

@@ -8,8 +8,9 @@
  *
  * DayPersonCollapse 仍用自己內建的 Drawer（不動既有頁面）；兩者若要合併為一份，另案處理。
  */
+import JournalImageGroups from './JournalImageGroups'
 import React, { useEffect, useState } from 'react'
-import { Typography, Tag, Table, Drawer, Descriptions, Divider, Spin, Image } from 'antd'
+import { Typography, Tag, Table, Drawer, Descriptions, Divider, Spin } from 'antd'
 import { LinkOutlined } from '@ant-design/icons'
 
 import {
@@ -44,7 +45,7 @@ export default function JournalRowDrawer({
     if (!row || !row.ragic_id || !IMAGE_CAPABLE_SOURCES.has(row.source)) return
     let alive = true
     setImgLoading(true)
-    fetchJournalImages(row.source, row.ragic_id)
+    fetchJournalImages(row.source, row.ragic_id, row.sheet_key)
       .then(imgs => { if (alive) setImages(imgs) })
       .catch(() => { if (alive) setImages([]) })
       .finally(() => { if (alive) setImgLoading(false) })
@@ -184,20 +185,7 @@ export default function JournalRowDrawer({
               {imgLoading
                 ? <div style={{ textAlign: 'center', padding: 16 }}><Spin size="small" /></div>
                 : (
-                  <Image.PreviewGroup preview={getContainer ? { getContainer } : undefined}>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                      {images.map((img, i) => (
-                        <Image
-                          key={i}
-                          src={img.url}
-                          alt={img.filename || `圖片 ${i + 1}`}
-                          width={120}
-                          height={90}
-                          style={{ objectFit: 'cover', borderRadius: 4, border: '1px solid #e8e8e8', cursor: 'pointer' }}
-                        />
-                      ))}
-                    </div>
-                  </Image.PreviewGroup>
+                  <JournalImageGroups images={images} getContainer={getContainer} />
                 )}
             </>
           )}

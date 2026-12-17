@@ -11,10 +11,11 @@
  *  - DayPersonCollapse  單一日期的人員分組 Collapse + 明細 Drawer（含 Ragic 連結、附圖 Lightbox）
  *  - isHotelRow         判斷工作日誌一行是否屬飯店
  */
+import JournalImageGroups from './JournalImageGroups'
 import React, { useEffect, useState } from 'react'
 import {
   Typography, Tag, Table, Collapse, Space, Tooltip,
-  Drawer, Descriptions, Divider, Spin, Image,
+  Drawer, Descriptions, Divider, Spin,
 } from 'antd'
 import {
   UserDeleteOutlined, MinusCircleOutlined, FileUnknownOutlined, LinkOutlined,
@@ -329,7 +330,7 @@ export function DayPersonCollapse({
               setDrawerImages([])
               if (r.ragic_id && IMAGE_CAPABLE_SOURCES.has(r.source)) {
                 setImgLoading(true)
-                fetchJournalImages(r.source, r.ragic_id)
+                fetchJournalImages(r.source, r.ragic_id, r.sheet_key)
                   .then(imgs => setDrawerImages(imgs))
                   .catch(() => setDrawerImages([]))
                   .finally(() => setImgLoading(false))
@@ -535,21 +536,7 @@ export function DayPersonCollapse({
                 {imgLoading
                   ? <div style={{ textAlign: 'center', padding: 16 }}><Spin size="small" /></div>
                   : (
-                    <Image.PreviewGroup>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                        {drawerImages.map((img, i) => (
-                          <Image
-                            key={i}
-                            src={img.url}
-                            alt={img.filename || `圖片 ${i + 1}`}
-                            width={120}
-                            height={90}
-                            style={{ objectFit: 'cover', borderRadius: 4, border: '1px solid #e8e8e8', cursor: 'pointer' }}
-                            fallback="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
-                          />
-                        ))}
-                      </div>
-                    </Image.PreviewGroup>
+                    <JournalImageGroups images={drawerImages} />
                   )
                 }
               </>

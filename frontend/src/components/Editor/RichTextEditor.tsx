@@ -11,8 +11,9 @@ import { message } from 'antd'
 import axios from 'axios'
 
 interface RichTextEditorProps {
-  value: string
-  onChange: (value: string) => void
+  // 可由 Form.Item 注入；直接使用時可省略（2026-12-17：行動計劃表備註欄在 Form.Item 內未傳入）
+  value?: string
+  onChange?: (value: string) => void
   placeholder?: string
   minHeight?: number
   readOnly?: boolean
@@ -62,8 +63,8 @@ function useImageHandler(quillRef: React.RefObject<ReactQuill | null>) {
 }
 
 export default function RichTextEditor({
-  value,
-  onChange,
+  value = '',
+  onChange = () => {},
   placeholder = '請輸入內容…',
   minHeight = 280,
   readOnly = false,

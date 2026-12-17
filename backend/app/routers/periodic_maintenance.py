@@ -1583,6 +1583,7 @@ def get_item_worklogs(item_ragic_id: str, db: Session = Depends(get_db)):
 class PMImageOut(BaseModel):
     url:      str
     filename: str
+    person:   str = ""  # 子表該列保養人員；頂層圖片為空字串
 
 
 @router.get(
@@ -1603,7 +1604,7 @@ async def get_item_images(item_ragic_id: str, db: Session = Depends(get_db)):
     # DB 沒資料（尚未同步過此欄位，或該筆項目本來就沒附圖）→ 即時向 Ragic 補抓一次；
     # 不寫回 DB，下次排程同步時會自然補齊。
     from app.services.periodic_maintenance_sync import (
-        PM_SERVER_URL, PM_ACCOUNT, PM_SHEET11_PATH, CK11_IMAGES,
+        PM_SERVER_URL, PM_ACCOUNT, PM_SHEET11_PATH, collect_item_images,
     )
     from app.services.ragic_data_service import parse_images
 
@@ -1616,12 +1617,7 @@ async def get_item_images(item_ragic_id: str, db: Session = Depends(get_db)):
         full_record = await adapter.fetch_one(item_ragic_id)
         if item_ragic_id in full_record and len(full_record) == 1:
             full_record = full_record[item_ragic_id]
-        images = parse_images(
-            full_record.get(CK11_IMAGES),
-            server=PM_SERVER_URL,
-            account=PM_ACCOUNT,
-        )
-        return images
+        return collect_item_images(full_record, PM_SERVER_URL, PM_ACCOUNT)
     except Exception:
         return []
 

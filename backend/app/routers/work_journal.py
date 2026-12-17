@@ -41,7 +41,7 @@ from app.models.mall_schedule           import (
 )
 from app.models.dazhi_repair            import DazhiRepairCase, DazhiRepairRecord
 from app.models.luqun_repair            import LuqunRepairCase, LuqunRepairRecord
-from app.models.periodic_maintenance    import PeriodicMaintenanceBatch, PeriodicMaintenanceItem
+from app.models.periodic_maintenance    import PeriodicMaintenanceBatch, PeriodicMaintenanceItem, PeriodicMaintenanceItemWorklog
 from app.models.ihg_room_maintenance    import IHGRoomMaintenanceMaster
 from app.models.hotel_daily_inspection  import HotelDIBatch
 from app.models.mall_periodic_maintenance import MallPeriodicMaintenanceBatch, MallPeriodicMaintenanceItem, MallPMItemWorklog
@@ -679,6 +679,15 @@ def _fetch_hotel_pm(db: Session, year: int, month: int, day: int) -> list[dict]:
         )
         .all()
     )
+    # 維修記錄子表（Sheet 11 巢狀「維修記錄」）→ Drawer 的「維修記錄明細」表
+    wl_map: dict[str, list] = defaultdict(list)
+    for wl in db.query(PeriodicMaintenanceItemWorklog).filter(
+        PeriodicMaintenanceItemWorklog.item_ragic_id.in_([i.ragic_id for i in items])
+    ).all():
+        wl_map[wl.item_ragic_id].append(wl)
+    for wls in wl_map.values():
+        wls.sort(key=lambda w: w.seq_no or 0)
+
     for item in items:
         batch = batch_map.get(item.batch_ragic_id)
         task = " ".join(filter(None, [item.task_name, item.location]))
@@ -705,6 +714,7 @@ def _fetch_hotel_pm(db: Session, year: int, month: int, day: int) -> list[dict]:
                 remark=item.result_note or "",
                 ragic_id=item.ragic_id,
                 ragic_url=_ragic_url(_SOURCE_PATH["hotel_pm"], item.ragic_id),
+                detail_records=_pm_detail_records_payload(wl_map.get(item.ragic_id, [])),
                 detail={
                     "日誌編號":  (batch.journal_no if batch else "") or "",
                     "保養月份":  (batch.period_month if batch else "") or "",
@@ -1089,6 +1099,7 @@ def _fetch_full_bi(db: Session, year: int, month: int, day: int) -> list[dict]:
                     "工時":       f"{wm} min" if wm else "",
                 },
             ))
+            rows[-1]["sheet_key"] = bi_key  # 附圖端點需要樓層（rf/b4f/b2f/b1f）
     return rows
 
 

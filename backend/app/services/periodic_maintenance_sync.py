@@ -114,6 +114,7 @@ CK11S_NOTE       = "維修記錄"
 CK11S_START_TIME = "時間開始"
 CK11S_END_TIME   = "時間結束"
 CK11S_STAFF      = "保養人員"
+CK11S_IMAGES     = "照片上傳"     # 子表每列的照片欄位（2026-12-17 依人員分組附圖）
 
 # ── Ragic 連線設定 ────────────────────────────────────────────────────────────
 PM_SERVER_URL = getattr(settings, "RAGIC_PM_SERVER_URL", "ap12.ragic.com")
@@ -609,6 +610,25 @@ async def sync_items_from_ragic() -> dict:
     return {"fetched": total_fetched, "upserted": total_upserted, "errors": errors}
 
 
+def collect_item_images(full_record: dict[str, Any], server: str, account: str) -> list[dict]:
+    """
+    收集單一保養項目的附圖：頂層「圖片上傳」（person=""）＋ 每列子表「保養記錄」的
+    「照片上傳」（person=該列保養人員）。同一 URL 只保留第一次出現的。
+    2026-12-17：依人員分組顯示，改用此函式同時供同步與 db-images 即時補抓共用。
+    """
+    images = [dict(img, person="") for img in parse_images(
+        full_record.get(CK11_IMAGES), server=server, account=account)]
+    seen = {img["url"] for img in images}
+    for sub_row in _find_worklog_subtable(full_record).values():
+        person = _stringify(sub_row.get(CK11S_STAFF, ""))
+        for img in parse_images(sub_row.get(CK11S_IMAGES), server=server, account=account):
+            if img["url"] in seen:
+                continue
+            seen.add(img["url"])
+            images.append(dict(img, person=person))
+    return images
+
+
 def _find_worklog_subtable(full_record: dict[str, Any]) -> dict[str, dict]:
     """
     從 fetch_one() 結果中找出巢狀子表格「維修記錄」。
@@ -802,11 +822,7 @@ async def sync_from_sheet11() -> dict:
                 est_minutes  = _to_int(full_record.get(CK11_EST_MINUTES, raw.get(CK11_EST_MINUTES, 0)))
                 note         = _stringify(full_record.get(CK11_NOTE, ""))
                 repair_hours = _to_float(full_record.get(CK11_REPAIR_HOURS, raw.get(CK11_REPAIR_HOURS, "")))
-                images = parse_images(
-                    full_record.get(CK11_IMAGES),
-                    server=PM_SERVER_URL,
-                    account=PM_ACCOUNT,
-                )
+                images = collect_item_images(full_record, PM_SERVER_URL, PM_ACCOUNT)
 
                 # ── 巢狀子表格「維修記錄」解析（2026-07-14 同日追加）───────────────
                 # 全量替換此項目的 worklog（避免舊 sub_key 殘留），比照 mall_pm Sheet24。
