@@ -27,6 +27,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Query, Depends
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
+from sqlalchemy.orm import Query as _SAQuery  # 避免覆蓋上方 fastapi 的 Query
 
 from app.core.database import get_db
 from app.core.excel_utils import xlsx_safe
@@ -1392,6 +1393,55 @@ def _matrix_rows(bucket: dict[str, dict[int, int]], key_name: str,
     return rows
 
 
+class _CachedQuery:
+    """包住 SQLAlchemy Query：`.all()` 以編譯後的 SQL（含參數值）為鍵做請求內快取。
+    其餘方法（filter／order_by／first／count…）原樣轉交，回傳值若仍是 Query 會再包一層。"""
+
+    def __init__(self, cache: dict, q: _SAQuery):
+        self._cache = cache
+        self._q = q
+
+    def __getattr__(self, name):
+        attr = getattr(self._q, name)
+        if name == "all":
+            return self._all
+        if callable(attr):
+            def _wrapped(*args, **kwargs):
+                res = attr(*args, **kwargs)
+                return _CachedQuery(self._cache, res) if isinstance(res, _SAQuery) else res
+            return _wrapped
+        return attr
+
+    def _all(self) -> list:
+        try:
+            key = str(self._q.statement.compile(compile_kwargs={"literal_binds": True}))
+        except Exception:
+            return self._q.all()
+        if key not in self._cache:
+            self._cache[key] = self._q.all()
+        # 回傳副本，避免呼叫端 sort／append 汙染快取
+        return list(self._cache[key])
+
+    def __iter__(self):
+        return iter(self._all())
+
+
+class _QueryCacheSession:
+    """整月矩陣用：同一請求內，相同 SQL 只實際查一次。
+    各 _fetch_* 每天都會 `db.query(整表).all()` 再依日期篩選；快取後整月每張表只查一次，
+    Python 端的日期歸戶與排序邏輯完全不變，結果與逐日查詢相同。"""
+
+    def __init__(self, db: Session):
+        self._db = db
+        self._cache: dict = {}
+
+    def __getattr__(self, name):
+        return getattr(self._db, name)
+
+    def query(self, *entities, **kwargs):
+        return _CachedQuery(self._cache, self._db.query(*entities, **kwargs))
+
+
 @router.get("/matrix", summary="工作日誌 — 指定月份的 類別×日期 與 人員×日期 工時矩陣")
 def get_work_journal_matrix(
     year:  int = Query(..., ge=2020, le=2030),
@@ -1424,8 +1474,9 @@ def get_work_journal_matrix(
     person_bucket: dict[str, dict[int, int]] = defaultdict(lambda: defaultdict(int))
     person_total: dict[str, int] = defaultdict(int)
 
+    cdb = _QueryCacheSession(db)  # 整月一次查詢：同一請求內各表只查一次
     for d in days:
-        daily = _build_daily(db, year, month, d, person_scope=person_scope, venue=venue)
+        daily = _build_daily(cdb, year, month, d, person_scope=person_scope, venue=venue)
         for pd in daily["persons"]:
             p = pd["person"]
             for r in pd["rows"]:
