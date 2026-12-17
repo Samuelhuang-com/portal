@@ -267,9 +267,8 @@ def _load_all(db: Session, sources: set[str]) -> list[dict]:
             if mins > 0:
                 hours = mins / 60.0
             else:
-                # fallback：Ragic 預計算的工時欄（字串，視為小時數）
-                m = re.search(r"[\d.]+", b.work_hours or "")
-                hours = float(m.group()) if m else 0.0
+                # fallback：Ragic 預計算的工時欄（「工時計算」，單位為分鐘；含「時」「h」才視為小時）
+                hours = parse_work_hours_minutes(b.work_hours) / 60.0
 
             rows.append({
                 "year":       yd[0],
@@ -325,8 +324,8 @@ def _load_all(db: Session, sources: set[str]) -> list[dict]:
                 if mins > 0:
                     hours = mins / 60.0
                 else:
-                    m = re.search(r"[\d.]+", b.work_hours or "")
-                    hours = float(m.group()) if m else 0.0
+                    # fallback：「工時計算」欄位為分鐘（同 mall_fi），不可當成小時
+                    hours = parse_work_hours_minutes(b.work_hours) / 60.0
                 rows.append({
                     "year":       yd[0],
                     "month":      yd[1],
