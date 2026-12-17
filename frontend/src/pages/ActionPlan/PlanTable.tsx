@@ -11,7 +11,7 @@ import dayjs from 'dayjs'
 import { DeleteOutlined, HolderOutlined, PlusOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { actionPlanApi, type ActionPlanItem, type ItemPatch, type MonthState, type OwnerRow } from '@/api/actionPlan'
-import RichTextEditor from '@/pages/AuditCheck/RichTextEditor'
+import RichTextEditor from '@/components/Editor/RichTextEditor'
 
 const { Text } = Typography
 
