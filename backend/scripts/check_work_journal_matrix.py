@@ -46,7 +46,7 @@ def main(argv: list[str]) -> int:
         naive, t_naive = run(y, m, use_cache=False)
         same = json.dumps(cached, ensure_ascii=False, sort_keys=True) == \
                json.dumps(naive, ensure_ascii=False, sort_keys=True)
-        total = sum(r["total"] for r in cached["by_category"]["rows"])
+        total = sum(r["total"] for r in cached["by_category"]["rows"] if r["category"] != "TOTAL")
         print(f"{y}-{m:02d}  快取 {t_cached:.1f}s  逐日 {t_naive:.1f}s  "
               f"類別合計 {total} min  {'相同 ✓' if same else '不同 ✗'}")
         ok = ok and same

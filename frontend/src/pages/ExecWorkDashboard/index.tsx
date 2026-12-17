@@ -390,7 +390,7 @@ const OVERLOAD_MIN_MONTH = 80 * 60
 
 function ExecBurdenTable({ matrix, periodLabel }: { matrix: WorkJournalMatrix | null; periodLabel: string }) {
   const rows: ExecBurdenRow[] = (matrix?.by_person.rows ?? [])
-    .filter((r: JournalMatrixPersonRow) => r.person !== '未指定' && r.total > 0)
+    .filter((r: JournalMatrixPersonRow) => r.person !== '未指定' && r.person !== 'TOTAL' && r.total > 0)
     .map((r: JournalMatrixPersonRow, i: number) => {
       const days = r.minutes.filter((m: number) => m > 0).length
       return { key: i, person: r.person, total: r.total, days, avg: days ? Math.round(r.total / days) : 0 }
@@ -1148,7 +1148,7 @@ function AlertPanel({
   //    來源與「工作日誌」頁籤整月、每日累計工時表同一份資料（/work-journal/matrix，person_scope=named）
   const OVERLOAD_MIN = 80 * 60
   const overloaded = (wjMatrix?.by_person.rows ?? [])
-    .filter((p: JournalMatrixPersonRow) => p.person !== '未指定' && p.total > OVERLOAD_MIN)
+    .filter((p: JournalMatrixPersonRow) => p.person !== '未指定' && p.person !== 'TOTAL' && p.total > OVERLOAD_MIN)
     .sort((a: JournalMatrixPersonRow, b: JournalMatrixPersonRow) => b.total - a.total)
   if (overloaded.length > 0) {
     const names = overloaded
