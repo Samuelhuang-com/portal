@@ -135,7 +135,7 @@ const EXEC_T = {
 // （480／240），這樣兩張表換單位後看起來的輕重程度不變。
 function execRenderMin(v: number) {
   if (v === 0) return <span style={{ color: '#ddd', fontSize: 14 }}>—</span>
-  return <span style={{ fontSize: 14, color: v >= 480 ? '#cf1322' : v >= 240 ? '#fa8c16' : '#333' }}>{v}</span>
+  return <span style={{ fontSize: 14, color: v >= 480 ? '#cf1322' : v >= 240 ? '#fa8c16' : '#333' }}>{fmtMin(v)}</span>
 }
 
 /** 兩張工時表共用的來源註腳（口徑改動後主管最容易誤會的地方） */
@@ -183,7 +183,7 @@ function journalMatrixColumns<T extends { minutes: number[]; total: number; pct:
       title: 'TOTAL', dataIndex: 'total', key: 'tot', width: 66, align: 'right' as const,
       sorter: (a: T, b: T) => a.total - b.total,
       render: (v: number, r: T) =>
-        <Typography.Text strong style={{ color: isTotalRow(r) ? EXEC_T.primary : undefined }}>{v}</Typography.Text>,
+        <Typography.Text strong style={{ color: isTotalRow(r) ? EXEC_T.primary : undefined }}>{fmtMin(v)}</Typography.Text>,
     },
     {
       title: '%', dataIndex: 'pct', key: 'pct', width: 50, align: 'right' as const,
