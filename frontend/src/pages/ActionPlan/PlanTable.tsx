@@ -6,7 +6,7 @@
  * - 月份進度：在月份格上拖曳選取區間，再一次套用「計畫／完成／延後／清除」，即時儲存。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Drawer, Form, Input, Select, Space, Table, Tag, Typography, message } from 'antd'
+import { Alert, Button, Drawer, Form, Input, Select, Space, Table, Tag, Typography, message } from 'antd'
 import { DeleteOutlined, HolderOutlined, PlusOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { actionPlanApi, type ActionPlanItem, type ItemPatch, type MonthState, type OwnerRow } from '@/api/actionPlan'
@@ -370,6 +370,15 @@ export default function PlanTable({
 
   return (
     <>
+      {!loading && depts.length === 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message="您的帳號尚未設定所屬部門，無法編輯行動計劃。"
+          description="請管理員到「使用者管理」為您的帳號指定所屬部門後，重新整理頁面。"
+        />
+      )}
       <Space wrap style={{ marginBottom: 12, width: '100%' }}>
         <Text>編輯部門：</Text>
         <Select
@@ -488,6 +497,9 @@ export default function PlanTable({
             </Form>
 
             <Typography.Title level={5} style={{ color: '#1B3A5C', marginTop: 8 }}>月份進度（即時儲存）</Typography.Title>
+            {!dept && (
+              <Alert type="warning" showIcon style={{ marginBottom: 12 }} message="沒有所屬部門，無法更改月份進度。" />
+            )}
             <MonthRangePicker
               months={editing.months}
               disabled={!dept}
