@@ -58,6 +58,7 @@ def _item_out(it: ActionPlanItem) -> dict:
         "approval_date": it.approval_date, "owner": it.owner, "members": it.members,
         "owner_dept": it.owner_dept, "remark": it.remark, "sort_order": it.sort_order,
         "months": {m.ym: m.state for m in it.months},
+        "owners": [{"person": o.person, "task": o.task} for o in it.owners],
     }
 
 
@@ -81,6 +82,21 @@ class ItemPatch(BaseModel):
     members: Optional[str] = None
     owner_dept: Optional[str] = None
     remark: Optional[str] = None
+
+
+class OwnerIn(BaseModel):
+    person: str
+    task: Optional[str] = None
+
+
+class OwnersPatch(BaseModel):
+    dept: str
+    owners: list[OwnerIn]
+
+
+class OrderPatch(BaseModel):
+    dept: str
+    item_ids: list[int]
 
 
 class MonthPatch(BaseModel):
@@ -133,6 +149,25 @@ def patch_item(item_id: int, body: ItemPatch, db: Session = Depends(get_db),
     changes = body.model_dump(exclude={"dept"}, exclude_unset=True)
     _call(lambda: svc.update_item(db, draft, it, changes, body.dept, user.full_name, _user_depts(db, user)))
     return _item_out(it)
+
+
+@router.put("/items/{item_id}/owners")
+def patch_owners(item_id: int, body: OwnersPatch, db: Session = Depends(get_db),
+                 user: User = Depends(get_current_user)):
+    it, draft = _get_item_in_draft(db, item_id)
+    _call(lambda: svc.set_owners(db, draft, it, [o.model_dump() for o in body.owners], body.dept,
+                                 user.full_name, _user_depts(db, user)))
+    db.refresh(it)
+    return _item_out(it)
+
+
+@router.put("/years/{year}/draft/order")
+def patch_order(year: int, body: OrderPatch, db: Session = Depends(get_db),
+                user: User = Depends(get_current_user)):
+    draft = svc.get_or_create_draft(db, year, user.full_name)
+    _call(lambda: svc.reorder_items(db, draft, body.item_ids, body.dept, user.full_name, _user_depts(db, user)))
+    db.refresh(draft)
+    return {"items": [_item_out(i) for i in sorted(draft.items, key=lambda x: x.sort_order)]}
 
 
 @router.put("/items/{item_id}/months/{ym}")

@@ -33,6 +33,12 @@ export interface ActionPlanItem {
   remark: string | null
   sort_order: number
   months: Record<string, MonthState>
+  owners: OwnerRow[]
+}
+
+export interface OwnerRow {
+  person: string
+  task: string | null
 }
 
 export interface ItemPatch {
@@ -42,7 +48,6 @@ export interface ItemPatch {
   need_dept?: string | null
   vendor?: string | null
   approval_date?: string | null
-  owner?: string | null
   members?: string | null
   owner_dept?: string | null
   remark?: string | null
@@ -79,7 +84,18 @@ export interface DashboardSection {
   rate: number
 }
 
+export interface DashboardOwner {
+  person: string
+  items: number
+  planned: number
+  done: number
+  deferred: number
+  total: number
+  rate: number
+}
+
 export interface DashboardData {
+  by_owner: DashboardOwner[]
   version_id: number
   version_no: number | null
   item_count: number
@@ -98,6 +114,10 @@ export const actionPlanApi = {
     apiClient.get<{ version: ActionPlanVersion; items: ActionPlanItem[] }>(`${BASE}/years/${year}/draft/items`).then(r => r.data),
   patchItem: (itemId: number, body: ItemPatch) =>
     apiClient.put<ActionPlanItem>(`${BASE}/items/${itemId}`, body).then(r => r.data),
+  setOwners: (itemId: number, body: { dept: string; owners: OwnerRow[] }) =>
+    apiClient.put<ActionPlanItem>(`${BASE}/items/${itemId}/owners`, body).then(r => r.data),
+  reorder: (year: number, body: { dept: string; item_ids: number[] }) =>
+    apiClient.put<{ items: ActionPlanItem[] }>(`${BASE}/years/${year}/draft/order`, body).then(r => r.data.items),
   setMonths: (itemId: number, body: { dept: string; months: string[]; state: MonthState | null }) =>
     apiClient.put<ActionPlanItem>(`${BASE}/items/${itemId}/months-bulk`, body).then(r => r.data),
   publish: (year: number, note: string | null) =>

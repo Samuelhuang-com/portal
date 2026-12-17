@@ -31,5 +31,5 @@ __all__ = [
 ]
 
 from app.models.action_plan import (  # noqa: F401  行動計劃
-    ActionPlanVersion, ActionPlanItem, ActionPlanItemMonth, ActionPlanChangeLog,
+    ActionPlanVersion, ActionPlanItem, ActionPlanItemMonth, ActionPlanItemOwner, ActionPlanChangeLog,
 )

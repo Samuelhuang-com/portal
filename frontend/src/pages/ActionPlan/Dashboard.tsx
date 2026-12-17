@@ -153,6 +153,51 @@ export default function ActionPlanDashboard({ year, versionId }: { year: number;
         </Col>
       </Row>
 
+      <Card style={{ borderRadius: 10, marginTop: 16 }} title={<Text strong style={{ color: C.brand }}>專案負責人工作量</Text>}>
+        {data.by_owner.length === 0 ? (
+          <Empty description="尚未指定負責人" />
+        ) : (
+          <>
+            <ResponsiveContainer width="100%" height={Math.max(180, data.by_owner.length * 40)}>
+              <BarChart data={data.by_owner} layout="vertical" barCategoryGap="25%">
+                <CartesianGrid stroke={C.grid} horizontal={false} />
+                <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
+                <YAxis type="category" dataKey="person" width={90} tick={{ fontSize: 12 }} />
+                <Tooltip />
+                <Legend />
+                <Bar dataKey="done" name="完成" stackId="o" fill={C.done} animationDuration={700} />
+                <Bar dataKey="planned" name="計畫" stackId="o" fill={C.planned} animationDuration={700} />
+                <Bar dataKey="deferred" name="延後" stackId="o" fill={C.deferred} animationDuration={700} />
+              </BarChart>
+            </ResponsiveContainer>
+            <div style={{ overflowX: 'auto', marginTop: 12 }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                <thead>
+                  <tr style={{ background: '#f0f4f8', color: C.brand }}>
+                    {['負責人', '負責項目數', '完成月', '計畫月', '延後月', '合計月', '完成率'].map(h => (
+                      <th key={h} style={{ padding: '8px 10px', textAlign: 'left', borderBottom: `1px solid ${C.grid}` }}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.by_owner.map(o => (
+                    <tr key={o.person} style={{ borderBottom: `1px solid ${C.grid}` }}>
+                      <td style={{ padding: '6px 10px', fontWeight: 600 }}>{o.person}</td>
+                      <td style={{ padding: '6px 10px' }}>{o.items}</td>
+                      <td style={{ padding: '6px 10px', color: C.done }}>{o.done}</td>
+                      <td style={{ padding: '6px 10px', color: C.planned }}>{o.planned}</td>
+                      <td style={{ padding: '6px 10px', color: C.deferred }}>{o.deferred}</td>
+                      <td style={{ padding: '6px 10px' }}>{o.total}</td>
+                      <td style={{ padding: '6px 10px', minWidth: 160 }}><Progress percent={o.rate} size="small" strokeColor={C.done} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </Card>
+
       <Card style={{ borderRadius: 10, marginTop: 16 }} title={<Text strong style={{ color: C.brand }}>月份明細</Text>}>
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>

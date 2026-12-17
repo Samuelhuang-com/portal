@@ -57,6 +57,10 @@ class ActionPlanItem(Base):
 
     version = relationship("ActionPlanVersion", back_populates="items")
     months = relationship("ActionPlanItemMonth", back_populates="item", cascade="all, delete-orphan")
+    owners = relationship(
+        "ActionPlanItemOwner", back_populates="item", cascade="all, delete-orphan",
+        order_by="ActionPlanItemOwner.sort_order",
+    )
 
     __table_args__ = (
         UniqueConstraint("version_id", "item_key", name="uq_action_plan_item_key"),
@@ -77,6 +81,20 @@ class ActionPlanItemMonth(Base):
         UniqueConstraint("item_id", "ym", name="uq_action_plan_item_month"),
         Index("ix_action_plan_item_month_ym", "ym"),
     )
+
+
+class ActionPlanItemOwner(Base):
+    """專案負責人（多筆）。原表的「英仕&淑靜」「英仕、安順」等字串會拆成多人，各自一筆。"""
+
+    __tablename__ = "action_plan_item_owners"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    item_id = Column(Integer, ForeignKey("action_plan_items.id", ondelete="CASCADE"), nullable=False, index=True)
+    person = Column(String(64), nullable=False)   # 人員
+    task = Column(String(200), nullable=True)     # 執行項目，例如「程式設計」，由人員自行輸入
+    sort_order = Column(Integer, nullable=False, default=0)
+
+    item = relationship("ActionPlanItem", back_populates="owners")
 
 
 class ActionPlanChangeLog(Base):

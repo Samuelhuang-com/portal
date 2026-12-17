@@ -14,12 +14,13 @@ from sqlalchemy.orm import Session
 
 from app.core.time import twnow
 from app.models.action_plan import (
-    ActionPlanVersion, ActionPlanItem, ActionPlanItemMonth, ActionPlanChangeLog,
+    ActionPlanVersion, ActionPlanItem, ActionPlanItemMonth, ActionPlanItemOwner, ActionPlanChangeLog,
 )
 
+# 專案負責人改由 owners（多筆）管理，owner 字串僅為顯示用，由 owners 同步產生
 EDITABLE_FIELDS = (
     "name", "weight", "need_dept", "vendor", "approval_date",
-    "owner", "members", "owner_dept", "remark",
+    "members", "owner_dept", "remark",
 )
 MONTH_STATES = ("planned", "done", "deferred")
 
@@ -91,6 +92,8 @@ def _clone_items(db: Session, src: ActionPlanVersion, dst: ActionPlanVersion) ->
         db.flush()
         for m in it.months:
             db.add(ActionPlanItemMonth(item_id=new_it.id, ym=m.ym, state=m.state))
+        for o in it.owners:
+            db.add(ActionPlanItemOwner(item_id=new_it.id, person=o.person, task=o.task, sort_order=o.sort_order))
 
 
 def _clear_items(db: Session, version: ActionPlanVersion) -> None:
@@ -116,6 +119,59 @@ def _log(db: Session, draft: ActionPlanVersion, item_key: str, field: str,
         new_value=None if new is None else str(new),
         dept=dept, changed_by=user, changed_at=twnow(),
     ))
+
+
+def owners_text(item: ActionPlanItem) -> str:
+    return "、".join(o.person for o in item.owners)
+
+
+def set_owners(db: Session, draft: ActionPlanVersion, item: ActionPlanItem, owners: list[dict],
+               dept: str, user: str, user_depts: Iterable[str]) -> ActionPlanItem:
+    """整批取代專案負責人（人員＋執行項目）。owners: [{person, task}]"""
+    check_dept_access(user_depts, dept)
+    if item.version_id != draft.id:
+        raise ActionPlanError(400, "只能編輯草稿版本的項目")
+    cleaned = []
+    for o in owners:
+        person = (o.get("person") or "").strip()
+        if not person:
+            continue
+        cleaned.append({"person": person[:64], "task": ((o.get("task") or "").strip() or None)})
+    before = [(o.person, o.task) for o in item.owners]
+    after = [(c["person"], c["task"]) for c in cleaned]
+    if before == after:
+        return item
+    for o in list(item.owners):
+        db.delete(o)
+    db.flush()
+    item.owners.clear()
+    for idx, c in enumerate(cleaned):
+        row = ActionPlanItemOwner(item_id=item.id, person=c["person"], task=c["task"], sort_order=idx)
+        db.add(row)
+        item.owners.append(row)
+    old_text = "、".join(p for p, _ in before)
+    item.owner = owners_text(item)
+    _log(db, draft, item.item_key, "owners", old_text, item.owner, dept, user)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+def reorder_items(db: Session, draft: ActionPlanVersion, item_ids: list[int], dept: str, user: str,
+                  user_depts: Iterable[str]) -> None:
+    check_dept_access(user_depts, dept)
+    by_id = {i.id: i for i in draft.items}
+    if set(item_ids) != set(by_id.keys()):
+        raise ActionPlanError(400, "排序清單必須包含草稿中的全部項目")
+    changed = False
+    for idx, iid in enumerate(item_ids):
+        it = by_id[iid]
+        if it.sort_order != idx:
+            it.sort_order = idx
+            changed = True
+    if changed:
+        _log(db, draft, "*", "sort_order", None, ",".join(str(i) for i in item_ids), dept, user)
+    db.commit()
 
 
 def update_item(db: Session, draft: ActionPlanVersion, item: ActionPlanItem,
@@ -267,6 +323,20 @@ def dashboard(db: Session, version: ActionPlanVersion) -> dict:
         b["rate"] = round(b["done"] / total * 100, 1) if total else 0.0
         b["cum_rate"] = round(cum_done / cum_total * 100, 1) if cum_total else 0.0
         rows.append(b)
+    # 依負責人彙總工作量：每人負責的項目數與其月份狀態數
+    by_owner: dict[str, dict] = {}
+    for it in version.items:
+        people = {o.person for o in it.owners}
+        for person in people:
+            ob = by_owner.setdefault(person, {"person": person, "items": 0, "planned": 0, "done": 0, "deferred": 0})
+            ob["items"] += 1
+            for m in it.months:
+                if m.state in keys:
+                    ob[m.state] += 1
+    for ob in by_owner.values():
+        t = ob["planned"] + ob["done"] + ob["deferred"]
+        ob["total"] = t
+        ob["rate"] = round(ob["done"] / t * 100, 1) if t else 0.0
     totals = {k: sum(r[k] for r in rows) for k in keys}
     grand = sum(totals.values())
     for sec in by_section.values():
@@ -280,6 +350,7 @@ def dashboard(db: Session, version: ActionPlanVersion) -> dict:
         "totals": {**totals, "total": grand, "rate": round(totals["done"] / grand * 100, 1) if grand else 0.0},
         "by_month": rows,
         "by_section": list(by_section.values()),
+        "by_owner": sorted(by_owner.values(), key=lambda x: (-x["total"], x["person"])),
     }
 
 
@@ -297,7 +368,7 @@ def export_rows(version: ActionPlanVersion) -> tuple[list[str], list[list]]:
         state_by_ym = {m.ym: m.state for m in it.months}
         rows.append([
             it.item_no, it.name, it.weight, it.need_dept, it.vendor, it.approval_date,
-            it.owner, it.members, it.owner_dept, it.remark,
+            owners_text(it), it.members, it.owner_dept, it.remark,
         ] + [_month_label(state_by_ym.get(ym)) for ym in months])
     return header, rows
 

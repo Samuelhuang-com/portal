@@ -1,12 +1,15 @@
 /**
  * 行動計劃表（草稿）：依區段列出項目；以使用者所屬部門編輯，可切換部門（記錄於修改紀錄）。
- * - 備註採網頁編輯器（同稽核檢查「查核評語」）。
+ * - 工具列：全文檢索、區段／需求部門／負責人／月份狀態篩選。
+ * - 拖曳列可調整順序（即時儲存）。
+ * - 專案負責人為多筆（人員＋執行項目）。備註採網頁編輯器。
  * - 月份進度：在月份格上拖曳選取區間，再一次套用「計畫／完成／延後／清除」，即時儲存。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Drawer, Form, Input, Select, Space, Table, Tag, Typography, message } from 'antd'
+import { DeleteOutlined, HolderOutlined, PlusOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
-import { actionPlanApi, type ActionPlanItem, type ItemPatch, type MonthState } from '@/api/actionPlan'
+import { actionPlanApi, type ActionPlanItem, type ItemPatch, type MonthState, type OwnerRow } from '@/api/actionPlan'
 import RichTextEditor from '@/pages/AuditCheck/RichTextEditor'
 
 const { Text } = Typography
@@ -38,6 +41,13 @@ function stripHtml(html: string | null): string {
   const div = document.createElement('div')
   div.innerHTML = html
   return (div.textContent || '').trim()
+}
+
+function itemSearchText(it: ActionPlanItem): string {
+  return [
+    it.item_no, it.name, it.weight, it.need_dept, it.vendor, it.approval_date, it.members,
+    it.owner_dept, stripHtml(it.remark), ...it.owners.map(o => `${o.person} ${o.task ?? ''}`),
+  ].filter(Boolean).join(' ').toLowerCase()
 }
 
 /** 月份區間選取格。拖曳（或單擊）選取後，下方出現套用按鈕。 */
@@ -192,8 +202,15 @@ export default function PlanTable({
   const [depts, setDepts] = useState<string[]>([])
   const [dept, setDept] = useState<string | undefined>(undefined)
   const [editing, setEditing] = useState<ActionPlanItem | null>(null)
-  const [form] = Form.useForm<ItemPatch>()
+  const [form] = Form.useForm<ItemPatch & { owners: OwnerRow[] }>()
   const [dirty, setDirty] = useState(false)
+
+  const [query, setQuery] = useState('')
+  const [fSection, setFSection] = useState<string | undefined>(undefined)
+  const [fDept, setFDept] = useState<string | undefined>(undefined)
+  const [fOwner, setFOwner] = useState<string | undefined>(undefined)
+  const [fState, setFState] = useState<MonthState | undefined>(undefined)
+  const dragId = useRef<number | null>(null)
 
   const load = () => {
     setLoading(true)
@@ -215,24 +232,54 @@ export default function PlanTable({
 
   const sorted = useMemo(() => items.slice().sort((a, b) => a.sort_order - b.sort_order), [items])
 
+  const options = useMemo(() => {
+    const uniq = (xs: (string | null | undefined)[]) => Array.from(new Set(xs.filter(Boolean) as string[])).sort()
+    return {
+      needDepts: uniq(items.map(i => i.need_dept)),
+      owners: uniq(items.flatMap(i => i.owners.map(o => o.person))),
+    }
+  }, [items])
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return sorted.filter(it => {
+      if (fSection && it.section !== fSection) return false
+      if (fDept && it.need_dept !== fDept) return false
+      if (fOwner && !it.owners.some(o => o.person === fOwner)) return false
+      if (fState && !Object.values(it.months).includes(fState)) return false
+      if (q && !itemSearchText(it).includes(q)) return false
+      return true
+    })
+  }, [sorted, query, fSection, fDept, fOwner, fState])
+
+  const filterActive = !!(query || fSection || fDept || fOwner || fState)
+
   const openEditor = (it: ActionPlanItem) => {
     setEditing(it)
     setDirty(false)
     form.setFieldsValue({
       dept: dept ?? '',
       name: it.name, weight: it.weight, need_dept: it.need_dept, vendor: it.vendor,
-      approval_date: it.approval_date, owner: it.owner, members: it.members,
+      approval_date: it.approval_date, members: it.members,
       owner_dept: it.owner_dept, remark: it.remark,
+      owners: it.owners.length ? it.owners : [{ person: '', task: null }],
     })
   }
 
   const save = async () => {
     if (!editing) return
     const values = await form.validateFields()
-    const { dept: chosen, ...fields } = values
+    const { dept: chosen, owners, ...fields } = values
     if (!chosen) { message.warning('請先選擇所屬部門'); return }
     try {
-      const updated = await actionPlanApi.patchItem(editing.id, { dept: chosen, ...fields })
+      let current = editing
+      const cleanOwners = (owners ?? []).filter(o => o && o.person && o.person.trim())
+      const ownersChanged = JSON.stringify(cleanOwners.map(o => [o.person.trim(), o.task ?? null])) !==
+        JSON.stringify(editing.owners.map(o => [o.person, o.task ?? null]))
+      if (ownersChanged) {
+        current = await actionPlanApi.setOwners(editing.id, { dept: chosen, owners: cleanOwners })
+      }
+      const updated = await actionPlanApi.patchItem(current.id, { dept: chosen, ...fields })
       setItems(prev => prev.map(x => (x.id === updated.id ? updated : x)))
       setEditing(updated)
       setDirty(false)
@@ -254,7 +301,33 @@ export default function PlanTable({
     }
   }
 
+  const dropOn = async (targetId: number) => {
+    const fromId = dragId.current
+    dragId.current = null
+    if (fromId === null || fromId === targetId) return
+    if (!dept) { message.warning('請先選擇所屬部門'); return }
+    const ids = sorted.map(i => i.id)
+    const from = ids.indexOf(fromId)
+    const to = ids.indexOf(targetId)
+    if (from < 0 || to < 0) return
+    ids.splice(from, 1)
+    ids.splice(to, 0, fromId)
+    const prev = items
+    setItems(items.map(i => ({ ...i, sort_order: ids.indexOf(i.id) })))
+    try {
+      const list = await actionPlanApi.reorder(year, { dept, item_ids: ids })
+      setItems(list)
+    } catch (e: any) {
+      setItems(prev)
+      message.error(e?.response?.data?.detail ?? '排序失敗')
+    }
+  }
+
   const columns: ColumnsType<ActionPlanItem> = [
+    {
+      title: '', key: 'drag', width: 36,
+      render: () => <HolderOutlined style={{ color: '#8c9bab', cursor: 'grab' }} />,
+    },
     { title: '項次', dataIndex: 'item_no', width: 70 },
     {
       title: '區段', dataIndex: 'section', width: 96,
@@ -262,7 +335,18 @@ export default function PlanTable({
     },
     { title: '資訊2027年度專案項目', dataIndex: 'name', ellipsis: true },
     { title: '需求部門', dataIndex: 'need_dept', width: 110 },
-    { title: '專案負責人', dataIndex: 'owner', width: 140, ellipsis: true },
+    {
+      title: '專案負責人（執行項目）', key: 'owners', width: 220,
+      render: (_: unknown, it) => (
+        <Space size={[4, 4]} wrap>
+          {it.owners.map((o, i) => (
+            <Tag key={`${o.person}-${i}`} color="#1B3A5C">
+              {o.person}{o.task ? `｜${o.task}` : ''}
+            </Tag>
+          ))}
+        </Space>
+      ),
+    },
     { title: '負責部門', dataIndex: 'owner_dept', width: 100 },
     {
       title: '月份進度', key: 'months', width: 200,
@@ -286,31 +370,77 @@ export default function PlanTable({
 
   return (
     <>
-      <Space style={{ marginBottom: 12 }}>
+      <Space wrap style={{ marginBottom: 12, width: '100%' }}>
         <Text>編輯部門：</Text>
         <Select
-          style={{ width: 200 }}
+          style={{ width: 180 }}
           value={dept}
           onChange={setDept}
           options={depts.map(d => ({ value: d, label: d }))}
           placeholder="您沒有所屬部門"
           disabled={depts.length === 0}
         />
+        <Input.Search
+          allowClear
+          placeholder="全文檢索：項目、部門、廠商、人員、執行項目、備註…"
+          style={{ width: 340 }}
+          value={query}
+          onChange={e => setQuery(e.target.value)}
+        />
+        <Select
+          allowClear placeholder="區段" style={{ width: 120 }} value={fSection}
+          onChange={setFSection}
+          options={[
+            { value: 'project', label: '資訊專案' },
+            { value: 'kpo', label: 'KPO' },
+            { value: 'hold', label: '暫緩區' },
+          ]}
+        />
+        <Select
+          allowClear showSearch placeholder="需求部門" style={{ width: 140 }} value={fDept}
+          onChange={setFDept} options={options.needDepts.map(d => ({ value: d, label: d }))}
+        />
+        <Select
+          allowClear showSearch placeholder="負責人" style={{ width: 140 }} value={fOwner}
+          onChange={setFOwner} options={options.owners.map(o => ({ value: o, label: o }))}
+        />
+        <Select
+          allowClear placeholder="含某狀態月" style={{ width: 140 }} value={fState}
+          onChange={setFState}
+          options={(Object.keys(STATE_META) as MonthState[]).map(k => ({ value: k, label: STATE_META[k].label }))}
+        />
+        {filterActive && (
+          <Button type="link" onClick={() => { setQuery(''); setFSection(undefined); setFDept(undefined); setFOwner(undefined); setFState(undefined) }}>
+            清除篩選
+          </Button>
+        )}
+        <Text type="secondary">{filtered.length} / {items.length} 列</Text>
       </Space>
+
       <Table<ActionPlanItem>
         rowKey="id"
         loading={loading}
         columns={columns}
-        dataSource={sorted}
+        dataSource={filtered}
         pagination={false}
         size="middle"
-        scroll={{ x: 1100 }}
+        scroll={{ x: 1200 }}
+        onRow={(it) => ({
+          draggable: !filterActive && !!dept,
+          onDragStart: () => { dragId.current = it.id },
+          onDragOver: (e) => { e.preventDefault() },
+          onDrop: (e) => { e.preventDefault(); dropOn(it.id) },
+          style: { cursor: !filterActive && dept ? 'grab' : 'default' },
+        })}
       />
+      {filterActive && (
+        <Text type="secondary" style={{ fontSize: 12 }}>篩選中無法拖曳排序；請先清除篩選。</Text>
+      )}
 
       <Drawer
         open={!!editing}
         title={editing ? `${editing.item_no ?? ''} ${editing.name}` : ''}
-        width={760}
+        width={780}
         onClose={() => {
           if (dirty && !window.confirm('有未儲存的修改，確定要關閉嗎？')) return
           setEditing(null)
@@ -329,7 +459,27 @@ export default function PlanTable({
               <Form.Item name="need_dept" label="需求部門"><Input /></Form.Item>
               <Form.Item name="vendor" label="協發廠商"><Input /></Form.Item>
               <Form.Item name="approval_date" label="需求簽呈核准日"><Input /></Form.Item>
-              <Form.Item name="owner" label="專案負責人"><Input /></Form.Item>
+
+              <Typography.Text strong style={{ color: '#1B3A5C' }}>專案負責人（每人一列，執行項目自行填寫）</Typography.Text>
+              <Form.List name="owners">
+                {(fields, { add, remove }) => (
+                  <div style={{ marginTop: 8, marginBottom: 16 }}>
+                    {fields.map(f => (
+                      <Space key={f.key} align="baseline" style={{ display: 'flex', marginBottom: 8 }}>
+                        <Form.Item name={[f.name, 'person']} rules={[{ required: true, message: '請輸入人員' }]} style={{ marginBottom: 0 }}>
+                          <Input placeholder="人員，例：英仕" style={{ width: 180 }} />
+                        </Form.Item>
+                        <Form.Item name={[f.name, 'task']} style={{ marginBottom: 0 }}>
+                          <Input placeholder="執行項目，例：程式設計" style={{ width: 260 }} />
+                        </Form.Item>
+                        <Button icon={<DeleteOutlined />} onClick={() => remove(f.name)} />
+                      </Space>
+                    ))}
+                    <Button icon={<PlusOutlined />} onClick={() => add({ person: '', task: null })}>新增負責人</Button>
+                  </div>
+                )}
+              </Form.List>
+
               <Form.Item name="members" label="專案成員"><Input.TextArea autoSize /></Form.Item>
               <Form.Item name="owner_dept" label="負責部門"><Input /></Form.Item>
               <Form.Item name="remark" label="備註">
@@ -349,5 +499,3 @@ export default function PlanTable({
     </>
   )
 }
-
-export { stripHtml }

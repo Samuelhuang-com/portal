@@ -15,7 +15,10 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 from app.core.database import SessionLocal  # noqa: E402
 from app.core.time import twnow  # noqa: E402
-from app.models.action_plan import ActionPlanVersion, ActionPlanItem, ActionPlanItemMonth  # noqa: E402
+from app.models.action_plan import ActionPlanVersion, ActionPlanItem, ActionPlanItemMonth, ActionPlanItemOwner  # noqa: E402
+import re  # noqa: E402
+
+_SPLIT = re.compile(r"[&、，,/\s]+")
 from app.services import action_plan_service as svc  # noqa: E402
 
 SEED = os.path.join(os.path.dirname(__file__), "..", "app", "services", "action_plan_seed.json")
@@ -50,6 +53,9 @@ def main() -> None:
             )
             db.add(row)
             db.flush()
+            people = [p for p in (x.strip() for x in _SPLIT.split((it["owner"] or "").replace("\n", " "))) if p]
+            for idx, person in enumerate(people):
+                db.add(ActionPlanItemOwner(item_id=row.id, person=person[:64], task=None, sort_order=idx))
             for ym, state in it["months"].items():
                 db.add(ActionPlanItemMonth(item_id=row.id, ym=ym, state=state))
         db.commit()
