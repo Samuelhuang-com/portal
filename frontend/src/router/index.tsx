@@ -517,7 +517,6 @@ export default function AppRouter() {
           </PermissionGuard>
         } />
         {/* 稽核檢查（2026-09-20）：沿用桌面 permission key，不新增任何 key */}
-        <Route path="action-plan" element={<ActionPlanPage />} />
         <Route path="audit-check" element={
           <PermissionGuard permissionKey="audit_check_view">
             <MobileAuditCheckList />
@@ -938,6 +937,7 @@ export default function AppRouter() {
 
         {/* ── 合約管理 ──────────────────────────────────────────────────── */}
         {/* ── 稽核檢查（財#3 系統建置稽核，2026-09-20 新增）────────────── */}
+        <Route path="action-plan" element={<ActionPlanPage />} />
         <Route path="audit-check" element={
           <PermissionGuard permissionKey="audit_check_view">
             <Outlet />
