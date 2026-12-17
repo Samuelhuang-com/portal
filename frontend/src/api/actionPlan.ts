@@ -4,7 +4,7 @@
  */
 import apiClient from '@/api/client'
 
-export type MonthState = 'planned' | 'done'
+export type MonthState = 'planned' | 'done' | 'deferred'
 
 export interface ActionPlanVersion {
   id: number
@@ -63,6 +63,18 @@ export interface DashboardMonth {
   ym: string
   planned: number
   done: number
+  deferred: number
+  total: number
+  rate: number
+  cum_rate: number
+}
+
+export interface DashboardSection {
+  section: 'project' | 'kpo' | 'hold'
+  items: number
+  planned: number
+  done: number
+  deferred: number
   total: number
   rate: number
 }
@@ -71,7 +83,9 @@ export interface DashboardData {
   version_id: number
   version_no: number | null
   item_count: number
+  totals: { planned: number; done: number; deferred: number; total: number; rate: number }
   by_month: DashboardMonth[]
+  by_section: DashboardSection[]
 }
 
 const BASE = '/action-plan'
@@ -84,8 +98,8 @@ export const actionPlanApi = {
     apiClient.get<{ version: ActionPlanVersion; items: ActionPlanItem[] }>(`${BASE}/years/${year}/draft/items`).then(r => r.data),
   patchItem: (itemId: number, body: ItemPatch) =>
     apiClient.put<ActionPlanItem>(`${BASE}/items/${itemId}`, body).then(r => r.data),
-  setMonth: (itemId: number, ym: string, body: { dept: string; state: MonthState | null }) =>
-    apiClient.put<ActionPlanItem>(`${BASE}/items/${itemId}/months/${ym}`, body).then(r => r.data),
+  setMonths: (itemId: number, body: { dept: string; months: string[]; state: MonthState | null }) =>
+    apiClient.put<ActionPlanItem>(`${BASE}/items/${itemId}/months-bulk`, body).then(r => r.data),
   publish: (year: number, note: string | null) =>
     apiClient.post<ActionPlanVersion>(`${BASE}/years/${year}/publish`, { note }).then(r => r.data),
   copyToDraft: (year: number, versionId: number) =>

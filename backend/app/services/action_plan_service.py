@@ -5,7 +5,7 @@
 - 有未儲存修改時，前端會在發布前提醒（後端不追蹤未存檔狀態）。
 - 編輯權限以使用者所屬部門為準；編輯時可切換部門，但必須是使用者所屬之一，並記錄所選部門。
 - 複製歷史版本：把該版本整包複製為草稿（再發布即成新版本）。
-- 時間軸月份狀態：planned（計畫）／done（完成）。
+- 時間軸月份狀態：planned（計畫）／done（完成）／deferred（延後）。
 """
 from datetime import datetime
 from typing import Iterable, Optional
@@ -21,7 +21,7 @@ EDITABLE_FIELDS = (
     "name", "weight", "need_dept", "vendor", "approval_date",
     "owner", "members", "owner_dept", "remark",
 )
-MONTH_STATES = ("planned", "done")
+MONTH_STATES = ("planned", "done", "deferred")
 
 
 class ActionPlanError(Exception):
@@ -135,25 +135,49 @@ def update_item(db: Session, draft: ActionPlanVersion, item: ActionPlanItem,
     return item
 
 
-def set_month_state(db: Session, draft: ActionPlanVersion, item: ActionPlanItem, ym: str,
-                    state: Optional[str], dept: str, user: str, user_depts: Iterable[str]) -> None:
-    check_dept_access(user_depts, dept)
+def _apply_month(db: Session, draft: ActionPlanVersion, item: ActionPlanItem, ym: str,
+                 state: Optional[str], dept: str, user: str) -> bool:
+    """套用單一月份狀態；回傳是否有變更（不 commit）。"""
     _validate_ym(ym)
     if state is not None and state not in MONTH_STATES:
-        raise ActionPlanError(400, f"狀態只能是 planned 或 done，收到：{state}")
+        raise ActionPlanError(400, f"狀態只能是 planned／done／deferred，收到：{state}")
     row = next((m for m in item.months if m.ym == ym), None)
     old = row.state if row else None
     if old == state:
-        return
+        return False
     if state is None:
         if row:
             db.delete(row)
+            item.months.remove(row)
     elif row:
         row.state = state
     else:
-        db.add(ActionPlanItemMonth(item_id=item.id, ym=ym, state=state))
+        new_row = ActionPlanItemMonth(item_id=item.id, ym=ym, state=state)
+        db.add(new_row)
+        item.months.append(new_row)
     _log(db, draft, item.item_key, f"month:{ym}", old, state, dept, user)
+    return True
+
+
+def set_month_state(db: Session, draft: ActionPlanVersion, item: ActionPlanItem, ym: str,
+                    state: Optional[str], dept: str, user: str, user_depts: Iterable[str]) -> None:
+    check_dept_access(user_depts, dept)
+    if _apply_month(db, draft, item, ym, state, dept, user):
+        db.commit()
+
+
+def set_month_states_bulk(db: Session, draft: ActionPlanVersion, item: ActionPlanItem, yms: list[str],
+                          state: Optional[str], dept: str, user: str, user_depts: Iterable[str]) -> int:
+    """一次套用多個月份（區間選取用）；回傳實際變更的月數。"""
+    check_dept_access(user_depts, dept)
+    if not yms:
+        raise ActionPlanError(400, "沒有選取任何月份")
+    changed = 0
+    for ym in sorted(set(yms)):
+        if _apply_month(db, draft, item, ym, state, dept, user):
+            changed += 1
     db.commit()
+    return changed
 
 
 def _validate_ym(ym: str) -> None:
@@ -216,28 +240,46 @@ def copy_version_to_draft(db: Session, year: int, src_id: int, user: str) -> Act
 # ── 儀表板 ───────────────────────────────────────────────
 
 def dashboard(db: Session, version: ActionPlanVersion) -> dict:
-    """依 YYYY-MM 彙總計畫數、完成數與完成率。計畫數以「計畫」與「完成」狀態的月份計算。"""
+    """依 YYYY-MM 彙總計畫／完成／延後月數，並算完成率與各區段統計。
+
+    完成率 = 完成 ÷ （計畫＋完成＋延後）。
+    """
+    keys = ("planned", "done", "deferred")
     buckets: dict[str, dict] = {}
+    by_section: dict[str, dict] = {}
     for it in version.items:
+        sec = by_section.setdefault(it.section, {"section": it.section, "planned": 0, "done": 0, "deferred": 0, "items": 0})
+        sec["items"] += 1
         for m in it.months:
-            b = buckets.setdefault(m.ym, {"ym": m.ym, "planned": 0, "done": 0})
-            if m.state == "planned":
-                b["planned"] += 1
-            elif m.state == "done":
-                b["done"] += 1
+            if m.state not in keys:
+                continue
+            b = buckets.setdefault(m.ym, {"ym": m.ym, "planned": 0, "done": 0, "deferred": 0})
+            b[m.state] += 1
+            sec[m.state] += 1
     rows = []
+    cum_total = cum_done = 0
     for ym in sorted(buckets):
         b = buckets[ym]
-        total = b["planned"] + b["done"]
+        total = b["planned"] + b["done"] + b["deferred"]
+        cum_total += total
+        cum_done += b["done"]
         b["total"] = total
         b["rate"] = round(b["done"] / total * 100, 1) if total else 0.0
+        b["cum_rate"] = round(cum_done / cum_total * 100, 1) if cum_total else 0.0
         rows.append(b)
-    total_items = len(version.items)
+    totals = {k: sum(r[k] for r in rows) for k in keys}
+    grand = sum(totals.values())
+    for sec in by_section.values():
+        t = sec["planned"] + sec["done"] + sec["deferred"]
+        sec["total"] = t
+        sec["rate"] = round(sec["done"] / t * 100, 1) if t else 0.0
     return {
         "version_id": version.id,
         "version_no": version.version_no,
-        "item_count": total_items,
+        "item_count": len(version.items),
+        "totals": {**totals, "total": grand, "rate": round(totals["done"] / grand * 100, 1) if grand else 0.0},
         "by_month": rows,
+        "by_section": list(by_section.values()),
     }
 
 
@@ -261,4 +303,4 @@ def export_rows(version: ActionPlanVersion) -> tuple[list[str], list[list]]:
 
 
 def _month_label(state: Optional[str]) -> str:
-    return {"planned": "計畫", "done": "完成"}.get(state or "", "")
+    return {"planned": "計畫", "done": "完成", "deferred": "延後"}.get(state or "", "")

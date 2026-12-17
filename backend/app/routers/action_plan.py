@@ -3,7 +3,8 @@
 GET  /years/{year}/state                 草稿與已發布版本清單
 GET  /years/{year}/draft/items           草稿項目（含月份狀態）
 PUT  /items/{item_id}                    編輯項目欄位（需 dept 參數，屬於使用者所屬部門）
-PUT  /items/{item_id}/months/{ym}        設定月份狀態 planned／done／null
+PUT  /items/{item_id}/months/{ym}        設定月份狀態 planned／done／deferred／null
+PUT  /items/{item_id}/months-bulk        區間設定月份狀態（months 陣列）
 POST /years/{year}/publish               發布版本（產生新版本快照）
 POST /years/{year}/copy/{version_id}     複製歷史版本為草稿
 GET  /years/{year}/versions              已發布版本清單
@@ -87,6 +88,12 @@ class MonthPatch(BaseModel):
     state: Optional[str] = None  # planned / done / null
 
 
+class MonthsBulkPatch(BaseModel):
+    dept: str
+    months: list[str]
+    state: Optional[str] = None  # planned / done / deferred / null
+
+
 class PublishBody(BaseModel):
     note: Optional[str] = None
 
@@ -133,6 +140,16 @@ def patch_month(item_id: int, ym: str, body: MonthPatch, db: Session = Depends(g
                 user: User = Depends(get_current_user)):
     it, draft = _get_item_in_draft(db, item_id)
     _call(lambda: svc.set_month_state(db, draft, it, ym, body.state, body.dept, user.full_name, _user_depts(db, user)))
+    db.refresh(it)
+    return _item_out(it)
+
+
+@router.put("/items/{item_id}/months-bulk")
+def patch_months_bulk(item_id: int, body: MonthsBulkPatch, db: Session = Depends(get_db),
+                      user: User = Depends(get_current_user)):
+    it, draft = _get_item_in_draft(db, item_id)
+    _call(lambda: svc.set_month_states_bulk(db, draft, it, body.months, body.state, body.dept,
+                                            user.full_name, _user_depts(db, user)))
     db.refresh(it)
     return _item_out(it)
 
