@@ -67,9 +67,22 @@ export default function ActionPlanDashboard({ year, versionId }: { year: number;
   const [layout, setLayout] = useState<BlockDef[]>(loadLayout)
   const dragId = useRef<BlockId | null>(null)
 
+  // 負責人下拉只列出本模組實際出現過的負責人（草稿與所選版本的項目），不使用使用者清單
   useEffect(() => {
-    actionPlanApi.userOptions().then(list => setOwnerOptions(list.map(u => u.value))).catch(() => setOwnerOptions([]))
-  }, [])
+    const load = async () => {
+      const names = new Set<string>()
+      const collect = (items: { owners: { person: string }[] }[]) =>
+        items.forEach(it => it.owners.forEach(o => { if (o.person?.trim()) names.add(o.person.trim()) }))
+      try {
+        collect((await actionPlanApi.draftItems(year)).items)
+        if (versionId) collect((await actionPlanApi.versionItems(versionId)).items)
+        setOwnerOptions([...names].sort((a, b) => a.localeCompare(b, 'zh-Hant')))
+      } catch {
+        setOwnerOptions([])
+      }
+    }
+    load()
+  }, [year, versionId])
 
   useEffect(() => {
     setLoading(true)
