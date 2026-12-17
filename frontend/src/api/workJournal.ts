@@ -159,7 +159,10 @@ export async function fetchWorkJournalMatrix(
   personScope?: PersonScope,
   venue?: JournalVenue,
 ): Promise<WorkJournalMatrix> {
+  // 後端逐日呼叫 _build_daily，整月實測 10–60 秒；預設 30 秒 timeout 會讓請求被前端中斷，
+  // 卡片就一直停在「資料載入中…」。這支端點單獨放寬到 120 秒。
   const res = await apiClient.get<WorkJournalMatrix>('/work-journal/matrix', {
+    timeout: 120_000,
     params: {
       year, month,
       ...(personScope ? { person_scope: personScope } : {}),
