@@ -4,10 +4,15 @@
 
 用法（在 backend 目錄下，使用正式或測試區的資料庫設定）：
     python scripts/check_work_journal_matrix.py 2026 12 [2026 11 ...]
+    （在 backend 目錄或 backend\scripts 下皆可執行）
 """
 import json
+import os
 import sys
 import time
+
+# 讓腳本在 backend/scripts 下直接執行也找得到 app 套件
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app.core.database import SessionLocal
 from app.routers import work_journal as wj
