@@ -29,3 +29,7 @@ __all__ = [
     "RagicPortalFieldMapping",
     "RagicPortalKpiMapping",
 ]
+
+from app.models.action_plan import (  # noqa: F401  行動計劃
+    ActionPlanVersion, ActionPlanItem, ActionPlanItemMonth, ActionPlanChangeLog,
+)

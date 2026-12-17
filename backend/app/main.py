@@ -53,6 +53,7 @@ from app.core.database import Base, engine
 from app.core.scheduler import make_cron_trigger, scheduler as _scheduler, register_connection_job
 from app.core.time import twnow
 from app.routers import (
+    action_plan,
     approvals,
     audit_check,
     audit_kpo,
@@ -2639,6 +2640,12 @@ app.include_router(
     audit_kpo.router,
     prefix=f"{API_PREFIX}/audit-check/kpo",
     tags=["稽核檢查-KPO"],
+)
+
+app.include_router(
+    action_plan.router,
+    prefix=f"{API_PREFIX}/action-plan",
+    tags=["行動計劃"],
 )
 
 # ── AI 工單查詢助理（AI_ENABLED=true 才掛載，正式環境可保持 false）────────────

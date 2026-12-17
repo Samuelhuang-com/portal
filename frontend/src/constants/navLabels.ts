@@ -106,6 +106,7 @@ export const NAV_GROUP = {
 
 // ── 二級選單（頁面） ──────────────────────────────────────────────────────────
 export const NAV_PAGE = {
+  actionPlan:                   '行動計劃',            // ← route /action-plan（2026-12-17 新增）
   // 預算管理
   budgetDashboard:       '預算總覽 Dashboard',
   budgetPlans:           '預算主表',

@@ -229,6 +229,7 @@ import AuditOverviewDashboardPage from '@/pages/AuditCheck/Dashboard'
 import AuditItemsMasterPage       from '@/pages/AuditCheck/Masters/Items'
 import AuditResultTypesPage       from '@/pages/AuditCheck/Settings/ResultTypes'
 import AuditKpoIndexPage          from '@/pages/AuditCheck/Kpo'
+import ActionPlanPage                from '@/pages/ActionPlan'
 import AuditKpoStatisticsPage     from '@/pages/AuditCheck/Kpo/Statistics'
 import AuditKpoPeriodEditorPage   from '@/pages/AuditCheck/Kpo/PeriodEditor'
 import AuditKpoItemsMasterPage    from '@/pages/AuditCheck/Kpo/ItemsMaster'
@@ -516,6 +517,7 @@ export default function AppRouter() {
           </PermissionGuard>
         } />
         {/* 稽核檢查（2026-09-20）：沿用桌面 permission key，不新增任何 key */}
+        <Route path="action-plan" element={<ActionPlanPage />} />
         <Route path="audit-check" element={
           <PermissionGuard permissionKey="audit_check_view">
             <MobileAuditCheckList />

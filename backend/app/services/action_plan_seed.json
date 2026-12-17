@@ -1,0 +1,1304 @@
+[
+ {
+  "item_key": "P-01",
+  "section": "project",
+  "item_no": "1",
+  "name": "聯信刷卡機更換及系統設定",
+  "weight": null,
+  "need_dept": null,
+  "vendor": null,
+  "approval_date": null,
+  "owner": "英仕",
+  "members": "日曜樓管協辦",
+  "owner_dept": "資訊",
+  "remark": null,
+  "sort_order": 1,
+  "months": {
+   "2025-09": "planned"
+  },
+  "raw_timeline": {
+   "2025-09": "9/24~25"
+  }
+ },
+ {
+  "item_key": "P-02",
+  "section": "project",
+  "item_no": "2",
+  "name": "上澄有進銷存系統升級及架設伺服器",
+  "weight": null,
+  "need_dept": null,
+  "vendor": null,
+  "approval_date": null,
+  "owner": "英仕",
+  "members": "智選-安順",
+  "owner_dept": "資訊",
+  "remark": null,
+  "sort_order": 2,
+  "months": {
+   "2025-09": "done"
+  },
+  "raw_timeline": {
+   "2025-09": "9/9系統升級完成"
+  }
+ },
+ {
+  "item_key": "P-03",
+  "section": "project",
+  "item_no": "3",
+  "name": "上澄應交接事務",
+  "weight": null,
+  "need_dept": null,
+  "vendor": null,
+  "approval_date": null,
+  "owner": "英仕",
+  "members": "智選-安順",
+  "owner_dept": "資訊",
+  "remark": null,
+  "sort_order": 3,
+  "months": {
+   "2025-10": "planned"
+  },
+  "raw_timeline": {
+   "2025-10": "10/31"
+  }
+ },
+ {
+  "item_key": "P-04",
+  "section": "project",
+  "item_no": "4",
+  "name": "日曜行銷各項報表",
+  "weight": "0.1",
+  "need_dept": null,
+  "vendor": null,
+  "approval_date": null,
+  "owner": "Alan",
+  "members": "英仕監督報表正確性\n(樂群於2026年執行)",
+  "owner_dept": "資訊",
+  "remark": null,
+  "sort_order": 4,
+  "months": {
+   "2025-11": "planned",
+   "2025-12": "planned",
+   "2026-01": "planned",
+   "2026-04": "planned",
+   "2026-05": "planned",
+   "2026-06": "planned",
+   "2026-07": "planned",
+   "2026-08": "planned",
+   "2026-09": "planned",
+   "2026-10": "planned",
+   "2026-11": "planned",
+   "2026-12": "planned"
+  },
+  "raw_timeline": {
+   "2025-11": "Alan\n日曜",
+   "2025-12": "建立SOP",
+   "2026-01": "Alan\n春大直",
+   "2026-04": "Alan\n二館\n學習日曜",
+   "2026-05": "Alan\n二館\n學習日曜",
+   "2026-06": "Alan\n二館\n學習日曜",
+   "2026-07": "Alan\n二館\n獨立作業",
+   "2026-08": "Alan\n二館\n獨立作業",
+   "2026-09": "Alan\n二館\n獨立作業",
+   "2026-10": "準備\n交接",
+   "2026-11": "行銷\n學習",
+   "2026-12": "交接\n行銷"
+  }
+ },
+ {
+  "item_key": "P-05",
+  "section": "project",
+  "item_no": "5",
+  "name": "Ragic報修系統-巡檢表格、數據報表因年底pos系統更新專案中斷開發,故延至4月",
+  "weight": "0.1",
+  "need_dept": null,
+  "vendor": null,
+  "approval_date": null,
+  "owner": "英仕-程式設計",
+  "members": "Alan系統上線-(樂群主導)",
+  "owner_dept": "資訊",
+  "remark": null,
+  "sort_order": 5,
+  "months": {
+   "2025-09": "planned",
+   "2025-10": "planned",
+   "2025-11": "planned",
+   "2026-01": "planned",
+   "2026-02": "planned",
+   "2026-04": "planned",
+   "2026-05": "done",
+   "2026-06": "planned",
+   "2026-07": "planned",
+   "2026-08": "planned",
+   "2026-09": "planned",
+   "2026-10": "done"
+  },
+  "raw_timeline": {
+   "2025-09": "春大直\n報修架構",
+   "2025-10": "巡檢表\n維護表單\n工作日誌\n設計",
+   "2025-11": "春大直\n英迪格\n報表產出",
+   "2026-01": "第一階段-表格巡檢",
+   "2026-02": "第二階段-數據報表分析",
+   "2026-04": "第三階段-管理報表分析\n4月委外",
+   "2026-05": "Potal\n完成架構",
+   "2026-06": "Potal\n產出各項數據分析",
+   "2026-07": "進行調整\n打卡問題",
+   "2026-08": "等待調整週期保養項目",
+   "2026-09": "等待調整週期保養項目",
+   "2026-10": "10/14取得飯店週保、商場樓面巡檢、週保題目\n10/27完成交由外包Potal整合中。"
+  }
+ },
+ {
+  "item_key": "P-06",
+  "section": "project",
+  "item_no": "7",
+  "name": "宏誌電子發票系統",
+  "weight": "0.1",
+  "need_dept": null,
+  "vendor": null,
+  "approval_date": null,
+  "owner": "英仕-日曜",
+  "members": "Alan-春大直(英仕協辦)",
+  "owner_dept": "資訊",
+  "remark": null,
+  "sort_order": 6,
+  "months": {
+   "2025-11": "planned",
+   "2025-12": "planned",
+   "2026-03": "planned",
+   "2026-04": "done",
+   "2026-05": "done",
+   "2026-09": "done",
+   "2026-10": "planned"
+  },
+  "raw_timeline": {
+   "2025-11": "教育訓練",
+   "2025-12": "12/31",
+   "2026-03": "LinePay測試",
+   "2026-04": "LinePay上線台新對接審核",
+   "2026-05": "LinePay上線",
+   "2026-09": "準備街口上線資料\n9/29 全支付開發簽呈核允",
+   "2026-10": "街口支付開發\n全支付資料用印合約準備"
+  }
+ },
+ {
+  "item_key": "P-07",
+  "section": "project",
+  "item_no": "1",
+  "name": "Ragic-電簽、請購、採購、請款、用印申請",
+  "weight": "0.2",
+  "need_dept": null,
+  "vendor": null,
+  "approval_date": null,
+  "owner": "英仕",
+  "members": "Alan-樂群上線(英仕協辦)\n安順-智選上線(英仕協辦)\nAlan-英迪格上線(英仕協辦)",
+  "owner_dept": "資訊",
+  "remark": null,
+  "sort_order": 7,
+  "months": {
+   "2026-04": "planned",
+   "2026-05": "planned",
+   "2026-06": "done",
+   "2026-07": "done",
+   "2026-08": "planned",
+   "2026-09": "done"
+  },
+  "raw_timeline": {
+   "2026-04": "智選\n架構討論\n(來不及執行)",
+   "2026-05": "智選\n電簽設定\n05/08討論",
+   "2026-06": "智選\n電簽上線(預計)\n06月測試上線\n英迪格06月設計",
+   "2026-07": "英迪格\n架構討論\n英迪格06月上線",
+   "2026-08": "英迪格\n電簽設定",
+   "2026-09": "英迪格\n電簽上線"
+  }
+ },
+ {
+  "item_key": "P-08",
+  "section": "project",
+  "item_no": "2",
+  "name": "Ragic-各部門費用預算控管(第二階段)",
+  "weight": "0.2",
+  "need_dept": null,
+  "vendor": null,
+  "approval_date": null,
+  "owner": "英仕&淑靜-日曜",
+  "members": "Alan-春大直(英仕協辦)\n安順-智選(英仕協辦)",
+  "owner_dept": "資訊",
+  "remark": null,
+  "sort_order": 8,
+  "months": {
+   "2026-03": "planned",
+   "2026-04": "planned",
+   "2026-05": "planned",
+   "2026-06": "done",
+   "2026-07": "planned",
+   "2026-08": "done",
+   "2026-09": "planned",
+   "2026-10": "done"
+  },
+  "raw_timeline": {
+   "2026-03": "架構設計",
+   "2026-04": "日曜\n設定測試",
+   "2026-05": "日曜\n設定",
+   "2026-06": "日曜\n上線",
+   "2026-07": "春大直\n設定測試",
+   "2026-08": "春大直\n上線",
+   "2026-09": "智選設定",
+   "2026-10": "智選\n上線"
+  }
+ },
+ {
+  "item_key": "P-09",
+  "section": "project",
+  "item_no": "3",
+  "name": "各部門提出報表需求-高效能降低人力",
+  "weight": "0.3",
+  "need_dept": null,
+  "vendor": null,
+  "approval_date": null,
+  "owner": "英仕-程式設計",
+  "members": "Alan-春大直(英仕協辦)\n安順-智選(英仕協辦)",
+  "owner_dept": "資訊",
+  "remark": null,
+  "sort_order": 9,
+  "months": {
+   "2026-01": "planned",
+   "2026-03": "planned",
+   "2026-05": "planned",
+   "2026-07": "planned",
+   "2026-08": "planned",
+   "2026-09": "planned",
+   "2026-10": "done",
+   "2026-11": "planned"
+  },
+  "raw_timeline": {
+   "2026-01": "小額支出證明單",
+   "2026-03": "優惠券領用繳回單",
+   "2026-05": "設計提出項目需求單",
+   "2026-07": "日曜.春大直-核准請購.請款報表\nPotal",
+   "2026-08": "設計需求表\n行銷需求表",
+   "2026-09": "智選-核准請購.請款報表\nPotal",
+   "2026-10": "10/01完成日曜資產報廢單\n春大直表單設計中",
+   "2026-11": "簽呈公告"
+  }
+ },
+ {
+  "item_key": "P-10",
+  "section": "project",
+  "item_no": "4",
+  "name": "Ragic-電簽週期採購-文具.營業備品",
+  "weight": null,
+  "need_dept": null,
+  "vendor": null,
+  "approval_date": null,
+  "owner": "英仕-程式設計",
+  "members": "Alan-樂群上線(英仕協辦)\n安順-智選上線(英仕協辦)",
+  "owner_dept": "資訊",
+  "remark": null,
+  "sort_order": 10,
+  "months": {
+   "2026-06": "planned",
+   "2026-07": "done",
+   "2026-08": "planned",
+   "2026-09": "planned",
+   "2026-10": "planned"
+  },
+  "raw_timeline": {
+   "2026-06": "二館商場文具.\n營業備品\n清潔用品\n料號準備中",
+   "2026-07": "智選-進銷存\n例行性庫存表設定\n春大直料號設定完成",
+   "2026-08": "智選\n清潔用品\n樂群週採系統設計中",
+   "2026-09": "智選\n房務備品\n工程備品\n樂群週採系統測試中\n智選料號調整",
+   "2026-10": "週採Portal拋轉異常，待Ragic管理部資料修正"
+  }
+ },
+ {
+  "item_key": "P-11",
+  "section": "project",
+  "item_no": null,
+  "name": "定期工作-行銷營業計畫(日曜檔期)",
+  "weight": null,
+  "need_dept": null,
+  "vendor": null,
+  "approval_date": null,
+  "owner": null,
+  "members": null,
+  "owner_dept": "資訊",
+  "remark": null,
+  "sort_order": 11,
+  "months": {
+   "2027-01": "planned",
+   "2027-02": "planned",
+   "2027-03": "planned",
+   "2027-04": "planned",
+   "2027-05": "planned",
+   "2027-06": "planned",
+   "2027-07": "planned",
+   "2027-08": "planned",
+   "2027-09": "planned",
+   "2027-10": "planned",
+   "2027-11": "planned",
+   "2027-12": "planned"
+  },
+  "raw_timeline": {
+   "2027-01": "12/24-1/18\n檔期：戶外山海",
+   "2027-02": "1/15-2/15\n全民運動月",
+   "2027-03": "2/26-3/22\nNG鞋\n03/12-3/31\n 改裝",
+   "2027-04": "4/2-4/19網路品牌出清",
+   "2027-05": "4/29-5/17百工百業",
+   "2027-06": "6/4-6/27\n美妝即期品",
+   "2027-07": "7/2-7/19\n美系潮流",
+   "2027-08": "7/30-8/16NG包",
+   "2027-09": "9/3-9/20\n零碼鞋",
+   "2027-10": "10/01-10/18寵物展",
+   "2027-11": "11/5-11/22倒貨季",
+   "2027-12": "12/3-12/20家電福利品"
+  }
+ },
+ {
+  "item_key": "P-12",
+  "section": "project",
+  "item_no": "1",
+  "name": "台中智選工務報修系統－Ragic前端開發及Portal分析系統後端串接",
+  "weight": null,
+  "need_dept": "管理",
+  "vendor": "Samuel\n黃金昇",
+  "approval_date": "資訊\n行動計劃項目",
+  "owner": "英仕、安順",
+  "members": "智選工務\n日曜：管理部",
+  "owner_dept": "管理",
+  "remark": null,
+  "sort_order": 12,
+  "months": {
+   "2027-01": "planned",
+   "2027-02": "planned",
+   "2027-03": "planned",
+   "2027-04": "done",
+   "2027-05": "planned",
+   "2027-06": "done"
+  },
+  "raw_timeline": {
+   "2027-01": "工務提供報修項目資訊",
+   "2027-02": "Ragic\n前端設計",
+   "2027-03": "Ragic\n表單設定",
+   "2027-04": "Ragic上線",
+   "2027-05": "Portal串接",
+   "2027-06": "Portal上線"
+  }
+ },
+ {
+  "item_key": "P-13",
+  "section": "project",
+  "item_no": "2",
+  "name": "台中智選工務巡檢系統－Ragic前端開發及Portal分析系統後端串接",
+  "weight": null,
+  "need_dept": "執董",
+  "vendor": "Samuel\n黃金昇",
+  "approval_date": "資訊\n行動計劃項目",
+  "owner": "英仕、安順",
+  "members": "智選工務\n日曜：管理部",
+  "owner_dept": "執董",
+  "remark": null,
+  "sort_order": 13,
+  "months": {
+   "2027-03": "planned",
+   "2027-04": "planned",
+   "2027-05": "planned",
+   "2027-06": "planned",
+   "2027-07": "done",
+   "2027-08": "planned",
+   "2027-09": "done"
+  },
+  "raw_timeline": {
+   "2027-03": "工務提供巡檢題目資訊",
+   "2027-04": "Ragic\n前端設計",
+   "2027-05": "Ragic\n表單設定",
+   "2027-06": "Ragic\n表單設定\n手機頁面",
+   "2027-07": "Ragic上線",
+   "2027-08": "Portal串接",
+   "2027-09": "Portal上線"
+  }
+ },
+ {
+  "item_key": "P-14",
+  "section": "project",
+  "item_no": "3",
+  "name": "台中智選工務週期保養系統－Ragic前端開發及Portal分析系統後端串接",
+  "weight": null,
+  "need_dept": "執董",
+  "vendor": "Samuel\n黃金昇",
+  "approval_date": "資訊\n行動計劃項目",
+  "owner": "英仕、安順",
+  "members": "智選工務\n日曜：管理部",
+  "owner_dept": "執董",
+  "remark": null,
+  "sort_order": 14,
+  "months": {
+   "2027-06": "planned",
+   "2027-07": "planned",
+   "2027-08": "planned",
+   "2027-09": "done",
+   "2027-10": "planned",
+   "2027-11": "done"
+  },
+  "raw_timeline": {
+   "2027-06": "工務提供保養項目資訊",
+   "2027-07": "Ragic\n前端設計",
+   "2027-08": "Ragic\n表單設定\n手機頁面",
+   "2027-09": "Ragic上線",
+   "2027-10": "Portal串接",
+   "2027-11": "Portal上線"
+  }
+ },
+ {
+  "item_key": "P-15",
+  "section": "project",
+  "item_no": "4",
+  "name": "台中智選工務客房保養系統－Ragic前端開發及Portal分析系統後端串接",
+  "weight": null,
+  "need_dept": "執董",
+  "vendor": "Samuel\n黃金昇",
+  "approval_date": "資訊\n行動計劃項目",
+  "owner": "英仕、安順",
+  "members": "智選工務",
+  "owner_dept": "執董",
+  "remark": null,
+  "sort_order": 15,
+  "months": {
+   "2027-02": "planned",
+   "2027-03": "planned",
+   "2027-04": "planned",
+   "2027-05": "done",
+   "2027-06": "planned",
+   "2027-07": "done"
+  },
+  "raw_timeline": {
+   "2027-02": "工務提供保養項目資訊",
+   "2027-03": "Ragic\n前端設計",
+   "2027-04": "Ragic\n表單設定\n手機頁面",
+   "2027-05": "Ragic上線",
+   "2027-06": "Portal串接",
+   "2027-07": "Portal上線"
+  }
+ },
+ {
+  "item_key": "P-16",
+  "section": "project",
+  "item_no": "5",
+  "name": "電簽週期採購-第二階段:進銷存報表.專櫃扣款表.第三階段:設定庫存量,自動產出訂單",
+  "weight": null,
+  "need_dept": "全體",
+  "vendor": "Samuel\n黃金昇",
+  "approval_date": "資訊\n行動計劃項目",
+  "owner": "金協理",
+  "members": "商場管理部",
+  "owner_dept": "全體",
+  "remark": null,
+  "sort_order": 16,
+  "months": {
+   "2027-03": "done",
+   "2027-05": "planned",
+   "2027-06": "planned",
+   "2027-07": "done"
+  },
+  "raw_timeline": {
+   "2027-03": "進銷存報表\n.專櫃扣款表\nPortal上線",
+   "2027-05": "設定庫存量",
+   "2027-06": "自動訂單\nPortal串接",
+   "2027-07": "Portal上線"
+  }
+ },
+ {
+  "item_key": "P-17",
+  "section": "project",
+  "item_no": "6",
+  "name": "各部門費用預算控管-各部門預算及請款費用整併",
+  "weight": null,
+  "need_dept": "全體",
+  "vendor": "Samuel\n黃金昇",
+  "approval_date": "資訊\n行動計劃項目",
+  "owner": "金協理",
+  "members": "財務：淑靜",
+  "owner_dept": "全體",
+  "remark": null,
+  "sort_order": 17,
+  "months": {},
+  "raw_timeline": {}
+ },
+ {
+  "item_key": "P-18",
+  "section": "project",
+  "item_no": "7",
+  "name": "Ragic開發-各部門需求",
+  "weight": null,
+  "need_dept": null,
+  "vendor": null,
+  "approval_date": "務必有核准單做為執行依據",
+  "owner": null,
+  "members": null,
+  "owner_dept": "資訊",
+  "remark": null,
+  "sort_order": 18,
+  "months": {},
+  "raw_timeline": {}
+ },
+ {
+  "item_key": "P-19",
+  "section": "project",
+  "item_no": "7.1",
+  "name": "公文收發呈報表、倉庫備品(含道具)進銷存管理",
+  "weight": null,
+  "need_dept": "資訊",
+  "vendor": "Samuel\n黃金昇",
+  "approval_date": "它部門計劃等待核準後進行",
+  "owner": "英仕\nAlan",
+  "members": "日曜管理：弘義課長\n春大直管理:承瀚課長",
+  "owner_dept": "資訊",
+  "remark": null,
+  "sort_order": 19,
+  "months": {
+   "2027-02": "planned",
+   "2027-03": "done",
+   "2027-06": "planned",
+   "2027-07": "planned",
+   "2027-08": "done",
+   "2027-09": "done"
+  },
+  "raw_timeline": {
+   "2027-02": "公文呈報表\n電簽表單設定",
+   "2027-03": "Ragic上線",
+   "2027-06": "備品領用討論\n含專櫃扣款流程及報表",
+   "2027-07": "領用表\n電簽表單設定",
+   "2027-08": "Ragic上線\nPortal串接",
+   "2027-09": "Portal上線"
+  }
+ },
+ {
+  "item_key": "P-20",
+  "section": "project",
+  "item_no": "7.2",
+  "name": "財務部-客服月租合約管理",
+  "weight": null,
+  "need_dept": "財務",
+  "vendor": "Samuel\n黃金昇",
+  "approval_date": "它部門計劃等待核準後進行",
+  "owner": "英仕\nAlan",
+  "members": "客服：茂盛、小高\n財務：淑靜",
+  "owner_dept": "財務",
+  "remark": null,
+  "sort_order": 20,
+  "months": {
+   "2027-06": "planned",
+   "2027-09": "done"
+  },
+  "raw_timeline": {
+   "2027-06": "客服月租合約\n(財務部討論)",
+   "2027-09": "客服月租合約\n(上線)"
+  }
+ },
+ {
+  "item_key": "P-21",
+  "section": "project",
+  "item_no": "7.3",
+  "name": "AI生成量產POP+線上申請流程",
+  "weight": null,
+  "need_dept": "設計",
+  "vendor": null,
+  "approval_date": "它部門計劃等待核準後進行",
+  "owner": "連云慈",
+  "members": "陳宣憶&何英仕&\n營業同仁及各專櫃",
+  "owner_dept": "設計",
+  "remark": null,
+  "sort_order": 21,
+  "months": {
+   "2027-07": "planned",
+   "2027-08": "planned",
+   "2027-09": "done",
+   "2027-11": "planned"
+  },
+  "raw_timeline": {
+   "2027-07": "優化調整",
+   "2027-08": "討論及測試",
+   "2027-09": "完成及測試",
+   "2027-11": "實行"
+  }
+ },
+ {
+  "item_key": "P-22",
+  "section": "project",
+  "item_no": "7.4",
+  "name": "監視影像調閱申請單(Ragic前端開發、系統發中後勤簽核，完畢結案驗收...)",
+  "weight": null,
+  "need_dept": "管理",
+  "vendor": null,
+  "approval_date": "46351",
+  "owner": "Alan",
+  "members": "春大直管理:承瀚課長",
+  "owner_dept": "管理",
+  "remark": null,
+  "sort_order": 22,
+  "months": {},
+  "raw_timeline": {}
+ },
+ {
+  "item_key": "P-23",
+  "section": "project",
+  "item_no": "7.5",
+  "name": "建立安全巡檢之Ragic系統回報機制與改善流程",
+  "weight": null,
+  "need_dept": "管理",
+  "vendor": null,
+  "approval_date": null,
+  "owner": "管理部主管",
+  "members": "保全、安全官、資訊部",
+  "owner_dept": "管理",
+  "remark": null,
+  "sort_order": 23,
+  "months": {
+   "2027-01": "planned",
+   "2027-02": "planned",
+   "2027-03": "planned",
+   "2027-04": "planned",
+   "2027-05": "planned",
+   "2027-06": "planned",
+   "2027-07": "done",
+   "2027-12": "done"
+  },
+  "raw_timeline": {
+   "2027-01": "列出需求項目內容",
+   "2027-02": "提交項目送審",
+   "2027-03": "資訊製巡邏表單",
+   "2027-04": "勤務紀錄/巡邏/教育訓練導入Ragic-設定",
+   "2027-05": "啟用測試",
+   "2027-06": "試運行並檢討優化",
+   "2027-07": "7月底前完成正式運作",
+   "2027-12": "統計異常事件追蹤結案率100%"
+  }
+ },
+ {
+  "item_key": "P-24",
+  "section": "project",
+  "item_no": "7.6",
+  "name": "建立清潔工作之Ragic工作打卡機制與改善流程",
+  "weight": null,
+  "need_dept": "管理",
+  "vendor": null,
+  "approval_date": null,
+  "owner": "管理部主管",
+  "members": "日曜管理：弘義課長\n春大直管理:承瀚課長",
+  "owner_dept": "管理",
+  "remark": null,
+  "sort_order": 24,
+  "months": {
+   "2027-04": "planned",
+   "2027-05": "planned",
+   "2027-06": "planned",
+   "2027-07": "planned",
+   "2027-08": "planned",
+   "2027-09": "planned",
+   "2027-10": "done",
+   "2027-12": "planned"
+  },
+  "raw_timeline": {
+   "2027-04": "列出需求項目內容",
+   "2027-05": "提交項目送審",
+   "2027-06": "資訊製巡邏表單",
+   "2027-07": "清潔項目導入Ragic",
+   "2027-08": "啟用測試",
+   "2027-09": "試運行並檢討優化",
+   "2027-10": "10月底前完成正式運作",
+   "2027-12": "清潔品質稽核及缺失追蹤"
+  }
+ },
+ {
+  "item_key": "K-01",
+  "section": "kpo",
+  "item_no": "1",
+  "name": "日曜行銷會員系統－會員註冊頁面電子化",
+  "weight": null,
+  "need_dept": "行銷\n客服",
+  "vendor": "宏誌\n台北數位",
+  "approval_date": "待行銷策略定義完成前執董指示待命",
+  "owner": "吳盡慈",
+  "members": "英仕\n客服全體\n營業全體",
+  "owner_dept": "行銷\n客服",
+  "remark": null,
+  "sort_order": 25,
+  "months": {
+   "2027-01": "planned",
+   "2027-02": "planned",
+   "2027-03": "planned",
+   "2027-04": "planned",
+   "2027-05": "done"
+  },
+  "raw_timeline": {
+   "2027-01": "流程架構討論",
+   "2027-02": "報價議價",
+   "2027-03": "資料頁面開發(台北數位)\n資料API串接(宏誌)",
+   "2027-04": "開發測試",
+   "2027-05": "上線"
+  }
+ },
+ {
+  "item_key": "K-02",
+  "section": "kpo",
+  "item_no": "2",
+  "name": "日曜行銷會員系統－贈品兌換電子票券功能串接",
+  "weight": null,
+  "need_dept": "行銷\n客服",
+  "vendor": "宏誌\n台北數位",
+  "approval_date": null,
+  "owner": "吳盡慈",
+  "members": "英仕\n客服全體\n營業全體",
+  "owner_dept": "行銷\n客服",
+  "remark": null,
+  "sort_order": 26,
+  "months": {
+   "2027-05": "planned",
+   "2027-06": "planned",
+   "2027-07": "planned",
+   "2027-08": "done"
+  },
+  "raw_timeline": {
+   "2027-05": "報價議價",
+   "2027-06": "資料頁面開發(台北數位)\n資料API串接(宏誌)",
+   "2027-07": "開發測試",
+   "2027-08": "上線"
+  }
+ },
+ {
+  "item_key": "K-03",
+  "section": "kpo",
+  "item_no": "3",
+  "name": "春大直行銷會員系統-春大直線上發票檢核功能( 目標：無紙&無卡化、可和優惠券連動)",
+  "weight": null,
+  "need_dept": "行銷",
+  "vendor": "宏誌\n台北數位",
+  "approval_date": null,
+  "owner": "行銷主管",
+  "members": "英仕\n服務台(測試實行、回饋收集)\n營業、專櫃人員(回饋收集)",
+  "owner_dept": "行銷",
+  "remark": null,
+  "sort_order": 27,
+  "months": {
+   "2027-01": "planned",
+   "2027-02": "planned",
+   "2027-03": "planned",
+   "2027-04": "planned",
+   "2027-05": "done"
+  },
+  "raw_timeline": {
+   "2027-01": "流程架構討論",
+   "2027-02": "報價議價",
+   "2027-03": "資料頁面開發\n(台北數位)\n資料API串接\n(宏誌)",
+   "2027-04": "開發測試",
+   "2027-05": "上線"
+  }
+ },
+ {
+  "item_key": "K-04",
+  "section": "kpo",
+  "item_no": "4",
+  "name": "春大直行銷會員系統－贈品兌換電子票券功能串接",
+  "weight": null,
+  "need_dept": "行銷\n客服",
+  "vendor": "宏誌\n台北數位",
+  "approval_date": null,
+  "owner": "行銷主管",
+  "members": "英仕\n服務台(測試實行、回饋收集)\n營業、專櫃人員(回饋收集)",
+  "owner_dept": "行銷\n客服",
+  "remark": null,
+  "sort_order": 28,
+  "months": {},
+  "raw_timeline": {}
+ },
+ {
+  "item_key": "K-05",
+  "section": "kpo",
+  "item_no": "5",
+  "name": "AI-SEO：從官網、貼文、KOL訊息、網路新聞打造AI友善環境與識別",
+  "weight": null,
+  "need_dept": "行銷",
+  "vendor": null,
+  "approval_date": null,
+  "owner": "陳祉吟",
+  "members": null,
+  "owner_dept": "行銷",
+  "remark": null,
+  "sort_order": 29,
+  "months": {
+   "2027-01": "planned",
+   "2027-02": "planned",
+   "2027-03": "planned",
+   "2027-04": "planned",
+   "2027-05": "planned",
+   "2027-06": "planned"
+  },
+  "raw_timeline": {
+   "2027-01": "研究及現況盤點",
+   "2027-02": "策略規劃",
+   "2027-03": "內容規範建立",
+   "2027-04": "實際導入與\n應用測試",
+   "2027-05": "成效追蹤及內容優化",
+   "2027-06": "SOP建立\n及成果提報"
+  }
+ },
+ {
+  "item_key": "K-06",
+  "section": "kpo",
+  "item_no": "6",
+  "name": "官網架構評估與升級計畫( 因應官網套版技術日益成熟，盤點日曜現行客製化官網之功能、維護成本及管理需求，並與春大直套版官網進行比較，評估是否維持既有架構、進行功能優化，或轉換為套版系統，以提升官網管理效率、使用體驗及長期維護效益 )",
+  "weight": null,
+  "need_dept": "行銷",
+  "vendor": null,
+  "approval_date": null,
+  "owner": "藍筱筑\n葉子筠\n賴胤慈",
+  "members": "英仕(技術協調與建議)",
+  "owner_dept": "行銷",
+  "remark": null,
+  "sort_order": 30,
+  "months": {
+   "2027-04": "planned",
+   "2027-05": "planned",
+   "2027-06": "planned",
+   "2027-09": "done"
+  },
+  "raw_timeline": {
+   "2027-04": "現況功能盤點分析",
+   "2027-05": "方案評估提報送簽",
+   "2027-06": "依核定方案進行\n(重新建置或既有優化)",
+   "2027-09": "上線"
+  }
+ },
+ {
+  "item_key": "K-07",
+  "section": "kpo",
+  "item_no": "7",
+  "name": "星巴克POS報帳條碼開發串接（宏誌）(日曜需求)",
+  "weight": null,
+  "need_dept": "營業\n財務",
+  "vendor": "星巴克",
+  "approval_date": "46316",
+  "owner": "宏誌\n星巴克",
+  "members": "營業：胡碟\n財務：逸榛",
+  "owner_dept": "營業\n財務",
+  "remark": null,
+  "sort_order": 31,
+  "months": {
+   "2027-01": "planned",
+   "2027-02": "planned",
+   "2027-03": "planned",
+   "2027-04": "done"
+  },
+  "raw_timeline": {
+   "2027-01": "流程架構討論",
+   "2027-02": "報價議價",
+   "2027-03": "開發測試",
+   "2027-04": "上線"
+  }
+ },
+ {
+  "item_key": "K-08",
+  "section": "kpo",
+  "item_no": "8",
+  "name": "日曜機房線路整理及交換式語音總機全面更新",
+  "weight": null,
+  "need_dept": null,
+  "vendor": "士傳通信\n上富",
+  "approval_date": "2026/07\n稽核會議執董指示",
+  "owner": "英仕",
+  "members": "管理：佳佳、弘義課長",
+  "owner_dept": "資訊",
+  "remark": null,
+  "sort_order": 32,
+  "months": {
+   "2027-01": "planned",
+   "2027-02": "planned",
+   "2027-03": "planned",
+   "2027-05": "planned",
+   "2027-06": "planned",
+   "2027-07": "done"
+  },
+  "raw_timeline": {
+   "2027-01": "報價議價",
+   "2027-02": "規劃",
+   "2027-03": "規劃",
+   "2027-05": "安裝替換",
+   "2027-06": "安裝替換",
+   "2027-07": "上線"
+  }
+ },
+ {
+  "item_key": "K-09",
+  "section": "kpo",
+  "item_no": "9",
+  "name": "信箱伺服器更換及轉移(因應資安需求大幅提昇)",
+  "weight": null,
+  "need_dept": "資訊",
+  "vendor": "新軟",
+  "approval_date": "執董電話指示提升資安等級",
+  "owner": "英仕",
+  "members": "全體",
+  "owner_dept": "資訊",
+  "remark": null,
+  "sort_order": 33,
+  "months": {
+   "2027-01": "planned",
+   "2027-02": "planned",
+   "2027-03": "planned",
+   "2027-04": "done"
+  },
+  "raw_timeline": {
+   "2027-01": "報價議價",
+   "2027-02": "安裝替換",
+   "2027-03": "安裝替換",
+   "2027-04": "上線"
+  }
+ },
+ {
+  "item_key": "K-10",
+  "section": "kpo",
+  "item_no": "10",
+  "name": "日曜館內UPS線路盤查及電路配置",
+  "weight": null,
+  "need_dept": "資訊",
+  "vendor": "待尋",
+  "approval_date": "副總預算會議指示",
+  "owner": "英仕",
+  "members": "日曜營業全體",
+  "owner_dept": "資訊",
+  "remark": null,
+  "sort_order": 34,
+  "months": {
+   "2027-04": "planned",
+   "2027-05": "planned",
+   "2027-06": "planned",
+   "2027-07": "done"
+  },
+  "raw_timeline": {
+   "2027-04": "詢比價",
+   "2027-05": "簽呈",
+   "2027-06": "發包執行",
+   "2027-07": "驗收請款"
+  }
+ },
+ {
+  "item_key": "K-11",
+  "section": "kpo",
+  "item_no": "11",
+  "name": "固定資產盤點紙本作業電子化",
+  "weight": null,
+  "need_dept": "財務",
+  "vendor": null,
+  "approval_date": "46212",
+  "owner": "英仕",
+  "members": "財務：淑靜、旻萱",
+  "owner_dept": "財務",
+  "remark": null,
+  "sort_order": 35,
+  "months": {
+   "2027-03": "planned",
+   "2027-04": "planned",
+   "2027-05": "planned",
+   "2027-06": "done"
+  },
+  "raw_timeline": {
+   "2027-03": "開發測試",
+   "2027-04": "開發測試",
+   "2027-05": "開發測試",
+   "2027-06": "上線"
+  }
+ },
+ {
+  "item_key": "K-12",
+  "section": "kpo",
+  "item_no": "12",
+  "name": "會員資料個資防駭加密措施辦法因應系統提昇",
+  "weight": null,
+  "need_dept": "資訊",
+  "vendor": "宏誌",
+  "approval_date": "法規規定",
+  "owner": "英仕",
+  "members": "全體",
+  "owner_dept": "資訊",
+  "remark": null,
+  "sort_order": 36,
+  "months": {
+   "2027-01": "planned",
+   "2027-02": "planned",
+   "2027-03": "planned",
+   "2027-04": "planned",
+   "2027-05": "planned"
+  },
+  "raw_timeline": {
+   "2027-01": "討論加密驗證方式",
+   "2027-02": "報價議價",
+   "2027-03": "開發",
+   "2027-04": "教育訓練宣導",
+   "2027-05": "個資防護SOP完整手冊應對"
+  }
+ },
+ {
+  "item_key": "K-13",
+  "section": "kpo",
+  "item_no": "13",
+  "name": "建立專供館內各專櫃使用之日曜LINE官方帳號之功能設計與與使用規範(包括專櫃申請功能)執董要求1月底完成(和胡碟討論最慢04月前各功能會逐步上線驗測)",
+  "weight": null,
+  "need_dept": "營業",
+  "vendor": null,
+  "approval_date": null,
+  "owner": "胡碟",
+  "members": "資訊部:英仕\n 春大直營業",
+  "owner_dept": "營業",
+  "remark": null,
+  "sort_order": 37,
+  "months": {
+   "2027-01": "planned",
+   "2027-02": "planned",
+   "2027-04": "planned"
+  },
+  "raw_timeline": {
+   "2027-01": "彙整使用需求\n規劃line功能及專櫃申請流程",
+   "2027-02": "資訊部進行功能建置\n及使用規範制定",
+   "2027-04": "內部測試\n及正式導入和\n專櫃教育訓練"
+  }
+ },
+ {
+  "item_key": "K-14",
+  "section": "kpo",
+  "item_no": "14",
+  "name": "優化營業教育訓練系統，包括內容製作/培訓流程/後續考核，與春大直共同協作",
+  "weight": null,
+  "need_dept": "營業",
+  "vendor": null,
+  "approval_date": null,
+  "owner": "王郡珮",
+  "members": "胡 碟 春大直營業 SINDY\n資訊部:英仕",
+  "owner_dept": "營業",
+  "remark": null,
+  "sort_order": 38,
+  "months": {
+   "2027-01": "planned",
+   "2027-05": "done",
+   "2027-10": "done"
+  },
+  "raw_timeline": {
+   "2027-01": "與春大直協作\n確認教育訓練練架構與內容",
+   "2027-05": "完成教材製作\n及培訓考核機制規劃",
+   "2027-10": "完成系統優化及考核制度導入"
+  }
+ },
+ {
+  "item_key": "K-15",
+  "section": "kpo",
+  "item_no": "15",
+  "name": "春大直詮營停車系統折抵開發",
+  "weight": null,
+  "need_dept": "客服\n財務",
+  "vendor": "宏誌\n詮營",
+  "approval_date": "46327",
+  "owner": "英仕\nAlan",
+  "members": "客服：茂盛、小高\n財務：淑靜",
+  "owner_dept": "客服\n財務",
+  "remark": null,
+  "sort_order": 39,
+  "months": {
+   "2027-01": "planned",
+   "2027-02": "planned",
+   "2027-03": "done"
+  },
+  "raw_timeline": {
+   "2027-01": "開發測試",
+   "2027-02": "驗測報告",
+   "2027-03": "上線"
+  }
+ },
+ {
+  "item_key": "K-16",
+  "section": "kpo",
+  "item_no": "16",
+  "name": "春大直街口電子支付開發及上線(2026/10月完成內部簽呈提供規格文件予宏誌開發)",
+  "weight": null,
+  "need_dept": "原2026年系統專案",
+  "vendor": "宏誌\n台新銀行",
+  "approval_date": "46274",
+  "owner": "英仕\nAlan",
+  "members": "春大直營業：全體\n春大直財務：淑靜",
+  "owner_dept": "原2026年系統專案",
+  "remark": null,
+  "sort_order": 40,
+  "months": {
+   "2027-01": "planned",
+   "2027-02": "done",
+   "2027-03": "done"
+  },
+  "raw_timeline": {
+   "2027-01": "驗測",
+   "2027-02": "教育訓練\n雙方提交報告\n驗收確認",
+   "2027-03": "上線"
+  }
+ },
+ {
+  "item_key": "K-17",
+  "section": "kpo",
+  "item_no": "17",
+  "name": "春大直全支付電子支付開發及上線",
+  "weight": null,
+  "need_dept": "營業",
+  "vendor": "宏誌\n全支付",
+  "approval_date": "46302",
+  "owner": "英仕\nAlan",
+  "members": "春大直營業：全體\n春大直財務：淑靜",
+  "owner_dept": "營業",
+  "remark": null,
+  "sort_order": 41,
+  "months": {
+   "2027-01": "planned",
+   "2027-02": "planned",
+   "2027-03": "planned",
+   "2027-04": "planned",
+   "2027-05": "planned",
+   "2027-06": "done",
+   "2027-07": "done"
+  },
+  "raw_timeline": {
+   "2027-01": "全支付合約用印\n全支付提供開發規格書",
+   "2027-02": "宏誌確認\n規格書\n開發",
+   "2027-03": "開發",
+   "2027-04": "開發",
+   "2027-05": "驗測\n對帳單FTP",
+   "2027-06": "教育訓練\n雙方提交報告\n驗收確認",
+   "2027-07": "上線"
+  }
+ },
+ {
+  "item_key": "K-18",
+  "section": "kpo",
+  "item_no": "18",
+  "name": "春大直櫃位收益結構優化與合約洽談如主廚巿場公區清潔費、停車折抵….",
+  "weight": null,
+  "need_dept": "營業",
+  "vendor": "宏誌",
+  "approval_date": null,
+  "owner": "營業部主管",
+  "members": "營業部成員\n資訊部",
+  "owner_dept": "營業",
+  "remark": null,
+  "sort_order": 42,
+  "months": {
+   "2027-01": "done",
+   "2027-02": "planned",
+   "2027-03": "done"
+  },
+  "raw_timeline": {
+   "2027-01": "合約補充協議完成用印",
+   "2027-02": "資訊部協助系統需求訪價",
+   "2027-03": "合約其他費用系統化自動計算開始上線"
+  }
+ },
+ {
+  "item_key": "K-19",
+  "section": "kpo",
+  "item_no": "19",
+  "name": "線上線下顧客評論及反饋之系統自動回覆機制建立及AI導入",
+  "weight": null,
+  "need_dept": "客服",
+  "vendor": null,
+  "approval_date": null,
+  "owner": "營業部主管",
+  "members": "營業部成員\n資訊部",
+  "owner_dept": "客服",
+  "remark": null,
+  "sort_order": 43,
+  "months": {
+   "2027-03": "planned",
+   "2027-04": "planned",
+   "2027-05": "planned",
+   "2027-06": "planned",
+   "2027-07": "done"
+  },
+  "raw_timeline": {
+   "2027-03": "*提出顧客評論及回Q&A\n*資訊協助建立自動回覆系統",
+   "2027-04": "Q&A送簽核",
+   "2027-05": "資訊協助建立自動回覆系統",
+   "2027-06": "自動回覆系統測試",
+   "2027-07": "上線"
+  }
+ },
+ {
+  "item_key": "K-20",
+  "section": "kpo",
+  "item_no": "20",
+  "name": "官網INLINE訂位系統上架整合與在線訂位服務",
+  "weight": null,
+  "need_dept": "客服",
+  "vendor": null,
+  "approval_date": null,
+  "owner": "營業部主管",
+  "members": "營業部成員\n資訊部",
+  "owner_dept": "客服",
+  "remark": null,
+  "sort_order": 44,
+  "months": {
+   "2027-05": "planned",
+   "2027-06": "planned",
+   "2027-07": "done"
+  },
+  "raw_timeline": {
+   "2027-05": "與資訊討論系統架構",
+   "2027-06": "系統測試，及營業試行使用",
+   "2027-07": "上線"
+  }
+ },
+ {
+  "item_key": "K-21",
+  "section": "kpo",
+  "item_no": "21",
+  "name": "建立LINE友標籤及分眾行銷機制標籤: 巿集/零售/小吃/餐廳/活動",
+  "weight": null,
+  "need_dept": "行銷",
+  "vendor": null,
+  "approval_date": null,
+  "owner": "行銷",
+  "members": "行銷部、資訊部、營業部",
+  "owner_dept": "行銷",
+  "remark": null,
+  "sort_order": 45,
+  "months": {
+   "2027-10": "planned",
+   "2027-11": "planned",
+   "2027-12": "planned"
+  },
+  "raw_timeline": {
+   "2027-10": "盤點會員及消費資料",
+   "2027-11": "建立活躍／沉睡分眾及回訪定義",
+   "2027-12": "確認方案"
+  }
+ },
+ {
+  "item_key": "H-01",
+  "section": "hold",
+  "item_no": "9",
+  "name": "春大直門禁卡機軟硬體系統升級",
+  "weight": null,
+  "need_dept": "全體",
+  "vendor": "智碁",
+  "approval_date": "營運整合會議討論方向。因門禁卡未有防偽機制嚴重漏洞",
+  "owner": "Alan\n巧蕙",
+  "members": "春大直全體\n英仕、Sindy(協辦)",
+  "owner_dept": "全體",
+  "remark": null,
+  "sort_order": 46,
+  "months": {
+   "2027-09": "planned",
+   "2027-10": "planned",
+   "2027-11": "planned",
+   "2027-12": "done"
+  },
+  "raw_timeline": {
+   "2027-09": "報價議價",
+   "2027-10": "報價議價",
+   "2027-11": "逐一替換驗測",
+   "2027-12": "上線"
+  }
+ }
+]

@@ -1,0 +1,101 @@
+/**
+ * 行動計劃 API — /api/v1/action-plan/*（backend app/routers/action_plan.py）
+ * 中文名稱：行動計劃　英文名稱：Action Plan　前端路由：/action-plan
+ */
+import apiClient from '@/api/client'
+
+export type MonthState = 'planned' | 'done'
+
+export interface ActionPlanVersion {
+  id: number
+  plan_year: number
+  version_no: number | null
+  status: 'draft' | 'published'
+  based_on_version_id: number | null
+  note: string | null
+  published_by: string | null
+  published_at: string | null
+}
+
+export interface ActionPlanItem {
+  id: number
+  item_key: string
+  section: 'project' | 'kpo' | 'hold'
+  item_no: string | null
+  name: string
+  weight: string | null
+  need_dept: string | null
+  vendor: string | null
+  approval_date: string | null
+  owner: string | null
+  members: string | null
+  owner_dept: string | null
+  remark: string | null
+  sort_order: number
+  months: Record<string, MonthState>
+}
+
+export interface ItemPatch {
+  dept: string
+  name?: string | null
+  weight?: string | null
+  need_dept?: string | null
+  vendor?: string | null
+  approval_date?: string | null
+  owner?: string | null
+  members?: string | null
+  owner_dept?: string | null
+  remark?: string | null
+}
+
+export interface ChangeLogRow {
+  id: number
+  item_key: string
+  field: string
+  old: string | null
+  new: string | null
+  dept: string | null
+  by: string | null
+  at: string
+}
+
+export interface DashboardMonth {
+  ym: string
+  planned: number
+  done: number
+  total: number
+  rate: number
+}
+
+export interface DashboardData {
+  version_id: number
+  version_no: number | null
+  item_count: number
+  by_month: DashboardMonth[]
+}
+
+const BASE = '/action-plan'
+
+export const actionPlanApi = {
+  myDepartments: () => apiClient.get<{ departments: string[] }>(`${BASE}/my-departments`).then(r => r.data.departments),
+  state: (year: number) =>
+    apiClient.get<{ draft: ActionPlanVersion; published: ActionPlanVersion[] }>(`${BASE}/years/${year}/state`).then(r => r.data),
+  draftItems: (year: number) =>
+    apiClient.get<{ version: ActionPlanVersion; items: ActionPlanItem[] }>(`${BASE}/years/${year}/draft/items`).then(r => r.data),
+  patchItem: (itemId: number, body: ItemPatch) =>
+    apiClient.put<ActionPlanItem>(`${BASE}/items/${itemId}`, body).then(r => r.data),
+  setMonth: (itemId: number, ym: string, body: { dept: string; state: MonthState | null }) =>
+    apiClient.put<ActionPlanItem>(`${BASE}/items/${itemId}/months/${ym}`, body).then(r => r.data),
+  publish: (year: number, note: string | null) =>
+    apiClient.post<ActionPlanVersion>(`${BASE}/years/${year}/publish`, { note }).then(r => r.data),
+  copyToDraft: (year: number, versionId: number) =>
+    apiClient.post<ActionPlanVersion>(`${BASE}/years/${year}/copy/${versionId}`).then(r => r.data),
+  versionItems: (versionId: number) =>
+    apiClient.get<{ version: ActionPlanVersion; items: ActionPlanItem[] }>(`${BASE}/versions/${versionId}/items`).then(r => r.data),
+  versionChanges: (versionId: number) =>
+    apiClient.get<ChangeLogRow[]>(`${BASE}/versions/${versionId}/changes`).then(r => r.data),
+  dashboard: (year: number, versionId?: number) =>
+    apiClient.get<DashboardData>(`${BASE}/years/${year}/dashboard`, { params: versionId ? { version_id: versionId } : {} }).then(r => r.data),
+  exportExcel: (versionId: number) =>
+    apiClient.get(`${BASE}/versions/${versionId}/export`, { responseType: 'blob' }).then(r => r.data as Blob),
+}
