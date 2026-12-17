@@ -26,7 +26,7 @@ import {
 } from '@ant-design/icons'
 import {
   sqlConsoleApi, sqlErrMsg,
-  TableInfo, SelectResult, DeletePreview, SqlLogRow, SqlLogDetail,
+  TableInfo, SelectResult, DeletePreview, SqlLogRow, SqlLogDetail, SqlTarget,
 } from '@/api/sqlConsole'
 
 const { Text } = Typography
@@ -127,6 +127,7 @@ export default function SqlConsolePage() {
   const [deleting, setDeleting] = useState(false)
 
   // 資料表結構
+  const [target, setTarget] = useState<SqlTarget>('portal')
   const [tables, setTables] = useState<TableInfo[]>([])
   const [tablesLoading, setTablesLoading] = useState(false)
   const [tableSearch, setTableSearch] = useState('')
@@ -140,14 +141,14 @@ export default function SqlConsolePage() {
   const loadTables = useCallback(async () => {
     setTablesLoading(true)
     try {
-      const { data } = await sqlConsoleApi.tables()
+      const { data } = await sqlConsoleApi.tables(target)
       setTables(data.tables)
     } catch (e) {
       message.error(await sqlErrMsg(e))
     } finally {
       setTablesLoading(false)
     }
-  }, [])
+  }, [target])
 
   const loadLogs = useCallback(async () => {
     setLogsLoading(true)
@@ -179,7 +180,7 @@ export default function SqlConsolePage() {
     if (!q) { message.warning('請輸入 SQL'); return }
     setRunning(true); setError(null); setNotice(null)
     try {
-      const { data } = await sqlConsoleApi.execute(q, limit)
+      const { data } = await sqlConsoleApi.execute(q, limit, undefined, target)
       if (data.kind === 'select') {
         setResult(data)
       } else if (data.kind === 'delete_preview') {
@@ -219,7 +220,7 @@ export default function SqlConsolePage() {
     if (!q) { message.warning('請輸入 SQL'); return }
     setExporting(format)
     try {
-      const res = await sqlConsoleApi.exportFile(q, format)
+      const res = await sqlConsoleApi.exportFile(q, format, target)
       const cd: string = res.headers['content-disposition'] ?? ''
       const m = /filename="?([^";]+)"?/i.exec(cd)
       const filename = m?.[1] ?? `sql_result.${format}`
@@ -375,6 +376,15 @@ export default function SqlConsolePage() {
         <ConsoleSqlOutlined style={{ fontSize: 22, color: '#1B3A5C' }} />
         <Typography.Title level={4} style={{ margin: 0 }}>SQL 查詢工具</Typography.Title>
         <Tag icon={<SafetyCertificateOutlined />} color="red">僅系統管理員</Tag>
+        <Select
+          value={target}
+          style={{ width: 210 }}
+          onChange={(v: SqlTarget) => { setTarget(v); setResult(null); setError(null); setPending(null); setNotice(null) }}
+          options={[
+            { value: 'portal', label: 'Portal 主資料庫' },
+            { value: 'cycle_purchase', label: '週採料號庫（僅查詢）' },
+          ]}
+        />
       </Space>
       <Button icon={full ? <FullscreenExitOutlined /> : <FullscreenOutlined />} onClick={toggleFull}>
         {full ? '離開全畫面（Esc）' : '全畫面'}

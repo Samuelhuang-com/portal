@@ -7,6 +7,9 @@ import apiClient from '@/api/client'
 
 const BASE = '/settings/sql-console'
 
+/** 查詢目標：Portal 主資料庫，或週採料號庫（僅 SELECT） */
+export type SqlTarget = 'portal' | 'cycle_purchase'
+
 export interface TableInfo {
   table: string
   est_rows: number
@@ -86,17 +89,18 @@ export async function sqlErrMsg(e: any): Promise<string> {
 }
 
 export const sqlConsoleApi = {
-  tables: () => apiClient.get<{ tables: TableInfo[] }>(`${BASE}/tables`),
+  tables: (target: SqlTarget = 'portal') =>
+    apiClient.get<{ tables: TableInfo[] }>(`${BASE}/tables`, { params: { target } }),
 
-  execute: (sql: string, limit: number, confirmToken?: string) =>
+  execute: (sql: string, limit: number, confirmToken?: string, target: SqlTarget = 'portal') =>
     apiClient.post<ExecuteResult>(
       `${BASE}/execute`,
-      { sql, limit, confirm_token: confirmToken ?? null },
+      { sql, limit, confirm_token: confirmToken ?? null, target },
       { timeout: 120_000 },
     ),
 
-  exportFile: (sql: string, format: 'xlsx' | 'csv') =>
-    apiClient.post(`${BASE}/export`, { sql, format }, { responseType: 'blob', timeout: 180_000 }),
+  exportFile: (sql: string, format: 'xlsx' | 'csv', target: SqlTarget = 'portal') =>
+    apiClient.post(`${BASE}/export`, { sql, format, target }, { responseType: 'blob', timeout: 180_000 }),
 
   logs: (limit = 100) => apiClient.get<{ logs: SqlLogRow[] }>(`${BASE}/logs`, { params: { limit } }),
 

@@ -176,10 +176,11 @@ def _run_readonly(db: Session, sql: str, max_rows: int, timeout_ms: int) -> tupl
     return columns, _mask_rows(columns, rows), truncated, elapsed
 
 
-def run_select(db: Session, actor: dict, gr: GuardResult, limit: int, ip: Optional[str]) -> dict:
+def run_select(db: Session, actor: dict, gr: GuardResult, limit: int, ip: Optional[str],
+               log_db: Optional[Session] = None) -> dict:
     limit = max(1, min(int(limit or VIEW_DEFAULT_ROWS), VIEW_MAX_ROWS))
     columns, rows, truncated, elapsed = _run_readonly(db, gr.sql, limit, SELECT_TIMEOUT_MS)
-    _write_log(db, actor, ACTION_SELECT, ip, extra={
+    _write_log(log_db or db, actor, ACTION_SELECT, ip, extra={
         "sql": gr.sql[:LOG_SQL_MAX], "row_count": len(rows), "truncated": truncated, "elapsed_ms": elapsed,
     })
     return {"kind": "select", "columns": columns, "rows": rows, "row_count": len(rows),
@@ -292,7 +293,8 @@ def _excel_value(v: Any) -> Any:
     return v
 
 
-def export_result(db: Session, actor: dict, gr: GuardResult, fmt: str, ip: Optional[str]) -> dict:
+def export_result(db: Session, actor: dict, gr: GuardResult, fmt: str, ip: Optional[str],
+                  log_db: Optional[Session] = None) -> dict:
     fmt = (fmt or "").lower()
     if fmt not in ("xlsx", "csv"):
         raise SqlConsoleError("匯出格式只支援 xlsx 或 csv")
@@ -317,7 +319,7 @@ def export_result(db: Session, actor: dict, gr: GuardResult, fmt: str, ip: Optio
         wb.save(out)
         data = out.getvalue()
         ctype = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    _write_log(db, actor, ACTION_EXPORT, ip, extra={
+    _write_log(log_db or db, actor, ACTION_EXPORT, ip, extra={
         "sql": gr.sql[:LOG_SQL_MAX], "format": fmt, "row_count": len(rows), "truncated": truncated, "elapsed_ms": elapsed,
     })
     return {"data": data, "content_type": ctype, "filename": f"sql_result_{stamp}.{fmt}",

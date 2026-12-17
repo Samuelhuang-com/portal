@@ -19,11 +19,12 @@ SQL 查詢工具 Router（僅系統管理員）
 """
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.core.cycle_purchase_database import get_cycle_purchase_db
 from app.core.database import get_db
 from app.dependencies import is_system_admin
 from app.models.user import User
@@ -31,20 +32,36 @@ import app.services.sql_console_service as svc
 
 router = APIRouter()
 
+# 查詢目標資料庫：portal＝Portal 主資料庫（可 SELECT／DELETE）；
+# cycle_purchase＝週採料號庫 cycle_purchase（只允許 SELECT／匯出）。
+# 操作紀錄一律寫入 portal 的 audit_logs，不論查的是哪個資料庫。
+TARGET_PORTAL = "portal"
+TARGET_CYCLE = "cycle_purchase"
+
 
 class ExecuteBody(BaseModel):
     sql: str = Field(..., description="單一 SQL 敘述")
     limit: int = Field(svc.VIEW_DEFAULT_ROWS, ge=1, le=svc.VIEW_MAX_ROWS)
     confirm_token: Optional[str] = Field(None, description="DELETE 預覽後取得的確認碼")
+    target: str = Field(TARGET_PORTAL, description="portal｜cycle_purchase")
 
 
 class ExportBody(BaseModel):
     sql: str
     format: str = "xlsx"
+    target: str = Field(TARGET_PORTAL, description="portal｜cycle_purchase")
 
 
 def _ip(request: Request) -> Optional[str]:
     return request.client.host if request.client else None
+
+
+def _pick(target: str, db: Session, cp_db: Session) -> Session:
+    if target == TARGET_PORTAL:
+        return db
+    if target == TARGET_CYCLE:
+        return cp_db
+    raise HTTPException(status_code=400, detail="未知的資料庫，只支援 portal 或 cycle_purchase")
 
 
 def _checked(db: Session, actor: dict, sql: str, request: Request):
@@ -55,38 +72,51 @@ def _checked(db: Session, actor: dict, sql: str, request: Request):
         raise HTTPException(status_code=400, detail=str(e))
 
 
+def _require_select_on_cycle(target: str, kind: str) -> None:
+    if target == TARGET_CYCLE and kind != "select":
+        raise HTTPException(status_code=400, detail="週採料號庫只允許 SELECT 查詢，不能執行 DELETE 或其他寫入")
+
+
 @router.get("/tables")
-def get_tables(db: Session = Depends(get_db), _: User = Depends(is_system_admin)):
+def get_tables(target: str = Query(TARGET_PORTAL), db: Session = Depends(get_db),
+               cp_db: Session = Depends(get_cycle_purchase_db),
+               _: User = Depends(is_system_admin)):
+    tdb = _pick(target, db, cp_db)
     try:
-        return {"tables": svc.list_tables(db)}
+        return {"tables": svc.list_tables(tdb)}
     except svc.SqlConsoleError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.post("/execute")
 def execute(body: ExecuteBody, request: Request, db: Session = Depends(get_db),
+            cp_db: Session = Depends(get_cycle_purchase_db),
             user: User = Depends(is_system_admin)):
     actor = svc.actor_of(user)          # 先取出，之後 db.rollback() 會讓 ORM 物件過期
+    tdb = _pick(body.target, db, cp_db)
     gr = _checked(db, actor, body.sql, request)
+    _require_select_on_cycle(body.target, gr.kind)
     try:
         if gr.kind == "select":
-            return svc.run_select(db, actor, gr, body.limit, _ip(request))
+            return svc.run_select(tdb, actor, gr, body.limit, _ip(request), log_db=db)
         if body.confirm_token:
-            return svc.commit_delete(db, actor, gr, body.confirm_token, _ip(request))
-        return svc.preview_delete(db, actor, gr)
+            return svc.commit_delete(tdb, actor, gr, body.confirm_token, _ip(request))
+        return svc.preview_delete(tdb, actor, gr)
     except svc.SqlConsoleError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.post("/export")
 def export(body: ExportBody, request: Request, db: Session = Depends(get_db),
+           cp_db: Session = Depends(get_cycle_purchase_db),
            user: User = Depends(is_system_admin)):
     actor = svc.actor_of(user)
+    tdb = _pick(body.target, db, cp_db)
     gr = _checked(db, actor, body.sql, request)
     if gr.kind != "select":
         raise HTTPException(status_code=400, detail="只有 SELECT 查詢可以匯出")
     try:
-        res = svc.export_result(db, actor, gr, body.format, _ip(request))
+        res = svc.export_result(tdb, actor, gr, body.format, _ip(request), log_db=db)
     except svc.SqlConsoleError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return Response(
