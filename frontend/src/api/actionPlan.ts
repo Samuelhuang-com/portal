@@ -133,8 +133,16 @@ export const actionPlanApi = {
     apiClient.get<{ version: ActionPlanVersion; items: ActionPlanItem[] }>(`${BASE}/versions/${versionId}/items`).then(r => r.data),
   versionChanges: (versionId: number) =>
     apiClient.get<ChangeLogRow[]>(`${BASE}/versions/${versionId}/changes`).then(r => r.data),
-  dashboard: (year: number, versionId?: number) =>
-    apiClient.get<DashboardData>(`${BASE}/years/${year}/dashboard`, { params: versionId ? { version_id: versionId } : {} }).then(r => r.data),
+  dashboard: (year: number, f: { versionId?: number; ymFrom?: string; ymTo?: string; section?: string; owner?: string } = {}) =>
+    apiClient.get<DashboardData>(`${BASE}/years/${year}/dashboard`, {
+      params: {
+        ...(f.versionId ? { version_id: f.versionId } : {}),
+        ...(f.ymFrom ? { ym_from: f.ymFrom } : {}),
+        ...(f.ymTo ? { ym_to: f.ymTo } : {}),
+        ...(f.section ? { section: f.section } : {}),
+        ...(f.owner ? { owner: f.owner } : {}),
+      },
+    }).then(r => r.data),
   exportExcel: (versionId: number) =>
     apiClient.get(`${BASE}/versions/${versionId}/export`, { responseType: 'blob' }).then(r => r.data as Blob),
 }

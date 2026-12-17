@@ -246,13 +246,16 @@ def version_changes(version_id: int, limit: int = Query(200, le=1000),
 
 
 @router.get("/years/{year}/dashboard")
-def dashboard(year: int, version_id: Optional[int] = None, db: Session = Depends(get_db),
-              user: User = Depends(get_current_user)):
+def dashboard(year: int, version_id: Optional[int] = None,
+              ym_from: Optional[str] = Query(None, description="YYYY-MM"),
+              ym_to: Optional[str] = Query(None, description="YYYY-MM"),
+              section: Optional[str] = None, owner: Optional[str] = None,
+              db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     if version_id is not None:
         v = _version_or_404(db, version_id)
     else:
         v = svc.get_or_create_draft(db, year, user.full_name)
-    return svc.dashboard(db, v)
+    return _call(lambda: svc.dashboard(db, v, ym_from, ym_to, section, owner))
 
 
 @router.get("/versions/{version_id}/export")

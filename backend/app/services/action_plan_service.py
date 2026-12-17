@@ -295,19 +295,36 @@ def copy_version_to_draft(db: Session, year: int, src_id: int, user: str) -> Act
 
 # ── 儀表板 ───────────────────────────────────────────────
 
-def dashboard(db: Session, version: ActionPlanVersion) -> dict:
+def dashboard(db: Session, version: ActionPlanVersion, ym_from: Optional[str] = None,
+              ym_to: Optional[str] = None, section: Optional[str] = None,
+              owner: Optional[str] = None) -> dict:
     """依 YYYY-MM 彙總計畫／完成／延後月數，並算完成率與各區段統計。
 
     完成率 = 完成 ÷ （計畫＋完成＋延後）。
     """
     keys = ("planned", "done", "deferred")
+    if ym_from:
+        _validate_ym(ym_from)
+    if ym_to:
+        _validate_ym(ym_to)
+    if ym_from and ym_to and ym_from > ym_to:
+        raise ActionPlanError(400, "起始月份不可晚於結束月份")
+
+    def in_range(ym: str) -> bool:
+        return (not ym_from or ym >= ym_from) and (not ym_to or ym <= ym_to)
+
+    items = [
+        it for it in version.items
+        if (not section or it.section == section)
+        and (not owner or any(o.person == owner for o in it.owners))
+    ]
     buckets: dict[str, dict] = {}
     by_section: dict[str, dict] = {}
-    for it in version.items:
+    for it in items:
         sec = by_section.setdefault(it.section, {"section": it.section, "planned": 0, "done": 0, "deferred": 0, "items": 0})
         sec["items"] += 1
         for m in it.months:
-            if m.state not in keys:
+            if m.state not in keys or not in_range(m.ym):
                 continue
             b = buckets.setdefault(m.ym, {"ym": m.ym, "planned": 0, "done": 0, "deferred": 0})
             b[m.state] += 1
@@ -325,13 +342,15 @@ def dashboard(db: Session, version: ActionPlanVersion) -> dict:
         rows.append(b)
     # 依負責人彙總工作量：每人負責的項目數與其月份狀態數
     by_owner: dict[str, dict] = {}
-    for it in version.items:
+    for it in items:
         people = {o.person for o in it.owners}
         for person in people:
+            if owner and person != owner:
+                continue
             ob = by_owner.setdefault(person, {"person": person, "items": 0, "planned": 0, "done": 0, "deferred": 0})
             ob["items"] += 1
             for m in it.months:
-                if m.state in keys:
+                if m.state in keys and in_range(m.ym):
                     ob[m.state] += 1
     for ob in by_owner.values():
         t = ob["planned"] + ob["done"] + ob["deferred"]
@@ -346,7 +365,8 @@ def dashboard(db: Session, version: ActionPlanVersion) -> dict:
     return {
         "version_id": version.id,
         "version_no": version.version_no,
-        "item_count": len(version.items),
+        "item_count": len(items),
+        "filters": {"ym_from": ym_from, "ym_to": ym_to, "section": section, "owner": owner},
         "totals": {**totals, "total": grand, "rate": round(totals["done"] / grand * 100, 1) if grand else 0.0},
         "by_month": rows,
         "by_section": list(by_section.values()),
