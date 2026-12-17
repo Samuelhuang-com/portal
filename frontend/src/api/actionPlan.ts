@@ -23,6 +23,7 @@ export interface ActionPlanItem {
   section: 'project' | 'kpo' | 'hold'
   item_no: string | null
   name: string
+  company: string | null
   weight: string | null
   need_dept: string | null
   vendor: string | null
@@ -44,6 +45,7 @@ export interface OwnerRow {
 export interface ItemPatch {
   dept: string
   name?: string | null
+  company?: string | null
   weight?: string | null
   need_dept?: string | null
   vendor?: string | null
@@ -107,6 +109,9 @@ export interface DashboardData {
 const BASE = '/action-plan'
 
 export const actionPlanApi = {
+  companies: () => apiClient.get<string[]>(`${BASE}/companies`).then(r => r.data),
+  userOptions: () =>
+    apiClient.get<{ value: string; label: string }[]>('/users/options').then(r => r.data),
   myDepartments: () => apiClient.get<{ departments: string[] }>(`${BASE}/my-departments`).then(r => r.data.departments),
   state: (year: number) =>
     apiClient.get<{ draft: ActionPlanVersion; published: ActionPlanVersion[] }>(`${BASE}/years/${year}/state`).then(r => r.data),

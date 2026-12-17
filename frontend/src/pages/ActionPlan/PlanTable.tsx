@@ -6,7 +6,8 @@
  * - 月份進度：在月份格上拖曳選取區間，再一次套用「計畫／完成／延後／清除」，即時儲存。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Button, Drawer, Form, Input, Select, Space, Table, Tag, Typography, message } from 'antd'
+import { Alert, AutoComplete, Button, DatePicker, Drawer, Form, Input, Select, Space, Table, Tag, Typography, message } from 'antd'
+import dayjs from 'dayjs'
 import { DeleteOutlined, HolderOutlined, PlusOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { actionPlanApi, type ActionPlanItem, type ItemPatch, type MonthState, type OwnerRow } from '@/api/actionPlan'
@@ -204,6 +205,8 @@ export default function PlanTable({
   const [editing, setEditing] = useState<ActionPlanItem | null>(null)
   const [form] = Form.useForm<ItemPatch & { owners: OwnerRow[] }>()
   const [dirty, setDirty] = useState(false)
+  const [companies, setCompanies] = useState<string[]>([])
+  const [userNames, setUserNames] = useState<string[]>([])
 
   const [query, setQuery] = useState('')
   const [fSection, setFSection] = useState<string | undefined>(undefined)
@@ -226,6 +229,8 @@ export default function PlanTable({
       setDepts(list)
       setDept(prev => prev ?? list[0])
     })
+    actionPlanApi.companies().then(setCompanies).catch(() => setCompanies([]))
+    actionPlanApi.userOptions().then(list => setUserNames(list.map(u => u.value))).catch(() => setUserNames([]))
   }, [year])
 
   useEffect(() => { onDirtyChange(dirty) }, [dirty, onDirtyChange])
@@ -259,8 +264,9 @@ export default function PlanTable({
     setDirty(false)
     form.setFieldsValue({
       dept: dept ?? '',
-      name: it.name, weight: it.weight, need_dept: it.need_dept, vendor: it.vendor,
-      approval_date: it.approval_date, members: it.members,
+      name: it.name, company: it.company, weight: it.weight, need_dept: it.need_dept, vendor: it.vendor,
+      approval_date: it.approval_date && dayjs(it.approval_date).isValid() ? dayjs(it.approval_date) : null,
+      members: it.members,
       owner_dept: it.owner_dept, remark: it.remark,
       owners: it.owners.length ? it.owners : [{ person: '', task: null }],
     })
@@ -269,7 +275,8 @@ export default function PlanTable({
   const save = async () => {
     if (!editing) return
     const values = await form.validateFields()
-    const { dept: chosen, owners, ...fields } = values
+    const { dept: chosen, owners, approval_date: rawDate, ...fields } = values
+    const approvalDate = rawDate as unknown as dayjs.Dayjs | null
     if (!chosen) { message.warning('請先選擇所屬部門'); return }
     try {
       let current = editing
@@ -279,7 +286,11 @@ export default function PlanTable({
       if (ownersChanged) {
         current = await actionPlanApi.setOwners(editing.id, { dept: chosen, owners: cleanOwners })
       }
-      const updated = await actionPlanApi.patchItem(current.id, { dept: chosen, ...fields })
+      const updated = await actionPlanApi.patchItem(current.id, {
+        dept: chosen,
+        ...fields,
+        approval_date: approvalDate ? approvalDate.format('YYYY-MM-DD') : null,
+      })
       setItems(prev => prev.map(x => (x.id === updated.id ? updated : x)))
       setEditing(updated)
       setDirty(false)
@@ -334,7 +345,9 @@ export default function PlanTable({
       render: (s: ActionPlanItem['section']) => <Tag color={SECTION_COLOR[s]}>{SECTION_LABEL[s]}</Tag>,
     },
     { title: '資訊2027年度專案項目', dataIndex: 'name', ellipsis: true },
+    { title: '公司別', dataIndex: 'company', width: 110, render: (c: string | null) => c || '—' },
     { title: '需求部門', dataIndex: 'need_dept', width: 110 },
+    { title: '需求簽呈核准日', dataIndex: 'approval_date', width: 130, render: (d: string | null) => d || '—' },
     {
       title: '專案負責人（執行項目）', key: 'owners', width: 220,
       render: (_: unknown, it) => (
@@ -464,10 +477,15 @@ export default function PlanTable({
                 <Select options={depts.map(d => ({ value: d, label: d }))} />
               </Form.Item>
               <Form.Item name="name" label="項目"><Input.TextArea autoSize /></Form.Item>
+              <Form.Item name="company" label="公司別">
+                <Select allowClear placeholder="選擇公司別" options={companies.map(c => ({ value: c, label: c }))} />
+              </Form.Item>
               <Form.Item name="weight" label="佔比"><Input /></Form.Item>
               <Form.Item name="need_dept" label="需求部門"><Input /></Form.Item>
               <Form.Item name="vendor" label="協發廠商"><Input /></Form.Item>
-              <Form.Item name="approval_date" label="需求簽呈核准日"><Input /></Form.Item>
+              <Form.Item name="approval_date" label="需求簽呈核准日">
+                <DatePicker style={{ width: '100%' }} format="YYYY-MM-DD" />
+              </Form.Item>
 
               <Typography.Text strong style={{ color: '#1B3A5C' }}>專案負責人（每人一列，執行項目自行填寫）</Typography.Text>
               <Form.List name="owners">
@@ -476,7 +494,12 @@ export default function PlanTable({
                     {fields.map(f => (
                       <Space key={f.key} align="baseline" style={{ display: 'flex', marginBottom: 8 }}>
                         <Form.Item name={[f.name, 'person']} rules={[{ required: true, message: '請輸入人員' }]} style={{ marginBottom: 0 }}>
-                          <Input placeholder="人員，例：英仕" style={{ width: 180 }} />
+                          <AutoComplete
+                            placeholder="選擇或輸入人員"
+                            style={{ width: 180 }}
+                            options={userNames.map(n => ({ value: n }))}
+                            filterOption={(input, opt) => String(opt?.value ?? '').includes(input)}
+                          />
                         </Form.Item>
                         <Form.Item name={[f.name, 'task']} style={{ marginBottom: 0 }}>
                           <Input placeholder="執行項目，例：程式設計" style={{ width: 260 }} />

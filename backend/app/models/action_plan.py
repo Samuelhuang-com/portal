@@ -46,6 +46,7 @@ class ActionPlanItem(Base):
     item_no = Column(String(16), nullable=True)    # 原表項次，例 "1.0"、"7.1"
     name = Column(Text, nullable=False)
     weight = Column(String(16), nullable=True)     # 佔比（原表文字）
+    company = Column(String(100), nullable=True)   # 公司別（取自 companies）
     need_dept = Column(String(64), nullable=True)  # 需求部門
     vendor = Column(String(128), nullable=True)    # 協發廠商
     approval_date = Column(String(32), nullable=True)  # 需求簽呈核准日（原表文字，保留格式）

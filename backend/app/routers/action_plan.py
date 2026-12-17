@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.dependencies import get_current_user
 from app.models.action_plan import ActionPlanVersion, ActionPlanItem, ActionPlanChangeLog
-from app.models.reference_data import RefDepartment
+from app.models.reference_data import RefDepartment, Company as RefCompany
 from app.models.user import User
 from app.models.user_department import UserDepartment
 from app.services import action_plan_service as svc
@@ -54,7 +54,7 @@ def _call(fn):
 def _item_out(it: ActionPlanItem) -> dict:
     return {
         "id": it.id, "item_key": it.item_key, "section": it.section, "item_no": it.item_no,
-        "name": it.name, "weight": it.weight, "need_dept": it.need_dept, "vendor": it.vendor,
+        "name": it.name, "company": it.company, "weight": it.weight, "need_dept": it.need_dept, "vendor": it.vendor,
         "approval_date": it.approval_date, "owner": it.owner, "members": it.members,
         "owner_dept": it.owner_dept, "remark": it.remark, "sort_order": it.sort_order,
         "months": {m.ym: m.state for m in it.months},
@@ -74,6 +74,7 @@ def _version_out(v: ActionPlanVersion) -> dict:
 class ItemPatch(BaseModel):
     dept: str
     name: Optional[str] = None
+    company: Optional[str] = None
     weight: Optional[str] = None
     need_dept: Optional[str] = None
     vendor: Optional[str] = None
@@ -122,6 +123,12 @@ def _get_item_in_draft(db: Session, item_id: int) -> tuple[ActionPlanItem, Actio
     if v is None or v.status != "draft":
         raise HTTPException(400, "只能編輯草稿版本")
     return it, v
+
+
+@router.get("/companies")
+def companies(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    rows = db.query(RefCompany.name).filter(RefCompany.is_active == True).order_by(RefCompany.name).all()  # noqa: E712
+    return [r[0] for r in rows]
 
 
 @router.get("/my-departments")

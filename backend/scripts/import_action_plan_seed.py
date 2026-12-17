@@ -46,7 +46,7 @@ def main() -> None:
         for it in items:
             row = ActionPlanItem(
                 version_id=draft.id, item_key=it["item_key"], section=it["section"],
-                item_no=it["item_no"], name=it["name"], weight=it["weight"],
+                item_no=it["item_no"], name=it["name"], company=it.get("company"), weight=it["weight"],
                 need_dept=it["need_dept"], vendor=it["vendor"], approval_date=it["approval_date"],
                 owner=it["owner"], members=it["members"], owner_dept=it["owner_dept"],
                 remark=it["remark"], sort_order=it["sort_order"],

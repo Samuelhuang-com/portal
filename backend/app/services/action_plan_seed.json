@@ -14,7 +14,8 @@
   "remark": null,
   "sort_order": 1,
   "months": {},
-  "raw_timeline": {}
+  "raw_timeline": {},
+  "company": null
  },
  {
   "item_key": "P-02",
@@ -31,7 +32,8 @@
   "remark": null,
   "sort_order": 2,
   "months": {},
-  "raw_timeline": {}
+  "raw_timeline": {},
+  "company": null
  },
  {
   "item_key": "P-03",
@@ -48,7 +50,8 @@
   "remark": null,
   "sort_order": 3,
   "months": {},
-  "raw_timeline": {}
+  "raw_timeline": {},
+  "company": null
  },
  {
   "item_key": "P-04",
@@ -65,7 +68,8 @@
   "remark": null,
   "sort_order": 4,
   "months": {},
-  "raw_timeline": {}
+  "raw_timeline": {},
+  "company": null
  },
  {
   "item_key": "P-05",
@@ -82,7 +86,8 @@
   "remark": null,
   "sort_order": 5,
   "months": {},
-  "raw_timeline": {}
+  "raw_timeline": {},
+  "company": null
  },
  {
   "item_key": "P-06",
@@ -99,7 +104,8 @@
   "remark": null,
   "sort_order": 6,
   "months": {},
-  "raw_timeline": {}
+  "raw_timeline": {},
+  "company": null
  },
  {
   "item_key": "P-07",
@@ -116,7 +122,8 @@
   "remark": null,
   "sort_order": 7,
   "months": {},
-  "raw_timeline": {}
+  "raw_timeline": {},
+  "company": null
  },
  {
   "item_key": "P-08",
@@ -133,7 +140,8 @@
   "remark": null,
   "sort_order": 8,
   "months": {},
-  "raw_timeline": {}
+  "raw_timeline": {},
+  "company": null
  },
  {
   "item_key": "P-09",
@@ -150,7 +158,8 @@
   "remark": null,
   "sort_order": 9,
   "months": {},
-  "raw_timeline": {}
+  "raw_timeline": {},
+  "company": null
  },
  {
   "item_key": "P-10",
@@ -167,7 +176,8 @@
   "remark": null,
   "sort_order": 10,
   "months": {},
-  "raw_timeline": {}
+  "raw_timeline": {},
+  "company": null
  },
  {
   "item_key": "P-11",
@@ -210,7 +220,8 @@
    "2027-10": "10/01-10/18寵物展",
    "2027-11": "11/5-11/22倒貨季",
    "2027-12": "12/3-12/20家電福利品"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "P-12",
@@ -220,11 +231,11 @@
   "weight": null,
   "need_dept": "管理",
   "vendor": "Samuel\n黃金昇",
-  "approval_date": "資訊\n行動計劃項目",
+  "approval_date": null,
   "owner": "英仕、安順",
   "members": "智選工務\n日曜：管理部",
   "owner_dept": "管理",
-  "remark": null,
+  "remark": "原表欄位：資訊 行動計劃項目",
   "sort_order": 12,
   "months": {
    "2027-01": "planned",
@@ -241,7 +252,8 @@
    "2027-04": "Ragic上線",
    "2027-05": "Portal串接",
    "2027-06": "Portal上線"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "P-13",
@@ -251,11 +263,11 @@
   "weight": null,
   "need_dept": "執董",
   "vendor": "Samuel\n黃金昇",
-  "approval_date": "資訊\n行動計劃項目",
+  "approval_date": null,
   "owner": "英仕、安順",
   "members": "智選工務\n日曜：管理部",
   "owner_dept": "執董",
-  "remark": null,
+  "remark": "原表欄位：資訊 行動計劃項目",
   "sort_order": 13,
   "months": {
    "2027-03": "planned",
@@ -274,7 +286,8 @@
    "2027-07": "Ragic上線",
    "2027-08": "Portal串接",
    "2027-09": "Portal上線"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "P-14",
@@ -284,11 +297,11 @@
   "weight": null,
   "need_dept": "執董",
   "vendor": "Samuel\n黃金昇",
-  "approval_date": "資訊\n行動計劃項目",
+  "approval_date": null,
   "owner": "英仕、安順",
   "members": "智選工務\n日曜：管理部",
   "owner_dept": "執董",
-  "remark": null,
+  "remark": "原表欄位：資訊 行動計劃項目",
   "sort_order": 14,
   "months": {
    "2027-06": "planned",
@@ -305,7 +318,8 @@
    "2027-09": "Ragic上線",
    "2027-10": "Portal串接",
    "2027-11": "Portal上線"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "P-15",
@@ -315,11 +329,11 @@
   "weight": null,
   "need_dept": "執董",
   "vendor": "Samuel\n黃金昇",
-  "approval_date": "資訊\n行動計劃項目",
+  "approval_date": null,
   "owner": "英仕、安順",
   "members": "智選工務",
   "owner_dept": "執董",
-  "remark": null,
+  "remark": "原表欄位：資訊 行動計劃項目",
   "sort_order": 15,
   "months": {
    "2027-02": "planned",
@@ -336,7 +350,8 @@
    "2027-05": "Ragic上線",
    "2027-06": "Portal串接",
    "2027-07": "Portal上線"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "P-16",
@@ -346,11 +361,11 @@
   "weight": null,
   "need_dept": "全體",
   "vendor": "Samuel\n黃金昇",
-  "approval_date": "資訊\n行動計劃項目",
+  "approval_date": null,
   "owner": "金協理",
   "members": "商場管理部",
   "owner_dept": "全體",
-  "remark": null,
+  "remark": "原表欄位：資訊 行動計劃項目",
   "sort_order": 16,
   "months": {
    "2027-03": "done",
@@ -363,7 +378,8 @@
    "2027-05": "設定庫存量",
    "2027-06": "自動訂單\nPortal串接",
    "2027-07": "Portal上線"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "P-17",
@@ -373,14 +389,15 @@
   "weight": null,
   "need_dept": "全體",
   "vendor": "Samuel\n黃金昇",
-  "approval_date": "資訊\n行動計劃項目",
+  "approval_date": null,
   "owner": "金協理",
   "members": "財務：淑靜",
   "owner_dept": "全體",
-  "remark": null,
+  "remark": "原表欄位：資訊 行動計劃項目",
   "sort_order": 17,
   "months": {},
-  "raw_timeline": {}
+  "raw_timeline": {},
+  "company": null
  },
  {
   "item_key": "P-18",
@@ -390,14 +407,15 @@
   "weight": null,
   "need_dept": null,
   "vendor": null,
-  "approval_date": "務必有核准單做為執行依據",
+  "approval_date": null,
   "owner": null,
   "members": null,
   "owner_dept": "資訊",
-  "remark": null,
+  "remark": "原表欄位：務必有核准單做為執行依據",
   "sort_order": 18,
   "months": {},
-  "raw_timeline": {}
+  "raw_timeline": {},
+  "company": null
  },
  {
   "item_key": "P-19",
@@ -407,11 +425,11 @@
   "weight": null,
   "need_dept": "資訊",
   "vendor": "Samuel\n黃金昇",
-  "approval_date": "它部門計劃等待核準後進行",
+  "approval_date": null,
   "owner": "英仕\nAlan",
   "members": "日曜管理：弘義課長\n春大直管理:承瀚課長",
   "owner_dept": "資訊",
-  "remark": null,
+  "remark": "原表欄位：它部門計劃等待核準後進行",
   "sort_order": 19,
   "months": {
    "2027-02": "planned",
@@ -428,7 +446,8 @@
    "2027-07": "領用表\n電簽表單設定",
    "2027-08": "Ragic上線\nPortal串接",
    "2027-09": "Portal上線"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "P-20",
@@ -438,11 +457,11 @@
   "weight": null,
   "need_dept": "財務",
   "vendor": "Samuel\n黃金昇",
-  "approval_date": "它部門計劃等待核準後進行",
+  "approval_date": null,
   "owner": "英仕\nAlan",
   "members": "客服：茂盛、小高\n財務：淑靜",
   "owner_dept": "財務",
-  "remark": null,
+  "remark": "原表欄位：它部門計劃等待核準後進行",
   "sort_order": 20,
   "months": {
    "2027-06": "planned",
@@ -451,7 +470,8 @@
   "raw_timeline": {
    "2027-06": "客服月租合約\n(財務部討論)",
    "2027-09": "客服月租合約\n(上線)"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "P-21",
@@ -461,11 +481,11 @@
   "weight": null,
   "need_dept": "設計",
   "vendor": null,
-  "approval_date": "它部門計劃等待核準後進行",
+  "approval_date": null,
   "owner": "連云慈",
   "members": "陳宣憶&何英仕&\n營業同仁及各專櫃",
   "owner_dept": "設計",
-  "remark": null,
+  "remark": "原表欄位：它部門計劃等待核準後進行",
   "sort_order": 21,
   "months": {
    "2027-07": "planned",
@@ -478,7 +498,8 @@
    "2027-08": "討論及測試",
    "2027-09": "完成及測試",
    "2027-11": "實行"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "P-22",
@@ -488,14 +509,15 @@
   "weight": null,
   "need_dept": "管理",
   "vendor": null,
-  "approval_date": "46351",
+  "approval_date": "2026-11-25",
   "owner": "Alan",
   "members": "春大直管理:承瀚課長",
   "owner_dept": "管理",
   "remark": null,
   "sort_order": 22,
   "months": {},
-  "raw_timeline": {}
+  "raw_timeline": {},
+  "company": null
  },
  {
   "item_key": "P-23",
@@ -530,7 +552,8 @@
    "2027-06": "試運行並檢討優化",
    "2027-07": "7月底前完成正式運作",
    "2027-12": "統計異常事件追蹤結案率100%"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "P-24",
@@ -565,7 +588,8 @@
    "2027-09": "試運行並檢討優化",
    "2027-10": "10月底前完成正式運作",
    "2027-12": "清潔品質稽核及缺失追蹤"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "K-01",
@@ -575,11 +599,11 @@
   "weight": null,
   "need_dept": "行銷\n客服",
   "vendor": "宏誌\n台北數位",
-  "approval_date": "待行銷策略定義完成前執董指示待命",
+  "approval_date": null,
   "owner": "吳盡慈",
   "members": "英仕\n客服全體\n營業全體",
   "owner_dept": "行銷\n客服",
-  "remark": null,
+  "remark": "原表欄位：待行銷策略定義完成前執董指示待命",
   "sort_order": 25,
   "months": {
    "2027-01": "planned",
@@ -594,7 +618,8 @@
    "2027-03": "資料頁面開發(台北數位)\n資料API串接(宏誌)",
    "2027-04": "開發測試",
    "2027-05": "上線"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "K-02",
@@ -621,7 +646,8 @@
    "2027-06": "資料頁面開發(台北數位)\n資料API串接(宏誌)",
    "2027-07": "開發測試",
    "2027-08": "上線"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "K-03",
@@ -650,7 +676,8 @@
    "2027-03": "資料頁面開發\n(台北數位)\n資料API串接\n(宏誌)",
    "2027-04": "開發測試",
    "2027-05": "上線"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "K-04",
@@ -667,7 +694,8 @@
   "remark": null,
   "sort_order": 28,
   "months": {},
-  "raw_timeline": {}
+  "raw_timeline": {},
+  "company": null
  },
  {
   "item_key": "K-05",
@@ -698,7 +726,8 @@
    "2027-04": "實際導入與\n應用測試",
    "2027-05": "成效追蹤及內容優化",
    "2027-06": "SOP建立\n及成果提報"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "K-06",
@@ -725,7 +754,8 @@
    "2027-05": "方案評估提報送簽",
    "2027-06": "依核定方案進行\n(重新建置或既有優化)",
    "2027-09": "上線"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "K-07",
@@ -735,7 +765,7 @@
   "weight": null,
   "need_dept": "營業\n財務",
   "vendor": "星巴克",
-  "approval_date": "46316",
+  "approval_date": "2026-10-21",
   "owner": "宏誌\n星巴克",
   "members": "營業：胡碟\n財務：逸榛",
   "owner_dept": "營業\n財務",
@@ -752,7 +782,8 @@
    "2027-02": "報價議價",
    "2027-03": "開發測試",
    "2027-04": "上線"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "K-08",
@@ -762,11 +793,11 @@
   "weight": null,
   "need_dept": null,
   "vendor": "士傳通信\n上富",
-  "approval_date": "2026/07\n稽核會議執董指示",
+  "approval_date": null,
   "owner": "英仕",
   "members": "管理：佳佳、弘義課長",
   "owner_dept": "資訊",
-  "remark": null,
+  "remark": "原表欄位：2026/07 稽核會議執董指示",
   "sort_order": 32,
   "months": {
    "2027-01": "planned",
@@ -783,7 +814,8 @@
    "2027-05": "安裝替換",
    "2027-06": "安裝替換",
    "2027-07": "上線"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "K-09",
@@ -793,11 +825,11 @@
   "weight": null,
   "need_dept": "資訊",
   "vendor": "新軟",
-  "approval_date": "執董電話指示提升資安等級",
+  "approval_date": null,
   "owner": "英仕",
   "members": "全體",
   "owner_dept": "資訊",
-  "remark": null,
+  "remark": "原表欄位：執董電話指示提升資安等級",
   "sort_order": 33,
   "months": {
    "2027-01": "planned",
@@ -810,7 +842,8 @@
    "2027-02": "安裝替換",
    "2027-03": "安裝替換",
    "2027-04": "上線"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "K-10",
@@ -820,11 +853,11 @@
   "weight": null,
   "need_dept": "資訊",
   "vendor": "待尋",
-  "approval_date": "副總預算會議指示",
+  "approval_date": null,
   "owner": "英仕",
   "members": "日曜營業全體",
   "owner_dept": "資訊",
-  "remark": null,
+  "remark": "原表欄位：副總預算會議指示",
   "sort_order": 34,
   "months": {
    "2027-04": "planned",
@@ -837,7 +870,8 @@
    "2027-05": "簽呈",
    "2027-06": "發包執行",
    "2027-07": "驗收請款"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "K-11",
@@ -847,7 +881,7 @@
   "weight": null,
   "need_dept": "財務",
   "vendor": null,
-  "approval_date": "46212",
+  "approval_date": "2026-07-09",
   "owner": "英仕",
   "members": "財務：淑靜、旻萱",
   "owner_dept": "財務",
@@ -864,7 +898,8 @@
    "2027-04": "開發測試",
    "2027-05": "開發測試",
    "2027-06": "上線"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "K-12",
@@ -874,11 +909,11 @@
   "weight": null,
   "need_dept": "資訊",
   "vendor": "宏誌",
-  "approval_date": "法規規定",
+  "approval_date": null,
   "owner": "英仕",
   "members": "全體",
   "owner_dept": "資訊",
-  "remark": null,
+  "remark": "原表欄位：法規規定",
   "sort_order": 36,
   "months": {
    "2027-01": "planned",
@@ -893,7 +928,8 @@
    "2027-03": "開發",
    "2027-04": "教育訓練宣導",
    "2027-05": "個資防護SOP完整手冊應對"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "K-13",
@@ -918,7 +954,8 @@
    "2027-01": "彙整使用需求\n規劃line功能及專櫃申請流程",
    "2027-02": "資訊部進行功能建置\n及使用規範制定",
    "2027-04": "內部測試\n及正式導入和\n專櫃教育訓練"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "K-14",
@@ -943,7 +980,8 @@
    "2027-01": "與春大直協作\n確認教育訓練練架構與內容",
    "2027-05": "完成教材製作\n及培訓考核機制規劃",
    "2027-10": "完成系統優化及考核制度導入"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "K-15",
@@ -953,7 +991,7 @@
   "weight": null,
   "need_dept": "客服\n財務",
   "vendor": "宏誌\n詮營",
-  "approval_date": "46327",
+  "approval_date": "2026-11-01",
   "owner": "英仕\nAlan",
   "members": "客服：茂盛、小高\n財務：淑靜",
   "owner_dept": "客服\n財務",
@@ -968,7 +1006,8 @@
    "2027-01": "開發測試",
    "2027-02": "驗測報告",
    "2027-03": "上線"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "K-16",
@@ -978,7 +1017,7 @@
   "weight": null,
   "need_dept": "原2026年系統專案",
   "vendor": "宏誌\n台新銀行",
-  "approval_date": "46274",
+  "approval_date": "2026-09-09",
   "owner": "英仕\nAlan",
   "members": "春大直營業：全體\n春大直財務：淑靜",
   "owner_dept": "原2026年系統專案",
@@ -993,7 +1032,8 @@
    "2027-01": "驗測",
    "2027-02": "教育訓練\n雙方提交報告\n驗收確認",
    "2027-03": "上線"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "K-17",
@@ -1003,7 +1043,7 @@
   "weight": null,
   "need_dept": "營業",
   "vendor": "宏誌\n全支付",
-  "approval_date": "46302",
+  "approval_date": "2026-10-07",
   "owner": "英仕\nAlan",
   "members": "春大直營業：全體\n春大直財務：淑靜",
   "owner_dept": "營業",
@@ -1026,7 +1066,8 @@
    "2027-05": "驗測\n對帳單FTP",
    "2027-06": "教育訓練\n雙方提交報告\n驗收確認",
    "2027-07": "上線"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "K-18",
@@ -1051,7 +1092,8 @@
    "2027-01": "合約補充協議完成用印",
    "2027-02": "資訊部協助系統需求訪價",
    "2027-03": "合約其他費用系統化自動計算開始上線"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "K-19",
@@ -1080,7 +1122,8 @@
    "2027-05": "資訊協助建立自動回覆系統",
    "2027-06": "自動回覆系統測試",
    "2027-07": "上線"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "K-20",
@@ -1105,7 +1148,8 @@
    "2027-05": "與資訊討論系統架構",
    "2027-06": "系統測試，及營業試行使用",
    "2027-07": "上線"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "K-21",
@@ -1130,7 +1174,8 @@
    "2027-10": "盤點會員及消費資料",
    "2027-11": "建立活躍／沉睡分眾及回訪定義",
    "2027-12": "確認方案"
-  }
+  },
+  "company": null
  },
  {
   "item_key": "H-01",
@@ -1140,11 +1185,11 @@
   "weight": null,
   "need_dept": "全體",
   "vendor": "智碁",
-  "approval_date": "營運整合會議討論方向。因門禁卡未有防偽機制嚴重漏洞",
+  "approval_date": null,
   "owner": "Alan\n巧蕙",
   "members": "春大直全體\n英仕、Sindy(協辦)",
   "owner_dept": "全體",
-  "remark": null,
+  "remark": "原表欄位：營運整合會議討論方向。因門禁卡未有防偽機制嚴重漏洞",
   "sort_order": 46,
   "months": {
    "2027-09": "planned",
@@ -1157,6 +1202,7 @@
    "2027-10": "報價議價",
    "2027-11": "逐一替換驗測",
    "2027-12": "上線"
-  }
+  },
+  "company": null
  }
 ]

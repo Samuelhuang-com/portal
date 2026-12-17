@@ -19,7 +19,7 @@ from app.models.action_plan import (
 
 # 專案負責人改由 owners（多筆）管理，owner 字串僅為顯示用，由 owners 同步產生
 EDITABLE_FIELDS = (
-    "name", "weight", "need_dept", "vendor", "approval_date",
+    "name", "company", "weight", "need_dept", "vendor", "approval_date",
     "members", "owner_dept", "remark",
 )
 MONTH_STATES = ("planned", "done", "deferred")
@@ -84,7 +84,7 @@ def _clone_items(db: Session, src: ActionPlanVersion, dst: ActionPlanVersion) ->
     for it in src.items:
         new_it = ActionPlanItem(
             version_id=dst.id, item_key=it.item_key, section=it.section, item_no=it.item_no,
-            name=it.name, weight=it.weight, need_dept=it.need_dept, vendor=it.vendor,
+            name=it.name, company=it.company, weight=it.weight, need_dept=it.need_dept, vendor=it.vendor,
             approval_date=it.approval_date, owner=it.owner, members=it.members,
             owner_dept=it.owner_dept, remark=it.remark, sort_order=it.sort_order,
         )
@@ -360,14 +360,14 @@ def export_rows(version: ActionPlanVersion) -> tuple[list[str], list[list]]:
     """回傳 (月份欄位清單, 列資料)，供 Excel 匯出使用。"""
     months = sorted({m.ym for it in version.items for m in it.months})
     header = [
-        "項次", "資訊2027年度專案項目", "佔比", "需求部門", "協發廠商", "需求簽呈核准日",
+        "項次", "資訊2027年度專案項目", "公司別", "佔比", "需求部門", "協發廠商", "需求簽呈核准日",
         "專案負責人", "專案成員", "負責部門", "備註",
     ] + months
     rows = []
     for it in sorted(version.items, key=lambda x: x.sort_order):
         state_by_ym = {m.ym: m.state for m in it.months}
         rows.append([
-            it.item_no, it.name, it.weight, it.need_dept, it.vendor, it.approval_date,
+            it.item_no, it.name, it.company, it.weight, it.need_dept, it.vendor, it.approval_date,
             owners_text(it), it.members, it.owner_dept, it.remark,
         ] + [_month_label(state_by_ym.get(ym)) for ym in months])
     return header, rows
