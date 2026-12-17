@@ -1078,9 +1078,11 @@ interface AlertItem {
 }
 
 function AlertPanel({
-  execStats, totalCases, completedCases, uncompletedCases, completionRate,
+  execStats, wjMatrix, periodLabel, totalCases, completedCases, uncompletedCases, completionRate,
 }: {
   execStats: CategoryStats | null
+  wjMatrix: WorkJournalMatrix | null
+  periodLabel: string
   totalCases: number; completedCases: number; uncompletedCases: number; completionRate: number
 }) {
   const alerts: AlertItem[] = []
@@ -1122,15 +1124,20 @@ function AlertPanel({
     })
   }
 
-  // ④ 人員超載（工時 > 80h）
-  const ranking = execStats.person_ranking ?? []
-  const overloaded = ranking.filter((p: any) => p.hours > 80)
+  // ④ 人員超載（工作日誌口徑：當月具名人員合計 > 80 小時 ＝ 4800 分鐘）
+  //    來源與「工作日誌」頁籤整月、每日累計工時表同一份資料（/work-journal/matrix，person_scope=named）
+  const OVERLOAD_MIN = 80 * 60
+  const overloaded = (wjMatrix?.by_person.rows ?? [])
+    .filter((p: JournalMatrixPersonRow) => p.person !== '未指定' && p.total > OVERLOAD_MIN)
+    .sort((a: JournalMatrixPersonRow, b: JournalMatrixPersonRow) => b.total - a.total)
   if (overloaded.length > 0) {
-    const names = overloaded.map((p: any) => `${p.person}（${p.hours}h）`).join('、')
+    const names = overloaded
+      .map((p: JournalMatrixPersonRow) => `${p.person}（${p.total} min，約 ${(p.total / 60).toFixed(1)}h）`)
+      .join('、')
     alerts.push({
       level: 'warning', icon: '🟠',
-      title: `人員超載警示：${overloaded.length} 人工時超過 80h`,
-      desc:  `超載人員：${names}。建議重新分配任務以降低疲勞風險。`,
+      title: `人員超載警示：${overloaded.length} 人當月工時超過 80 小時`,
+      desc:  `計算期間：${periodLabel}（工作日誌，僅具名人員，單位分鐘）。超載人員：${names}。建議重新分配任務以降低疲勞風險。`,
     })
   }
 
@@ -2195,6 +2202,8 @@ export default function ExecWorkDashboardPage() {
                 children: (
                   <AlertPanel
                     execStats={execStats}
+                    wjMatrix={wjMatrix}
+                    periodLabel={`${selectedYear} 年 ${selectedMonth} 月`}
                     totalCases={totalCases}
                     completedCases={completedCases}
                     uncompletedCases={uncompletedCases}
