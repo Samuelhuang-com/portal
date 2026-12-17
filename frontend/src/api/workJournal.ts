@@ -210,6 +210,7 @@ export interface CaseImageItem { url: string; filename: string }
 /**
  * 依來源模組組出附圖端點 URL。
  * dazhi/luqun/other_tasks：/{module}/db-images/{ragicId}
+ * hotel_pm：/periodic-maintenance/items/{ragicId}/db-images
  * full_bldg_pm/mall_pm：/{module}/items/{ragicId}/db-images
  *   （2026-07-14 新增，比照 full_building_maintenance／mall_periodic_maintenance
  *    模組自身明細 Drawer 既有使用的 /items/{item_ragic_id}/db-images 端點）
@@ -218,6 +219,7 @@ const IMAGE_URL_BUILDERS: Record<string, (ragicId: string) => string> = {
   dazhi:        (id) => `/dazhi-repair/db-images/${encodeURIComponent(id)}`,
   luqun:        (id) => `/luqun-repair/db-images/${encodeURIComponent(id)}`,
   other_tasks:  (id) => `/other-tasks/db-images/${encodeURIComponent(id)}`,
+  hotel_pm:     (id) => `/periodic-maintenance/items/${encodeURIComponent(id)}/db-images`,
   full_bldg_pm: (id) => `/mall/full-building-maintenance/items/${encodeURIComponent(id)}/db-images`,
   mall_pm:      (id) => `/mall/periodic-maintenance/items/${encodeURIComponent(id)}/db-images`,
 }
