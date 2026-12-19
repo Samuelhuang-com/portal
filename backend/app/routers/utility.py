@@ -1968,3 +1968,12 @@ def export_s2026(tab: str, year: int = Query(2026), db: Session = Depends(get_db
     return Response(content=content,
                     media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"})
+
+
+# ── 電表請款（月結與請款 → 電表請款 TAB，2026-12-19）：依 2026年電表 列結構，整年 12 個月 ─────
+from app.services import utility_meter_billing as MB  # noqa: E402
+
+
+@router.get("/claim-meter", dependencies=[Depends(_need(*VIEW))])
+def claim_meter(year: int = Query(2026), db: Session = Depends(get_db)):
+    return MB.build_year(db, year)
