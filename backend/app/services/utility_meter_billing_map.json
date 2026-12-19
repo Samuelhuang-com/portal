@@ -1,0 +1,1067 @@
+[
+ {
+  "excel_row": 3,
+  "label": "1-01 woolloomooloo",
+  "season": "非夏季",
+  "mgl": {
+   "code": "T-E:1-01:MGL",
+   "id": 40
+  },
+  "mel": {
+   "code": "T-E:1-01:MEL",
+   "id": 41
+  },
+  "billing_group": "1-01",
+  "status": "matched",
+  "note": "與第4列共用同一組電表，依季節用不同單價",
+  "excel_price": "6.73",
+  "portal_price": "7.67 ／ 6.73"
+ },
+ {
+  "excel_row": 4,
+  "label": "1-01 woolloomooloo",
+  "season": "夏季",
+  "mgl": {
+   "code": "T-E:1-01:MGL",
+   "id": 40
+  },
+  "mel": {
+   "code": "T-E:1-01:MEL",
+   "id": 41
+  },
+  "billing_group": "1-01",
+  "status": "matched",
+  "note": "同上",
+  "excel_price": "7.67",
+  "portal_price": "7.67 ／ 6.73"
+ },
+ {
+  "excel_row": 5,
+  "label": "1-02 Froot",
+  "season": "非夏季",
+  "mgl": {
+   "code": "T-E:1-02:MGL",
+   "id": 42
+  },
+  "mel": {
+   "code": "T-E:1-02:MEL",
+   "id": 43
+  },
+  "billing_group": "1-02",
+  "status": "matched",
+  "note": "與第6列共用同一組電表",
+  "excel_price": "6.73",
+  "portal_price": "7.67 ／ 6.73"
+ },
+ {
+  "excel_row": 6,
+  "label": "1-02 Froot",
+  "season": "夏季",
+  "mgl": {
+   "code": "T-E:1-02:MGL",
+   "id": 42
+  },
+  "mel": {
+   "code": "T-E:1-02:MEL",
+   "id": 43
+  },
+  "billing_group": "1-02",
+  "status": "matched",
+  "note": "同上",
+  "excel_price": "7.67",
+  "portal_price": "7.67 ／ 6.73"
+ },
+ {
+  "excel_row": 7,
+  "label": "1-03",
+  "season": "單列",
+  "mgl": null,
+  "mel": null,
+  "billing_group": "—",
+  "status": "missing",
+  "note": "Portal 無 1-03 電錶（僅有水錶 TW:1-03）；Excel 單價 0、無讀數",
+  "excel_price": "0",
+  "portal_price": "—"
+ },
+ {
+  "excel_row": 8,
+  "label": "1-04",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:1-04:MGL",
+   "id": 146
+  },
+  "mel": {
+   "code": "T-E:1-04:MEL",
+   "id": 147
+  },
+  "billing_group": "1-04",
+  "status": "ambiguous",
+  "note": "Portal 名稱為「1-04 水-Only」、單價 0、生效 2026-10；是否應計電費待確認",
+  "excel_price": "0",
+  "portal_price": "0 ／ 0"
+ },
+ {
+  "excel_row": 9,
+  "label": "1-05 SUN BERNO",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:1-05:MGL",
+   "id": 44
+  },
+  "mel": {
+   "code": "T-E:1-05:MEL",
+   "id": 45
+  },
+  "billing_group": "1-05",
+  "status": "matched",
+  "note": "",
+  "excel_price": "6.91",
+  "portal_price": "6.91 ／ 6.91"
+ },
+ {
+  "excel_row": 10,
+  "label": "1-06 Taipei Wine",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:1-06:MGL",
+   "id": 46
+  },
+  "mel": {
+   "code": "T-E:1-06:MEL",
+   "id": 47
+  },
+  "billing_group": "1-06",
+  "status": "matched",
+  "note": "",
+  "excel_price": "9.2",
+  "portal_price": "9.2 ／ 9.2"
+ },
+ {
+  "excel_row": 11,
+  "label": "1-07 小倉屋",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:1-07:MGL",
+   "id": 48
+  },
+  "mel": {
+   "code": "T-E:1-07:MEL",
+   "id": 49
+  },
+  "billing_group": "1-07",
+  "status": "matched",
+  "note": "",
+  "excel_price": "9.2",
+  "portal_price": "9.2 ／ 9.2"
+ },
+ {
+  "excel_row": 12,
+  "label": "1-08 豚豚",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:1-08:MGL",
+   "id": 50
+  },
+  "mel": {
+   "code": "T-E:1-08:MEL",
+   "id": 51
+  },
+  "billing_group": "1-08",
+  "status": "matched",
+  "note": "",
+  "excel_price": "9.2",
+  "portal_price": "9.2 ／ 9.2"
+ },
+ {
+  "excel_row": 13,
+  "label": "1-09 Bar Salud",
+  "season": "非夏季",
+  "mgl": {
+   "code": "T-E:1-09:MGL",
+   "id": 52
+  },
+  "mel": {
+   "code": "T-E:1-09:MEL",
+   "id": 53
+  },
+  "billing_group": "1-09",
+  "status": "matched",
+  "note": "與第14列共用同一組電表",
+  "excel_price": "7.75",
+  "portal_price": "8 ／ 7.75"
+ },
+ {
+  "excel_row": 14,
+  "label": "1-09 Bar Salud",
+  "season": "夏季",
+  "mgl": {
+   "code": "T-E:1-09:MGL",
+   "id": 52
+  },
+  "mel": {
+   "code": "T-E:1-09:MEL",
+   "id": 53
+  },
+  "billing_group": "1-09",
+  "status": "matched",
+  "note": "同上",
+  "excel_price": "8",
+  "portal_price": "8 ／ 7.75"
+ },
+ {
+  "excel_row": 15,
+  "label": "1-10 牪肉舖",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:1-10:MGL",
+   "id": 54
+  },
+  "mel": {
+   "code": "T-E:1-10:MEL",
+   "id": 55
+  },
+  "billing_group": "1-10",
+  "status": "matched",
+  "note": "",
+  "excel_price": "7.5",
+  "portal_price": "7.5 ／ 7.5"
+ },
+ {
+  "excel_row": 16,
+  "label": "1-11 香檳台菜",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:1-11:MGL",
+   "id": 56
+  },
+  "mel": {
+   "code": "T-E:1-11:MEL",
+   "id": 57
+  },
+  "billing_group": "1-11",
+  "status": "matched",
+  "note": "Excel 公式 BY16*(BZ16+BZ17) 把第17列併入計費",
+  "excel_price": "7.67",
+  "portal_price": "7.67 ／ 7.67"
+ },
+ {
+  "excel_row": 17,
+  "label": "1-12+13",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:1-12+13:MGL",
+   "id": 58
+  },
+  "mel": {
+   "code": "T-E:1-12+13:MEL",
+   "id": 59
+  },
+  "billing_group": "1-11",
+  "status": "matched",
+  "note": "Portal billing_group=1-11，與第16列合併計費；C17=10.1、BU17=22.1 為小數讀數，需確認",
+  "excel_price": "7.67",
+  "portal_price": "7.67 ／ 7.67"
+ },
+ {
+  "excel_row": 18,
+  "label": "1-14A 小後苑",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:1-14A:MGL",
+   "id": 60
+  },
+  "mel": {
+   "code": "T-E:1-14A:MEL",
+   "id": 61
+  },
+  "billing_group": "1-14A",
+  "status": "matched",
+  "note": "Excel 公式含第19列",
+  "excel_price": "7.67",
+  "portal_price": "7.67 ／ 7.67"
+ },
+ {
+  "excel_row": 19,
+  "label": "1-14B",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:1-14B:MGL",
+   "id": 62
+  },
+  "mel": {
+   "code": "T-E:1-14B:MEL",
+   "id": 63
+  },
+  "billing_group": "1-14A",
+  "status": "matched",
+  "note": "Portal billing_group=1-14A，與第18列合併計費",
+  "excel_price": "7.67",
+  "portal_price": "7.67 ／ 7.67"
+ },
+ {
+  "excel_row": 20,
+  "label": "1-A01 YAKKA",
+  "season": "非夏季",
+  "mgl": {
+   "code": "T-E:1-A01:MGL",
+   "id": 64
+  },
+  "mel": {
+   "code": "T-E:1-A01:MEL",
+   "id": 65
+  },
+  "billing_group": "1-A01",
+  "status": "matched",
+  "note": "與第21列共用同一組電表",
+  "excel_price": "6.73",
+  "portal_price": "7.67 ／ 6.73"
+ },
+ {
+  "excel_row": 21,
+  "label": "1-A01 YAKKA",
+  "season": "夏季",
+  "mgl": {
+   "code": "T-E:1-A01:MGL",
+   "id": 64
+  },
+  "mel": {
+   "code": "T-E:1-A01:MEL",
+   "id": 65
+  },
+  "billing_group": "1-A01",
+  "status": "matched",
+  "note": "同上",
+  "excel_price": "7.67",
+  "portal_price": "7.67 ／ 6.73"
+ },
+ {
+  "excel_row": 22,
+  "label": "1-A02 味爵",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:1-A02:MGL",
+   "id": 66
+  },
+  "mel": {
+   "code": "T-E:1-A02:MEL",
+   "id": 67
+  },
+  "billing_group": "1-A02",
+  "status": "matched",
+  "note": "",
+  "excel_price": "8.75",
+  "portal_price": "8.75 ／ 8.75"
+ },
+ {
+  "excel_row": 23,
+  "label": "1-A03 POKE Lee",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:1-A03:MGL",
+   "id": 68
+  },
+  "mel": {
+   "code": "T-E:1-A03:MEL",
+   "id": 69
+  },
+  "billing_group": "1-A03",
+  "status": "matched",
+  "note": "MEL 10月讀數為 0（BV23），需確認",
+  "excel_price": "9.2",
+  "portal_price": "9.2 ／ 9.2"
+ },
+ {
+  "excel_row": 24,
+  "label": "1-A04 SAKEMARU",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:1-A04:MGL",
+   "id": 70
+  },
+  "mel": {
+   "code": "T-E:1-A04:MEL",
+   "id": 71
+  },
+  "billing_group": "1-A04",
+  "status": "matched",
+  "note": "",
+  "excel_price": "7.67",
+  "portal_price": "7.67 ／ 7.67"
+ },
+ {
+  "excel_row": 25,
+  "label": "1-A05 傻雞",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:1-A05:MGL",
+   "id": 72
+  },
+  "mel": {
+   "code": "T-E:1-A05:MEL",
+   "id": 73
+  },
+  "billing_group": "1-A05",
+  "status": "matched",
+  "note": "",
+  "excel_price": "8.53",
+  "portal_price": "8.53 ／ 8.53"
+ },
+ {
+  "excel_row": 26,
+  "label": "1-A06 傻滷",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:1-A06:MGL",
+   "id": 74
+  },
+  "mel": {
+   "code": "T-E:1-A06:MEL",
+   "id": 75
+  },
+  "billing_group": "1-A06",
+  "status": "matched",
+  "note": "MEL 10月讀數為 0（BV26），需確認",
+  "excel_price": "9.5",
+  "portal_price": "9.5 ／ 9.5"
+ },
+ {
+  "excel_row": 27,
+  "label": "1-A07 瞞著爹",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:1-A07:MGL",
+   "id": 76
+  },
+  "mel": {
+   "code": "T-E:1-A07:MEL",
+   "id": 77
+  },
+  "billing_group": "1-A07",
+  "status": "matched",
+  "note": "",
+  "excel_price": "9.2",
+  "portal_price": "9.2 ／ 9.2"
+ },
+ {
+  "excel_row": 28,
+  "label": "1-A08 Little Lam",
+  "season": "非夏季",
+  "mgl": {
+   "code": "T-E:1-A08:MGL",
+   "id": 78
+  },
+  "mel": {
+   "code": "T-E:1-A08:MEL",
+   "id": 79
+  },
+  "billing_group": "1-A08",
+  "status": "matched",
+  "note": "與第29列共用同一組電表",
+  "excel_price": "6",
+  "portal_price": "7.1 ／ 6"
+ },
+ {
+  "excel_row": 29,
+  "label": "1-A08 Little Lam",
+  "season": "夏季",
+  "mgl": {
+   "code": "T-E:1-A08:MGL",
+   "id": 78
+  },
+  "mel": {
+   "code": "T-E:1-A08:MEL",
+   "id": 79
+  },
+  "billing_group": "1-A08",
+  "status": "matched",
+  "note": "同上",
+  "excel_price": "7.1",
+  "portal_price": "7.1 ／ 6"
+ },
+ {
+  "excel_row": 30,
+  "label": "1-A09 Goodwell",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:1-A09:MGL",
+   "id": 80
+  },
+  "mel": {
+   "code": "T-E:1-A09:MEL",
+   "id": 81
+  },
+  "billing_group": "1-A09",
+  "status": "matched",
+  "note": "Excel 公式含第31列",
+  "excel_price": "8.25",
+  "portal_price": "8.25 ／ 8.25"
+ },
+ {
+  "excel_row": 31,
+  "label": "1-A10",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:1-A10:MGL",
+   "id": 82
+  },
+  "mel": {
+   "code": "T-E:1-A10:MEL",
+   "id": 83
+  },
+  "billing_group": "1-A09",
+  "status": "matched",
+  "note": "Portal billing_group=1-A09，與第30列合併計費",
+  "excel_price": "8.25",
+  "portal_price": "8.25 ／ 8.25"
+ },
+ {
+  "excel_row": 32,
+  "label": "2-01 朧粵",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:2-01:MGL",
+   "id": 84
+  },
+  "mel": {
+   "code": "T-E:2-01:MEL",
+   "id": 85
+  },
+  "billing_group": "2-01",
+  "status": "matched",
+  "note": "Excel CA32 為手填常數 130298（非公式），且 C32、BU32 讀數皆為 0.1，需確認",
+  "excel_price": "7.67",
+  "portal_price": "7.67 ／ 7.67"
+ },
+ {
+  "excel_row": 33,
+  "label": "2-02+03",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:2-02+03:MGL",
+   "id": 86
+  },
+  "mel": {
+   "code": "T-E:2-02+03:MEL",
+   "id": 87
+  },
+  "billing_group": "2-01",
+  "status": "matched",
+  "note": "Portal billing_group=2-01，與第32列合併計費",
+  "excel_price": "7.67",
+  "portal_price": "7.67 ／ 7.67"
+ },
+ {
+  "excel_row": 34,
+  "label": "2-04 燒鳥",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:2-04:MGL",
+   "id": 88
+  },
+  "mel": {
+   "code": "T-E:2-04:MEL",
+   "id": 89
+  },
+  "billing_group": "2-04",
+  "status": "matched",
+  "note": "",
+  "excel_price": "7.67",
+  "portal_price": "7.67 ／ 7.67"
+ },
+ {
+  "excel_row": 35,
+  "label": "2-05+06 雅室",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:2-05+06:MGL",
+   "id": 90
+  },
+  "mel": {
+   "code": "T-E:2-05+06:MEL",
+   "id": 91
+  },
+  "billing_group": "2-05+06",
+  "status": "matched",
+  "note": "MEL 10月讀數為 0（BV35），需確認",
+  "excel_price": "6.91",
+  "portal_price": "6.91 ／ 6.91"
+ },
+ {
+  "excel_row": 36,
+  "label": "3-01 驢子(須扣九華樓新增電表)",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:3-01:MGL",
+   "id": 92
+  },
+  "mel": {
+   "code": "T-E:3-01:MEL",
+   "id": 93
+  },
+  "billing_group": "3-01",
+  "status": "ambiguous",
+  "note": "Excel 公式含第37列；Portal 另有 3-01-01（生效 2026-07、無 excel_ref），是否扣除或併入未定",
+  "excel_price": "8.45",
+  "portal_price": "8.45 ／ 8.45"
+ },
+ {
+  "excel_row": 37,
+  "label": "（3-01 附加列，無店名）",
+  "season": "單列",
+  "mgl": null,
+  "mel": {
+   "code": "T-E:3-01-01:MEL",
+   "id": 143
+  },
+  "billing_group": "3-01-01",
+  "status": "ambiguous",
+  "note": "僅 BV37 有值（19559），與第39列 BV39 同值；候選為 3-01-01 MEL，同一錶與否未定",
+  "excel_price": "—",
+  "portal_price": "8.45 ／ 8.45"
+ },
+ {
+  "excel_row": 38,
+  "label": "3-02 九華樓",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:3-02:MGL",
+   "id": 94
+  },
+  "mel": {
+   "code": "T-E:3-02:MEL",
+   "id": 95
+  },
+  "billing_group": "3-02",
+  "status": "matched",
+  "note": "Excel 公式含第39列",
+  "excel_price": "8.45",
+  "portal_price": "8.45 ／ 8.45"
+ },
+ {
+  "excel_row": 39,
+  "label": "（3-02N 附加列，無店名）",
+  "season": "單列",
+  "mgl": null,
+  "mel": {
+   "code": "T-E:3-02N:MEL",
+   "id": 96
+  },
+  "billing_group": "3-02",
+  "status": "ambiguous",
+  "note": "僅 BV39 有值（19559）；候選為 3-02N MEL（96，單價 8.45 與 Excel 一致）；3-02N MGL（144）在 10月檔無對應欄，且其單價 8.0 與 Excel 8.45 不一致",
+  "excel_price": "8.45",
+  "portal_price": "8.45 ／ 8.45"
+ },
+ {
+  "excel_row": 40,
+  "label": "3-03 牛琅火鍋",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:3-03:MGL",
+   "id": 97
+  },
+  "mel": {
+   "code": "T-E:3-03:MEL",
+   "id": 98
+  },
+  "billing_group": "3-03",
+  "status": "matched",
+  "note": "Excel 公式含第41列",
+  "excel_price": "6.84",
+  "portal_price": "6.84 ／ 6.84"
+ },
+ {
+  "excel_row": 41,
+  "label": "3-04",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:3-04:MGL",
+   "id": 99
+  },
+  "mel": {
+   "code": "T-E:3-04:MEL",
+   "id": 100
+  },
+  "billing_group": "3-03",
+  "status": "matched",
+  "note": "Portal billing_group=3-03，與第40列合併計費",
+  "excel_price": "6.84",
+  "portal_price": "6.84 ／ 6.84"
+ },
+ {
+  "excel_row": 42,
+  "label": "3-05",
+  "season": "單列",
+  "mgl": null,
+  "mel": null,
+  "billing_group": "—",
+  "status": "missing",
+  "note": "Excel 無讀數、無單價；Portal 無 3-05 電錶",
+  "excel_price": "—",
+  "portal_price": "—"
+ },
+ {
+  "excel_row": 43,
+  "label": "3-06 燒肉牛匠．新",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:3-06:MGL",
+   "id": 101
+  },
+  "mel": {
+   "code": "T-E:3-06:MEL",
+   "id": 148
+  },
+  "billing_group": "3-06",
+  "status": "ambiguous",
+  "note": "Portal MEL（148）單價 0/0，Excel 單價 8.75 且 10月有讀數 BV43，需確認",
+  "excel_price": "8.75",
+  "portal_price": "8.75 ／ 8.75"
+ },
+ {
+  "excel_row": 44,
+  "label": "3-06A",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:3-06A:MGL",
+   "id": 102
+  },
+  "mel": {
+   "code": "T-E:3-06A:MEL",
+   "id": 150
+  },
+  "billing_group": "3-06",
+  "status": "ambiguous",
+  "note": "Portal MEL（150）單價 5/6，Excel 單價 8.75；10月檔 BV44 無讀數，需確認",
+  "excel_price": "8.75",
+  "portal_price": "8.75 ／ 8.75"
+ },
+ {
+  "excel_row": 70,
+  "label": "4F-1內外場 泰市場",
+  "season": "單列",
+  "mgl": {
+   "code": "T-E:4F-1內外場:MGL",
+   "id": 157
+  },
+  "mel": {
+   "code": "T-E:4F-1內外場:MEL",
+   "id": 158
+  },
+  "billing_group": "4F-1內外場",
+  "status": "matched",
+  "note": "10月檔列號為 70；舊 8 月檔 excel_ref 為 BG66/BH66，列號不同，以店名對應",
+  "excel_price": "7.07",
+  "portal_price": "7.07 ／ 7.07"
+ },
+ {
+  "excel_row": 71,
+  "label": "4F-2外場",
+  "season": "單列",
+  "mgl": null,
+  "mel": null,
+  "billing_group": "—",
+  "status": "missing",
+  "note": "Portal 無此電錶",
+  "excel_price": "7.07",
+  "portal_price": "—"
+ },
+ {
+  "excel_row": 72,
+  "label": "4F-3廚房內場",
+  "season": "單列",
+  "mgl": null,
+  "mel": null,
+  "billing_group": "—",
+  "status": "missing",
+  "note": "Portal 無此電錶",
+  "excel_price": "7.07",
+  "portal_price": "—"
+ },
+ {
+  "excel_row": 73,
+  "label": "4F-4廚房內外場",
+  "season": "單列",
+  "mgl": null,
+  "mel": null,
+  "billing_group": "—",
+  "status": "missing",
+  "note": "Portal 無此電錶",
+  "excel_price": "7.07",
+  "portal_price": "—"
+ },
+ {
+  "excel_row": 74,
+  "label": "B1點心房",
+  "season": "單列",
+  "mgl": null,
+  "mel": null,
+  "billing_group": "—",
+  "status": "missing",
+  "note": "Portal 無此電錶",
+  "excel_price": "7.07",
+  "portal_price": "—"
+ },
+ {
+  "excel_row": 75,
+  "label": "4F-5白鐵箱",
+  "season": "單列",
+  "mgl": null,
+  "mel": null,
+  "billing_group": "—",
+  "status": "missing",
+  "note": "Portal 無此電錶",
+  "excel_price": "7.07",
+  "portal_price": "—"
+ },
+ {
+  "excel_row": 45,
+  "label": "餐車A 旨燕拉麵（非夏季）",
+  "season": "非夏季",
+  "mgl": {
+   "code": "T-E:餐車C-1:MGL",
+   "id": 103
+  },
+  "mel": null,
+  "billing_group": "餐車C-1",
+  "status": "手填（不納入）",
+  "note": "依使用者決策（餐車）仍手填；Portal 代碼為 餐車C-1、名稱為「餐車C 旨燕拉麵」，與 Excel「餐車A」命名不一致",
+  "excel_price": "7.75",
+  "portal_price": "0 ／ 0"
+ },
+ {
+  "excel_row": 46,
+  "label": "餐車A 旨燕拉麵（夏季）",
+  "season": "夏季",
+  "mgl": null,
+  "mel": null,
+  "billing_group": "—",
+  "status": "手填（不納入）",
+  "note": "依使用者決策仍手填",
+  "excel_price": "8",
+  "portal_price": "—"
+ },
+ {
+  "excel_row": 47,
+  "label": "餐車B 漢堡世家（非夏季）",
+  "season": "非夏季",
+  "mgl": {
+   "code": "T-E:餐車B:MGL",
+   "id": 104
+  },
+  "mel": null,
+  "billing_group": "餐車B",
+  "status": "手填（不納入）",
+  "note": "依使用者決策仍手填（僅供參考）",
+  "excel_price": "7.75",
+  "portal_price": "8 ／ 7.75"
+ },
+ {
+  "excel_row": 48,
+  "label": "餐車B 漢堡世家（夏季）",
+  "season": "夏季",
+  "mgl": null,
+  "mel": null,
+  "billing_group": "—",
+  "status": "手填（不納入）",
+  "note": "依使用者決策仍手填",
+  "excel_price": "8",
+  "portal_price": "—"
+ },
+ {
+  "excel_row": 49,
+  "label": "餐車Ｃ 秋吉．秋串燒（非夏季）",
+  "season": "非夏季",
+  "mgl": {
+   "code": "T-E:餐車Ｃ:MGL",
+   "id": 105
+  },
+  "mel": null,
+  "billing_group": "餐車Ｃ",
+  "status": "手填（不納入）",
+  "note": "依使用者決策仍手填（僅供參考）",
+  "excel_price": "7.75",
+  "portal_price": "8 ／ 7.75"
+ },
+ {
+  "excel_row": 50,
+  "label": "餐車Ｃ 秋吉．秋串燒（夏季）",
+  "season": "夏季",
+  "mgl": null,
+  "mel": null,
+  "billing_group": "—",
+  "status": "手填（不納入）",
+  "note": "依使用者決策仍手填",
+  "excel_price": "8",
+  "portal_price": "—"
+ },
+ {
+  "excel_row": 51,
+  "label": "快閃櫃 順利鮮果屋(1/1~1/15)",
+  "season": "單列",
+  "mgl": null,
+  "mel": null,
+  "billing_group": "—",
+  "status": "手填（不納入）",
+  "note": "依使用者決策（快閃櫃）仍手填；Portal 無快閃櫃電錶",
+  "excel_price": "—",
+  "portal_price": "—"
+ },
+ {
+  "excel_row": 52,
+  "label": "快閃櫃 淳原素(1/31~2/15)",
+  "season": "單列",
+  "mgl": null,
+  "mel": null,
+  "billing_group": "—",
+  "status": "手填（不納入）",
+  "note": "依使用者決策（快閃櫃）仍手填；Portal 無快閃櫃電錶",
+  "excel_price": "—",
+  "portal_price": "—"
+ },
+ {
+  "excel_row": 53,
+  "label": "快閃櫃 賦粿(1/31~2/15)",
+  "season": "單列",
+  "mgl": null,
+  "mel": null,
+  "billing_group": "—",
+  "status": "手填（不納入）",
+  "note": "依使用者決策（快閃櫃）仍手填；Portal 無快閃櫃電錶",
+  "excel_price": "—",
+  "portal_price": "—"
+ },
+ {
+  "excel_row": 54,
+  "label": "快閃櫃 好田家巧克力(1/31~2/15)",
+  "season": "單列",
+  "mgl": null,
+  "mel": null,
+  "billing_group": "—",
+  "status": "手填（不納入）",
+  "note": "依使用者決策（快閃櫃）仍手填；Portal 無快閃櫃電錶",
+  "excel_price": "—",
+  "portal_price": "—"
+ },
+ {
+  "excel_row": 55,
+  "label": "快閃櫃 盈盈農圃(2/16~2/28)",
+  "season": "單列",
+  "mgl": null,
+  "mel": null,
+  "billing_group": "—",
+  "status": "手填（不納入）",
+  "note": "依使用者決策（快閃櫃）仍手填；Portal 無快閃櫃電錶",
+  "excel_price": "—",
+  "portal_price": "—"
+ },
+ {
+  "excel_row": 56,
+  "label": "快閃櫃 韭仰(4/3~4/23)",
+  "season": "單列",
+  "mgl": null,
+  "mel": null,
+  "billing_group": "—",
+  "status": "手填（不納入）",
+  "note": "依使用者決策（快閃櫃）仍手填；Portal 無快閃櫃電錶",
+  "excel_price": "8.5",
+  "portal_price": "—"
+ },
+ {
+  "excel_row": 57,
+  "label": "快閃櫃 ILIFA(4/24~5/15)",
+  "season": "單列",
+  "mgl": null,
+  "mel": null,
+  "billing_group": "—",
+  "status": "手填（不納入）",
+  "note": "依使用者決策（快閃櫃）仍手填；Portal 無快閃櫃電錶",
+  "excel_price": "8.5",
+  "portal_price": "—"
+ },
+ {
+  "excel_row": 58,
+  "label": "快閃櫃 阿萊曼(5/1~5/15)",
+  "season": "單列",
+  "mgl": null,
+  "mel": null,
+  "billing_group": "—",
+  "status": "手填（不納入）",
+  "note": "依使用者決策（快閃櫃）仍手填；Portal 無快閃櫃電錶",
+  "excel_price": "8.5",
+  "portal_price": "—"
+ },
+ {
+  "excel_row": 59,
+  "label": "快閃櫃 一之鄉(5/1~5/15)",
+  "season": "單列",
+  "mgl": null,
+  "mel": null,
+  "billing_group": "—",
+  "status": "手填（不納入）",
+  "note": "依使用者決策（快閃櫃）仍手填；Portal 無快閃櫃電錶",
+  "excel_price": "—",
+  "portal_price": "—"
+ },
+ {
+  "excel_row": 60,
+  "label": "快閃櫃 韭仰(5/16~5/31)",
+  "season": "單列",
+  "mgl": null,
+  "mel": null,
+  "billing_group": "—",
+  "status": "手填（不納入）",
+  "note": "依使用者決策（快閃櫃）仍手填；Portal 無快閃櫃電錶",
+  "excel_price": "—",
+  "portal_price": "—"
+ },
+ {
+  "excel_row": 61,
+  "label": "快閃櫃 淳原素(9/17~9/30)",
+  "season": "單列",
+  "mgl": null,
+  "mel": null,
+  "billing_group": "—",
+  "status": "手填（不納入）",
+  "note": "依使用者決策（快閃櫃）仍手填；Portal 無快閃櫃電錶",
+  "excel_price": "—",
+  "portal_price": "—"
+ },
+ {
+  "excel_row": 62,
+  "label": "快閃櫃 韭仰(10/2~10/11)",
+  "season": "單列",
+  "mgl": null,
+  "mel": null,
+  "billing_group": "—",
+  "status": "手填（不納入）",
+  "note": "依使用者決策（快閃櫃）仍手填；Portal 無快閃櫃電錶",
+  "excel_price": "8.5",
+  "portal_price": "—"
+ },
+ {
+  "excel_row": 63,
+  "label": "快閃櫃 千樂水原(10/13~10/26)",
+  "season": "單列",
+  "mgl": null,
+  "mel": null,
+  "billing_group": "—",
+  "status": "手填（不納入）",
+  "note": "依使用者決策（快閃櫃）仍手填；Portal 無快閃櫃電錶",
+  "excel_price": "8.5",
+  "portal_price": "—"
+ },
+ {
+  "excel_row": 76,
+  "label": "飯店空調",
+  "season": "單列",
+  "mgl": null,
+  "mel": null,
+  "billing_group": "—",
+  "status": "手填（不納入）",
+  "note": "依使用者決策（飯店空調）仍手填",
+  "excel_price": "7.07",
+  "portal_price": "—"
+ }
+]
