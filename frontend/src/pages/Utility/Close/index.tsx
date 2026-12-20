@@ -4,7 +4,7 @@
  * 歷次月結版本（2026-11-29 21:36）：每次月結存一版，可比較任兩版（或解鎖後的即時計算）請款金額與所有變動數字。
  */
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Button, Card, Col, Empty, Input, Modal, Row, Select, Space, Statistic, Table, Tag, Typography, message } from 'antd'
+import { Alert, Button, Card, Col, Empty, Input, Modal, Row, Select, Space, Statistic, Table, Tabs, Tag, Typography, message } from 'antd'
 import { LockOutlined, UnlockOutlined } from '@ant-design/icons'
 import {
   closePeriod, compareCloseVersions, errMsg, fetchCloseVersions, fetchReports, fetchVerify, reopenPeriod,
@@ -13,6 +13,8 @@ import {
 import { CheckTag, UtilityHeader, fmt, useUtilityPeriod } from '../common'
 import NodeTable from '../NodeTable'
 import TraceDrawer from '../TraceDrawer'
+import ClaimMeterTab from './ClaimMeterTab'
+import ClaimWaterTab from './ClaimWaterTab'
 
 const { Text } = Typography
 
@@ -51,7 +53,7 @@ export default function UtilityClosePage() {
     })
   }
   const sm = v?.excel.summary
-  return (
+  const closeView = (
     <div>
       <UtilityHeader title="月結與請款" sub="驗證 → 月結鎖定 → 請款金額；點任一金額可追溯到抄表讀數與 Excel 儲存格" periodState={ps}
         extra={closed ? <Button icon={<UnlockOutlined />} onClick={doReopen}>解鎖</Button>
@@ -89,6 +91,13 @@ export default function UtilityClosePage() {
       <CloseVersions period={ps.period} closed={!!closed} />
       <TraceDrawer period={ps.period} nodeKey={trace} onClose={() => setTrace(null)} />
     </div>
+  )
+  return (
+    <Tabs items={[
+      { key: 'close', label: '月結與請款', children: closeView },
+      { key: 'meter', label: '電表請款', children: <ClaimMeterTab year={2026} /> },
+      { key: 'water', label: '水費請款', children: <ClaimWaterTab year={2026} /> },
+    ]} />
   )
 }
 

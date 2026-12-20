@@ -337,3 +337,15 @@ export const fetchS2026 = (tab: string, year = 2026) => g<S26Resp>(`/s2026/${tab
 export const saveS2026 = (tab: string, items: S26Item[], year = 2026) => put<S26Resp>(`/s2026/${tab}`, items, { year })
 export const fetchS2026Export = (tab: string, year = 2026) =>
   apiClient.get(BASE + `/s2026/${tab}/export`, { params: { year }, responseType: 'blob' }).then(r => r.data as Blob)
+
+// 電表請款（月結與請款 → 電表請款 TAB，2026-12-20）
+export const fetchClaimMeter = (year: number) => g<any>('/claim-meter', { year })
+
+export const fetchClaimMeterExport = (year: number) =>
+  apiClient.get<Blob>(BASE + '/claim-meter/export', { params: { year }, responseType: 'blob' }).then(r => r.data)
+
+// 水費請款（月結與請款 → 水費請款 TAB，2026-12-20）
+export const fetchClaimWater = (year: number) => g<any>('/claim-water', { year })
+
+export const fetchClaimWaterExport = (year: number) =>
+  apiClient.get<Blob>(BASE + '/claim-water/export', { params: { year }, responseType: 'blob' }).then(r => r.data)

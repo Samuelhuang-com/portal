@@ -1977,3 +1977,32 @@ from app.services import utility_meter_billing as MB  # noqa: E402
 @router.get("/claim-meter", dependencies=[Depends(_need(*VIEW))])
 def claim_meter(year: int = Query(2026), db: Session = Depends(get_db)):
     return MB.build_year(db, year)
+
+
+@router.get("/claim-meter/export", dependencies=[Depends(_need(*VIEW))])
+def claim_meter_export(year: int = Query(2026), db: Session = Depends(get_db)):
+    from urllib.parse import quote
+    content = MB.export_xlsx(db, year)
+    filename = f"電表請款_{year}.xlsx"
+    return Response(content=content,
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"})
+
+
+# ── 水費請款（月結與請款 → 水費請款 TAB，2026-12-20）：依 2026年水費 櫃位列結構，整年 12 個月 ─────
+from app.services import utility_water_billing as WB  # noqa: E402
+
+
+@router.get("/claim-water", dependencies=[Depends(_need(*VIEW))])
+def claim_water(year: int = Query(2026), db: Session = Depends(get_db)):
+    return WB.build_year(db, year)
+
+
+@router.get("/claim-water/export", dependencies=[Depends(_need(*VIEW))])
+def claim_water_export(year: int = Query(2026), db: Session = Depends(get_db)):
+    from urllib.parse import quote
+    content = WB.export_xlsx(db, year)
+    filename = f"水費請款_{year}.xlsx"
+    return Response(content=content,
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"})
