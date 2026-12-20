@@ -127,7 +127,7 @@ export default function MeterDiagram({ byCode, kpi, tenant, kids, onMeter, onTen
       {/* 商場錶 ACB1 */}
       <text x={240} y={385} textAnchor="middle" fontSize={24} fontWeight={700} fill={GREEN}>商場錶 ACB1</text>
       <text x={240} y={408} textAnchor="middle" fontSize={14} fill="#222">{f(c('ACB1'))}</text>
-      <Node x={250} y={456} w={210} label="公共電盤" value={f(pubMall)} color={GREEN}
+      <Node x={250} y={456} w={210} label="公共電盤 6 盤合計" value={f(pub)} color={GREEN}
         uncertain={pubUnsure} tip={pubTip} />
       <Node x={250} y={516} w={210} label="基地台" value={f(ext)} color={GREEN} />
       <Node x={250} y={576} w={210} label="充電樁" value={f(kpi['ev.kwh'])} color={GREEN} onClick={() => undefined} />

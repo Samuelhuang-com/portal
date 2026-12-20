@@ -11,6 +11,7 @@ import { errMsg, fetchDashboard, type DashMeter, type DashboardResp } from '@/ap
 import { BRAND, CheckTag, ExcelRefTag, STATUS_META, UtilityHeader, fmt, useUtilityPeriod } from '../common'
 import TraceDrawer from '../TraceDrawer'
 import MeterDiagram from './MeterDiagram'
+import CalibTable from './CalibTable'
 
 const { Text } = Typography
 
@@ -151,6 +152,7 @@ export default function UtilityDashboardPage() {
         )}
       </Spin>
         ) },
+        { key: 'calib', label: '度數校正表', children: <CalibTable period={ps.period} /> },
       ]} />
       <TraceDrawer period={ps.period} nodeKey={trace} onClose={() => setTrace(null)} />
     </div>

@@ -32,6 +32,11 @@ export interface DashMeter {
   floor: string | null; usage: number | null; calibrated: number | null; excel_ref: ExcelLink | null
   status: ReadStatus; codes: string[]; read_date?: string; session_id?: number
 }
+export interface CalibCol { key: string; label: string }
+export interface CalibRow { label: string; kind: 'num' | 'pct'; values: Record<string, number | null> }
+export interface CalibSection { title: string; note: string; columns: CalibCol[]; rows: CalibRow[] }
+export interface CalibScreen { title: string; sections: CalibSection[] }
+export interface CalibTableResp { period: string; screens: CalibScreen[] }
 export interface DashboardResp {
   period: string; closed: boolean; kpi: Record<string, number | null>; meters: DashMeter[]
   tenant: { power_kwh: number; power_fee: number | null; water_kwh: number | null; water_fee: number | null; meters: number }
@@ -114,6 +119,7 @@ const patch = <T,>(url: string, body: any, params?: any) => apiClient.patch<T>(B
 export const fetchUtilityAccess = () => g<UtilityAccess>('/access')
 export const fetchPeriods = () => g<PeriodRow[]>('/periods')
 export const fetchDashboard = (period: string) => g<DashboardResp>('/dashboard', { period })
+export const fetchCalibTable = (period: string) => g<CalibTableResp>('/calib-table', { period })
 export const fetchTasks = (period: string) => g<TaskRow[]>('/tasks', { period })
 export const fetchSession = (sid: number) => g<SessionResp>(`/sessions/${sid}/readings`)
 export const saveReadings = (sid: number, items: ReadingInput[]) => put<{ rows: ReadingRow[] }>(`/sessions/${sid}/readings`, items)

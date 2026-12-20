@@ -303,9 +303,10 @@ def load_manifest(in_dir: Path) -> dict:
     return manifest
 
 
-def guard_reasons(target: dict, source: dict, protected: list[tuple[str, dict]]) -> list[str]:
+def guard_reasons(target: dict, source: dict, protected: list[tuple[str, dict]],
+                  allow_same_string: bool = False) -> list[str]:
     reasons = []
-    if target == source:
+    if target == source and not allow_same_string:
         reasons.append("目標庫與匯出來源是同一個資料庫")
     for label, pid in protected:
         if target == pid:
@@ -508,7 +509,7 @@ def cmd_import(args) -> int:
                                         if os.environ.get("PORTAL_PROD_DATABASE_URL") else []):
         protected.append(("受保護清單", identity(normalize_url(url))))
 
-    reasons = guard_reasons(tgt_id, src_id, protected)
+    reasons = guard_reasons(tgt_id, src_id, protected, allow_same_string=args.allow_same_url_string)
     if reasons:
         say("🛑 拒絕執行：")
         for r in reasons:
@@ -572,6 +573,8 @@ def main() -> int:
     im.add_argument("--protect", action="append", metavar="URL",
                     help="受保護的正式庫 URL（可重複；目標與之相同就拒絕）")
     im.add_argument("--ignore-alembic", action="store_true", help="允許 alembic 版本不同（不建議）")
+    im.add_argument("--allow-same-url-string", action="store_true",
+                    help="一次性覆寫：來源與目標 URL 字串相同時仍允許（僅在確認為不同機器時使用）")
 
     args = ap.parse_args()
     if args.cmd == "export":
