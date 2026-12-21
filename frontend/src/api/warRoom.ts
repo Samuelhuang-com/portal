@@ -398,3 +398,86 @@ export interface WrWorkOverview {
 export async function fetchWarRoomWorkOverview(month?: string): Promise<WrWorkOverview> {
   return (await apiClient.get<WrWorkOverview>('/war-room/work-overview', { params: month ? { month } : {} })).data
 }
+
+
+// ── 排班執行表（2026-12-21）──────────────────────────────────────────────────
+export type WtStatus = 'done' | 'open' | 'overdue'
+
+export interface WtShift {
+  venue:   string   // 飯 / 商
+  code:    string
+  name:    string
+  color:   string
+  start:   string
+  end:     string
+  working: boolean
+  minutes: number
+}
+
+export interface WtPerson {
+  name:         string
+  venues:       string[]
+  in_roster:    boolean
+  cells:        Record<string, { shifts: WtShift[]; exec: number }>
+  work_days:    number
+  work_minutes: number
+  exec_total:   number
+}
+
+export interface WtCell {
+  planned:   string[]
+  executors: string[]
+  status:    WtStatus
+}
+
+export interface WtRow {
+  key:           string
+  group:         string
+  venue:         string   // 飯店 / 商場
+  module:        string
+  parent_no:     string
+  parent_name:   string
+  child_no:      string
+  child_name:    string
+  ragic_url:     string
+  unscheduled:   boolean
+  planned_only?: string[]
+  journal_no?:   string
+  cells:         Record<string, WtCell>
+}
+
+export interface WtGroup {
+  key: string; venue: string; label: string
+  rows: number; done: number; open: number; overdue: number
+}
+
+export interface WtWorkTable {
+  month:         string
+  today:         string
+  days:          { day: number; weekday: string; is_weekend: boolean; is_today: boolean }[]
+  roster:        WtPerson[]
+  groups:        WtGroup[]
+  rows:          WtRow[]
+  generated_at?: string
+}
+
+export async function fetchWarRoomWorkTable(month: string, refresh = false): Promise<WtWorkTable> {
+  return (await apiClient.get<WtWorkTable>('/war-room/work-table', {
+    params: refresh ? { month, refresh: true } : { month },
+    timeout: 300000,
+  })).data
+}
+
+export async function downloadWarRoomWorkTable(month: string): Promise<void> {
+  const res = await apiClient.get<Blob>('/war-room/work-table/export', {
+    params: { month }, responseType: 'blob', timeout: 300000,
+  })
+  const url = URL.createObjectURL(res.data)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `排班執行表_${month}.xlsx`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}

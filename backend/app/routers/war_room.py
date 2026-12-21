@@ -16,6 +16,8 @@ Prefix: /api/v1/war-room
   GET /points                 全部樓層巡檢圖點位（履歷查詢下拉用）
   GET /point/{id}?date=&year=&month=   設備履歷：當日檢查結果＋當月每日狀況
   GET /room/{room_no}?days=   房間履歷：報修紀錄＋IHG 客房保養紀錄
+  GET /work-table?month=      排班執行表：班表（飯＋商合併）＋子項×日（排定／執行）
+  GET /work-table/export     排班執行表匯出 Excel
   GET /alerts?date=           異常告警清單 A1～A5（只偵測，不寄信）
   POST /alerts/send           寄出所選告警（dry_run=true 只回傳會寄給誰）
   GET/PUT /alert-settings     告警門檻與自動寄送開關
@@ -628,6 +630,54 @@ def get_work_overview(
     return payload
 
 
+# ── 排班執行表（2026-12-21，services/war_room_work_table.py）──────────────────
+WT_CACHE_TTL = 300   # 秒；整月逐日掃描較慢，5 分鐘內重複開啟直接用快取（前端「重新整理」會帶 refresh=1）
+_wt_cache: dict[str, tuple[float, dict[str, Any]]] = {}
+
+
+def _wt_data(db: Session, month: Optional[str], refresh: bool) -> dict[str, Any]:
+    from app.services.war_room_work_table import compute_work_table
+    y, m = _wo_month(month)
+    today = twnow().date()
+    key = f"{y:04d}-{m:02d}:{today.isoformat()}"
+    now_ts = time.monotonic()
+    hit = _wt_cache.get(key)
+    if hit and not refresh and now_ts - hit[0] < WT_CACHE_TTL:
+        return hit[1]
+    payload = compute_work_table(db, y, m, today)
+    payload["generated_at"] = twnow().strftime("%Y-%m-%d %H:%M")
+    _wt_cache[key] = (now_ts, payload)
+    return payload
+
+
+@router.get("/work-table", summary="戰情 KPI — 排班執行表（班表＋子項×日，一個月）",
+            dependencies=[Depends(require_war_room)])
+def get_work_table(
+    month: Optional[str] = Query(None, description="YYYY-MM，預設本月"),
+    refresh: bool = Query(False, description="true＝不用快取、重新計算"),
+    db: Session = Depends(get_db),
+):
+    return _wt_data(db, month, refresh)
+
+
+@router.get("/work-table/export", summary="戰情 KPI — 排班執行表匯出 Excel",
+            dependencies=[Depends(require_war_room)])
+def export_work_table(
+    month: Optional[str] = Query(None, description="YYYY-MM，預設本月"),
+    db: Session = Depends(get_db),
+):
+    from urllib.parse import quote
+    from app.services.war_room_work_table import build_work_table_xlsx
+    data = _wt_data(db, month, False)
+    content = build_work_table_xlsx(data)
+    fname = f"排班執行表_{data['month']}.xlsx"
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename=work_table_{data['month']}.xlsx; filename*=UTF-8''{quote(fname)}"},
+    )
+
+
 @router.get("/hotel-floor-plan", summary="戰情 KPI — 客房標準層向量平面圖（3D 樓層用）",
             dependencies=[Depends(require_war_room)])
 def get_hotel_floor_plan():
@@ -979,7 +1029,7 @@ def put_alert_recipients(
 # ── 頁簽設定（2026-11-11）：顯示／隱藏、改名；讀取＝戰情權限，儲存＝僅系統管理員 ─────
 # 存在 system_settings（JSON），不需 migration；沒有紀錄時採預設（中控台隱藏）。
 TAB_CONFIG_KEY = "war_room.tab_config"
-TAB_KEYS = ("overview", "work-overview", "control", "dashboard", "iso", "alerts", "staff", "person-journal", "history")
+TAB_KEYS = ("overview", "work-overview", "work-table", "control", "dashboard", "iso", "alerts", "staff", "person-journal", "history")
 TAB_DEFAULT_HIDDEN = ("control",)   # 工務營運中控台：開發中，先隱藏
 TAB_LABEL_MAX = 30
 

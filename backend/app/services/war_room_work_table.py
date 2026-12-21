@@ -1,0 +1,599 @@
+"""
+戰情 KPI —「排班執行表」TAB（2026-12-21 新增，Samuel 裁示）
+
+中文名稱：排班執行表　英文名稱：Work Table（war-room / work-table）
+前端：frontend/src/pages/WarRoom/WorkTableTab.tsx
+後端：backend/app/routers/war_room.py  GET /war-room/work-table、GET /war-room/work-table/export
+對應 Excel：Samuel 提供的「商場工作.xlsx」（A 場域、B 模組、C/D 項目(母)/母項、E/F 項目(子)/子項、
+           G 班表人員、H 起為當月 1 日～月底）
+
+版面（一個月）：
+  上半部＝班表：人員×日。人員取飯店班表（schedule）＋商場班表（mall_schedule），
+         同名者合併成一列、飯／商並存；另列出「有執行紀錄但不在班表」的人員。
+  下半部＝子項×日：每格顯示「排：排定人員／執：執行人員」，狀態分 已完成／未完成／逾期。
+
+子項定義（Samuel 2026-12-21 同意的建議）：
+  - 三個週期保養（飯店／商場／全棟）：保養日誌的每一個子項目（項目(母)＋項次）
+  - IHG 客房保養：房號（母項＝樓層）
+  - 每日巡檢／整棟巡檢：巡檢表（樓層）
+  - 現場報修、上級交辦、緊急事件：每一張案件
+
+排定人員（主管排班人員）：
+  - 週期保養：Ragic periodic-maintenance/36（飯店）／35（商場）／33（全棟）主管排定 Sheet 的「排定人員」，
+    Portal 已同步在 pm_plan_item.scheduler_name（不重抓 Ragic）。
+    對應方式：保養日誌編號＋項目(母)＋排定日期 → 找不到時用執行端子項的 scheduler_name
+    → 再找不到用同一母項的排定人員。
+  - 上級交辦／緊急事件：other_tasks.supervisor（交辦主管）
+  - 其餘（報修、IHG、每日巡檢、整棟巡檢）沒有排定欄位 → 留空，只顯示執行人員（Samuel 裁示）
+
+執行人員與日期歸戶：與工作日誌同一套（routers/work_journal.py 的 _fetch_*），
+  週期保養直接查保養日誌子項（排定日期當天），才能把沒有執行人員、沒有排定日期的子項也列出來。
+
+狀態：
+  done    已完成（週期保養 is_completed、報修／交辦 完成狀況＝已完成、巡檢有登錄即算完成）
+  overdue 逾期（只有週期保養：排定日期早於今天且未完成）
+  open    未完成
+"""
+from __future__ import annotations
+
+import calendar
+import io
+import re
+from collections import defaultdict
+from datetime import date as _date
+from typing import Any, Callable, Optional
+
+from sqlalchemy.orm import Session
+
+from app.core.excel_utils import xlsx_safe
+from app.models.full_building_maintenance import FullBldgPMBatch, FullBldgPMItem
+from app.models.mall_periodic_maintenance import MallPeriodicMaintenanceBatch, MallPeriodicMaintenanceItem
+from app.models.mall_schedule import (
+    MallSchedule, MallScheduleDetail, MallShiftType, VENUE_FLAG as MALL_FLAG,
+)
+from app.models.periodic_maintenance import PeriodicMaintenanceBatch, PeriodicMaintenanceItem
+from app.models.pm_plan import PmPlanItem
+from app.models.schedule import Schedule, ScheduleDetail, ShiftType, VENUE_FLAG as HOTEL_FLAG
+from app.routers import work_journal as wj
+
+WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"]
+UNASSIGNED = "未指定"
+
+# 模組分組（順序＝畫面與 Excel 的列順序；商場在前，與 Samuel 的 Excel 一致）
+GROUPS: list[dict[str, str]] = [
+    {"key": "mall_pm",      "venue": "商場", "label": "商場週期保養"},
+    {"key": "full_bldg_pm", "venue": "商場", "label": "全棟例行維護"},
+    {"key": "mall_fi",      "venue": "商場", "label": "每日巡檢"},
+    {"key": "full_bi",      "venue": "商場", "label": "整棟巡檢"},
+    {"key": "luqun",        "venue": "商場", "label": "現場報修"},
+    {"key": "mall_assign",  "venue": "商場", "label": "上級交辦"},
+    {"key": "mall_urgent",  "venue": "商場", "label": "緊急事件"},
+    {"key": "hotel_pm",     "venue": "飯店", "label": "飯店週期保養"},
+    {"key": "ihg",          "venue": "飯店", "label": "IHG客房保養"},
+    {"key": "hotel_di",     "venue": "飯店", "label": "每日巡檢"},
+    {"key": "dazhi",        "venue": "飯店", "label": "現場報修（飯店工務部）"},
+    {"key": "hotel_assign", "venue": "飯店", "label": "上級交辦"},
+    {"key": "hotel_urgent", "venue": "飯店", "label": "緊急事件"},
+]
+_GROUP_BY_KEY = {g["key"]: g for g in GROUPS}
+_GROUP_ORDER = {g["key"]: i for i, g in enumerate(GROUPS)}
+
+STATUS_LABEL = {"done": "已完成", "open": "未完成", "overdue": "逾期"}
+
+# 週期保養：(批次 model, 子項 model, 主管排定 Sheet 編號)
+_PM_SOURCES: dict[str, tuple[Any, Any, int]] = {
+    "mall_pm":      (MallPeriodicMaintenanceBatch, MallPeriodicMaintenanceItem, 35),
+    "full_bldg_pm": (FullBldgPMBatch, FullBldgPMItem, 33),
+    "hotel_pm":     (PeriodicMaintenanceBatch, PeriodicMaintenanceItem, 36),
+}
+
+# 沿用工作日誌的單日 fetcher（日期歸戶、人員拆分、完成狀況與工作日誌一致）
+_JOURNAL_FETCHERS: list[Callable[[Session, int, int, int], list[dict]]] = [
+    wj._fetch_luqun, wj._fetch_mall_fi, wj._fetch_full_bi,
+    wj._fetch_dazhi, wj._fetch_ihg, wj._fetch_hotel_di, wj._fetch_other_tasks,
+]
+
+_MMDD_RE = re.compile(r"(?:(\d{4})[/-])?(\d{1,2})[/-](\d{1,2})$")
+
+
+# ── 小工具 ───────────────────────────────────────────────────────────────────
+def _names(raw: Optional[str]) -> list[str]:
+    """人員欄位拆多人（空白、、 , ; / ／），去掉空值與「未指定」。"""
+    s = re.sub(r"[、,;/／]+", " ", (raw or "").strip())
+    return [p for p in (x.strip() for x in s.split()) if p and p != UNASSIGNED]
+
+
+def _natural_key(s: Optional[str]) -> tuple:
+    parts = re.split(r"(\d+)", s or "")
+    return tuple((0, int(p)) if p.isdigit() else (1, p) for p in parts if p != "")
+
+
+def _sched_day(raw: Optional[str], y: int, m: int) -> Optional[int]:
+    """排定日期（'MM/DD' 或 'YYYY/MM/DD'）→ 本月第幾天；不在本月回 None。"""
+    mt = _MMDD_RE.search((raw or "").strip())
+    if not mt:
+        return None
+    yy, mm, dd = mt.group(1), int(mt.group(2)), int(mt.group(3))
+    if (yy and int(yy) != y) or mm != m:
+        return None
+    if not 1 <= dd <= calendar.monthrange(y, m)[1]:
+        return None
+    return dd
+
+
+def _new_row(group: str, key: str, **kw: Any) -> dict[str, Any]:
+    g = _GROUP_BY_KEY[group]
+    row = {
+        "key": f"{group}:{key}",
+        "group": group,
+        "venue": g["venue"],
+        "module": g["label"],
+        "parent_no": "",
+        "parent_name": "",
+        "child_no": "",
+        "child_name": "",
+        "ragic_url": "",
+        "unscheduled": False,
+        "cells": {},
+    }
+    row.update(kw)
+    return row
+
+
+def _add_cell(row: dict[str, Any], day: int, planned: list[str], executors: list[str], status: str) -> None:
+    cell = row["cells"].get(day)
+    if cell is None:
+        cell = row["cells"][day] = {"planned": [], "executors": [], "status": status}
+    for p in planned:
+        if p not in cell["planned"]:
+            cell["planned"].append(p)
+    for p in executors:
+        if p not in cell["executors"]:
+            cell["executors"].append(p)
+    # 同一格多筆：任一筆未完成就不算完成；逾期優先
+    rank = {"overdue": 2, "open": 1, "done": 0}
+    if rank.get(status, 1) > rank.get(cell["status"], 1):
+        cell["status"] = status
+
+
+# ── 班表（飯店＋商場，同名合併）────────────────────────────────────────────────
+def _roster(db: Session, y: int, m: int) -> dict[str, dict[str, Any]]:
+    first = _date(y, m, 1)
+    last = _date(y, m, calendar.monthrange(y, m)[1])
+    people: dict[str, dict[str, Any]] = {}
+    for sched_model, det_model, shift_model, flag in (
+        (Schedule, ScheduleDetail, ShiftType, HOTEL_FLAG),
+        (MallSchedule, MallScheduleDetail, MallShiftType, MALL_FLAG),
+    ):
+        shifts = {s.code: s for s in db.query(shift_model).filter(shift_model.is_deleted == False).all()}  # noqa: E712
+        details = (
+            db.query(det_model)
+            .join(sched_model, det_model.schedule_id == sched_model.id)
+            .filter(
+                sched_model.is_deleted == False,  # noqa: E712
+                det_model.is_deleted == False,    # noqa: E712
+                det_model.work_date >= first,
+                det_model.work_date <= last,
+            )
+            .all()
+        )
+        for d in details:
+            name = (d.staff_name or "").strip()
+            if not name:
+                continue
+            st = shifts.get(d.shift_code)
+            working = (st.work_minutes > 0) if st is not None else (d.work_minutes or 0) > 0
+            minutes = (d.work_minutes or (st.work_minutes if st is not None else 0)) if working else 0
+            p = people.setdefault(name, {"name": name, "venues": [], "in_roster": True, "cells": {}})
+            if flag not in p["venues"]:
+                p["venues"].append(flag)
+            day = d.work_date.day
+            entries = p["cells"].setdefault(day, {"shifts": [], "exec": 0})["shifts"]
+            same = next((e for e in entries if e["venue"] == flag), None)
+            if same is not None:
+                if same["working"]:
+                    continue
+                entries.remove(same)
+            entries.append({
+                "venue": flag,
+                "code": d.shift_code or "",
+                "name": (st.name if st is not None else "") or "",
+                "color": (st.color if st is not None else "") or "#6b7280",
+                "start": d.start_time or (st.start_time if st is not None else "") or "",
+                "end": d.end_time or (st.end_time if st is not None else "") or "",
+                "working": working,
+                "minutes": minutes,
+            })
+    for p in people.values():
+        for cell in p["cells"].values():
+            cell["shifts"].sort(key=lambda e: 0 if e["venue"] == HOTEL_FLAG else 1)
+    return people
+
+
+# ── 週期保養（直接查保養日誌子項）─────────────────────────────────────────────
+def _pm_rows(db: Session, group: str, y: int, m: int, today: _date,
+             skipped: Optional[dict[str, int]] = None) -> list[dict[str, Any]]:
+    batch_model, item_model, sheet_no = _PM_SOURCES[group]
+    batches = db.query(batch_model).filter(batch_model.period_month == f"{y}/{m:02d}").all()
+    if not batches:
+        return []
+    bmap = {b.ragic_id: b for b in batches}
+    items = db.query(item_model).filter(item_model.batch_ragic_id.in_(list(bmap.keys()))).all()
+
+    def batch_nos(b: Any) -> list[str]:
+        out = []
+        for v in (getattr(b, "journal_no", ""), getattr(b, "journal_no_raw", "")):
+            v = (v or "").strip()
+            if v and v not in out:
+                out.append(v)
+        return out
+
+    all_nos = sorted({n for b in batches for n in batch_nos(b)})
+    plans = (
+        db.query(PmPlanItem)
+        .filter(PmPlanItem.source_sheet == sheet_no, PmPlanItem.batch_no.in_(all_nos))
+        .all()
+        if all_nos else []
+    )
+    parent_names: dict[tuple[str, str], str] = {}
+    by_date: dict[tuple[str, str, str], list[str]] = defaultdict(list)
+    by_parent: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for p in plans:
+        bn = (p.batch_no or "").strip()
+        pno = (p.parent_no or "").strip()
+        if pno and (p.parent_name or "").strip():
+            parent_names.setdefault((bn, pno), p.parent_name.strip())
+        for n in _names(p.scheduler_name):
+            if p.scheduled_date and n not in by_date[(bn, pno, p.scheduled_date)]:
+                by_date[(bn, pno, p.scheduled_date)].append(n)
+            if n not in by_parent[(bn, pno)]:
+                by_parent[(bn, pno)].append(n)
+
+    path = wj._SOURCE_PATH.get(group, "")
+    rows = []
+    for it in items:
+        b = bmap.get(it.batch_ragic_id)
+        nos = batch_nos(b) if b is not None else []
+        pno = (it.parent_no or "").strip()
+        day = _sched_day(it.scheduled_date, y, m)
+        iso = _date(y, m, day).isoformat() if day else ""
+        if day is None and (it.scheduled_date or "").strip():
+            # 排定日期不在本月（如 01/01、02/01 的次期占位）＝本月不需執行，不列出、只計數
+            if skipped is not None:
+                skipped[group] = skipped.get(group, 0) + 1
+            continue
+
+        planned: list[str] = []
+        for bn in nos:
+            planned = by_date.get((bn, pno, iso), []) if iso else []
+            if planned:
+                break
+        if not planned:
+            planned = _names(getattr(it, "scheduler_name", ""))
+        if not planned:
+            for bn in nos:
+                planned = by_parent.get((bn, pno), [])
+                if planned:
+                    break
+
+        pname = (getattr(it, "parent_name", None) or "").strip()
+        if not pname:
+            pname = next((parent_names[(bn, pno)] for bn in nos if (bn, pno) in parent_names), "")
+        child = " ".join(filter(None, [(it.task_name or "").strip(), (getattr(it, "location", "") or "").strip()]))
+
+        row = _new_row(
+            group, it.ragic_id,
+            parent_no=pno,
+            parent_name=pname,
+            child_no=str(it.seq_no) if it.seq_no else "",
+            child_name=child or "(無說明)",
+            ragic_url=wj._ragic_url(path, it.ragic_id) if path else "",
+            journal_no=nos[0] if nos else "",
+            unscheduled=day is None,
+        )
+        row["_sort"] = (nos[0] if nos else "", _natural_key(pno), it.seq_no or 0)
+        if day:
+            if it.is_completed:
+                status = "done"
+            elif _date(y, m, day) < today:
+                status = "overdue"
+            else:
+                status = "open"
+            _add_cell(row, day, planned, _names(it.executor_name), status)
+        else:
+            row["planned_only"] = planned   # 沒有排定日期：排定人員只放在列上
+        rows.append(row)
+    rows.sort(key=lambda r: r["_sort"])
+    return rows
+
+
+# ── 工作日誌來源（報修、巡檢、IHG、交辦／緊急）─────────────────────────────────
+def _journal_target(r: dict[str, Any]) -> Optional[tuple[str, str, dict[str, Any]]]:
+    """單日工作日誌一行 → (分組 key, 列 key, 列欄位)。不收的來源回 None。"""
+    src = r.get("source")
+    det = r.get("detail") or {}
+    rid = r.get("ragic_id") or r.get("task") or ""
+    if src in ("dazhi", "luqun"):
+        return src, rid, {
+            "parent_no": "",
+            "parent_name": det.get("報修類型", "") or "",
+            "child_no": det.get("報修編號", "") or "",
+            "child_name": " ".join(filter(None, [det.get("發生樓層", ""), det.get("標題", "")])) or r.get("task", ""),
+            "ragic_url": r.get("ragic_url", ""),
+        }
+    if src in ("mall_fi", "hotel_di", "full_bi"):
+        name = det.get("巡檢表名稱") or r.get("task", "")
+        return src, name, {"child_name": name}
+    if src == "ihg":
+        room = det.get("房號", "") or r.get("task", "")
+        return "ihg", room, {
+            "parent_no": det.get("樓層", "") or "",
+            "parent_name": "",
+            "child_no": room,
+            "child_name": f"客房 {room}" + (f"（{det.get('保養類型')}）" if det.get("保養類型") else ""),
+        }
+    if src == "other_tasks":
+        venue = "hotel" if (r.get("venue") or det.get("歸屬") or "") == "飯店" else "mall"
+        kind = "urgent" if r.get("category") == "緊急事件" else "assign"
+        return f"{venue}_{kind}", rid, {
+            "parent_name": det.get("屬性", "") or "",
+            "child_name": r.get("task", "") or "(無說明)",
+            "ragic_url": r.get("ragic_url", ""),
+        }
+    return None
+
+
+def _journal_status(r: dict[str, Any]) -> str:
+    src = r.get("source")
+    det = r.get("detail") or {}
+    if src in ("mall_fi", "hotel_di", "full_bi"):
+        return "done"
+    if src == "ihg":
+        return "done" if (det.get("完成日期") or "完成" in (det.get("狀態") or "")) else "open"
+    return "done" if det.get("完成狀況") == "已完成" else "open"
+
+
+def _journal_rows(db: Session, y: int, m: int) -> list[dict[str, Any]]:
+    rows: dict[str, dict[str, Any]] = {}
+    first_day: dict[str, int] = {}
+    for day in range(1, calendar.monthrange(y, m)[1] + 1):
+        for fetch in _JOURNAL_FETCHERS:
+            for r in fetch(db, y, m, day):
+                tgt = _journal_target(r)
+                if tgt is None:
+                    continue
+                group, key, fields = tgt
+                row_key = f"{group}:{key}"
+                row = rows.get(row_key)
+                if row is None:
+                    row = rows[row_key] = _new_row(group, key, **fields)
+                    first_day[row_key] = day
+                planned = _names((r.get("detail") or {}).get("交辦主管")) if group.endswith(("_assign", "_urgent")) else []
+                person = r.get("person") or ""
+                executors = [person] if person and person != UNASSIGNED else []
+                _add_cell(row, day, planned, executors, _journal_status(r))
+    out = list(rows.values())
+    for row in out:
+        # 第一個元素一律是分組順序，不同分組的排序鍵型別才不會互相比較
+        g = _GROUP_ORDER[row["group"]]
+        if row["group"] == "ihg":
+            row["_sort"] = (g, _natural_key(row["parent_no"]), _natural_key(row["child_no"]))
+        elif row["group"] in ("mall_fi", "hotel_di", "full_bi"):
+            row["_sort"] = (g, _natural_key(row["child_name"]))
+        else:
+            row["_sort"] = (g, first_day[row["key"]], _natural_key(row["child_no"] or row["child_name"]))
+    out.sort(key=lambda r: r["_sort"])
+    return out
+
+
+# ── 組合 ─────────────────────────────────────────────────────────────────────
+def compute_work_table(db: Session, y: int, m: int, today: _date) -> dict[str, Any]:
+    ndays = calendar.monthrange(y, m)[1]
+    days = []
+    for d in range(1, ndays + 1):
+        wd = _date(y, m, d).weekday()
+        days.append({"day": d, "weekday": WEEKDAYS[wd], "is_weekend": wd >= 5,
+                     "is_today": _date(y, m, d) == today})
+
+    rows: list[dict[str, Any]] = []
+    skipped: dict[str, int] = {}
+    for g in ("mall_pm", "full_bldg_pm", "hotel_pm"):
+        rows += _pm_rows(db, g, y, m, today, skipped)
+    rows += _journal_rows(db, y, m)
+    rows.sort(key=lambda r: (_GROUP_ORDER[r["group"]], r.pop("_sort", ())))
+
+    # 班表＋每人每天的執行件數；有執行紀錄但不在班表的人另列
+    people = _roster(db, y, m)
+    for row in rows:
+        venue_flag = HOTEL_FLAG if row["venue"] == "飯店" else MALL_FLAG
+        for day, cell in row["cells"].items():
+            for name in cell["executors"]:
+                p = people.get(name)
+                if p is None:
+                    p = people[name] = {"name": name, "venues": [], "in_roster": False, "cells": {}}
+                if not p["in_roster"] and venue_flag not in p["venues"]:
+                    p["venues"].append(venue_flag)
+                p["cells"].setdefault(day, {"shifts": [], "exec": 0})["exec"] += 1
+
+    roster = []
+    for p in people.values():
+        work_days = sum(1 for c in p["cells"].values() if any(s["working"] for s in c["shifts"]))
+        work_min = sum(s["minutes"] for c in p["cells"].values() for s in c["shifts"])
+        exec_total = sum(c["exec"] for c in p["cells"].values())
+        venues = sorted(p["venues"], key=lambda v: 0 if v == HOTEL_FLAG else 1)
+        roster.append({
+            "name": p["name"],
+            "venues": venues,
+            "in_roster": p["in_roster"],
+            "cells": {str(d): c for d, c in sorted(p["cells"].items())},
+            "work_days": work_days,
+            "work_minutes": work_min,
+            "exec_total": exec_total,
+        })
+    # 排序：在班表者在前；飯店→飯商→商場；再依姓名
+    vorder = {(HOTEL_FLAG,): 0, (HOTEL_FLAG, MALL_FLAG): 1, (MALL_FLAG,): 2}
+    roster.sort(key=lambda p: (not p["in_roster"], vorder.get(tuple(p["venues"]), 3), p["name"]))
+
+    groups = []
+    for g in GROUPS:
+        g_rows = [r for r in rows if r["group"] == g["key"]]
+        cells = [c for r in g_rows for c in r["cells"].values()]
+        groups.append({
+            **g,
+            "rows": len(g_rows),
+            "done": sum(1 for c in cells if c["status"] == "done"),
+            "open": sum(1 for c in cells if c["status"] == "open"),
+            "overdue": sum(1 for c in cells if c["status"] == "overdue"),
+            "not_this_month": skipped.get(g["key"], 0),
+        })
+
+    for r in rows:
+        r["cells"] = {str(d): c for d, c in sorted(r["cells"].items())}
+    return {
+        "month": f"{y:04d}-{m:02d}",
+        "today": today.isoformat(),
+        "days": days,
+        "roster": roster,
+        "groups": groups,
+        "rows": rows,
+    }
+
+
+# ── Excel 匯出（Samuel 的 Excel 版面）──────────────────────────────────────────
+def _cell_text(cell: dict[str, Any]) -> str:
+    lines = []
+    if cell.get("planned"):
+        lines.append("排：" + "、".join(cell["planned"]))
+    lines.append("執：" + ("、".join(cell["executors"]) if cell.get("executors") else "－"))
+    return "\n".join(lines)
+
+
+def build_work_table_xlsx(data: dict[str, Any]) -> bytes:
+    import openpyxl
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "排班執行表"
+    days = data["days"]
+    nd = len(days)
+    first_day_col = 8                       # H
+    tot_col = first_day_col + nd            # 出勤天數 / 已完成
+    tot2_col = tot_col + 1                  # 工時 / 未完成＋逾期
+
+    thin = Side(style="thin", color="D0D7E2")
+    border = Border(left=thin, right=thin, top=thin, bottom=thin)
+    head_fill = PatternFill("solid", fgColor="1B3A5C")
+    sec_fill = PatternFill("solid", fgColor="DCE6F2")
+    wkend_fill = PatternFill("solid", fgColor="F3F4F6")
+    status_fill = {
+        "done": PatternFill("solid", fgColor="D1FAE5"),
+        "open": PatternFill("solid", fgColor="FEF3C7"),
+        "overdue": PatternFill("solid", fgColor="FEE2E2"),
+    }
+    wrap_c = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    wrap_l = Alignment(horizontal="left", vertical="center", wrap_text=True)
+    white_b = Font(bold=True, color="FFFFFF")
+
+    y, m = data["month"].split("-")
+    ws.cell(row=1, column=1, value=f"排班執行表　{int(y)} 年 {int(m)} 月").font = Font(bold=True, size=14)
+    ws.cell(row=1, column=8, value=f"資料時間：{data.get('generated_at', '')}　狀態色：綠＝已完成、黃＝未完成、紅＝逾期").font = Font(color="6B7280")
+
+    def header(r: int, last_a: str, last_b: str) -> None:
+        heads = ["場域", "模組", "項目(母)", "母項", "項目(子)", "子項", "班表人員"]
+        for i, h in enumerate(heads, 1):
+            c = ws.cell(row=r, column=i, value=h)
+            c.fill, c.font, c.alignment, c.border = head_fill, white_b, wrap_c, border
+        for i, d in enumerate(days):
+            c = ws.cell(row=r, column=first_day_col + i, value=f"{d['day']}\n{d['weekday']}")
+            c.fill, c.font, c.alignment, c.border = head_fill, white_b, wrap_c, border
+        for col, txt in ((tot_col, last_a), (tot2_col, last_b)):
+            c = ws.cell(row=r, column=col, value=txt)
+            c.fill, c.font, c.alignment, c.border = head_fill, white_b, wrap_c, border
+        ws.row_dimensions[r].height = 30
+
+    def section(r: int, title: str) -> None:
+        c = ws.cell(row=r, column=1, value=title)
+        c.font = Font(bold=True, color="1B3A5C")
+        for col in range(1, tot2_col + 1):
+            ws.cell(row=r, column=col).fill = sec_fill
+
+    # ── 上半部：班表 ──
+    r = 3
+    section(r, "一、班表（飯店班表＋商場班表，同一人合併）")
+    r += 1
+    header(r, "出勤天數", "工時(h)")
+    r += 1
+    for p in data["roster"]:
+        venue_txt = "".join(f"【{v}】" for v in p["venues"])
+        vals = ["班表", "班表人員" if p["in_roster"] else "不在班表（有執行紀錄）", "", "", "", "",
+                f"{p['name']} {venue_txt}".strip()]
+        for i, v in enumerate(vals, 1):
+            c = ws.cell(row=r, column=i, value=xlsx_safe(v))
+            c.alignment, c.border = wrap_l, border
+        for i, d in enumerate(days):
+            cell = p["cells"].get(str(d["day"]))
+            txt = ""
+            if cell:
+                parts = [f"{s['venue']}{s['code']}" if len(p["venues"]) > 1 else s["code"] for s in cell["shifts"]]
+                txt = "\n".join(parts)
+                if cell.get("exec"):
+                    txt = (txt + "\n" if txt else "") + f"執{cell['exec']}"
+            c = ws.cell(row=r, column=first_day_col + i, value=xlsx_safe(txt) or None)
+            c.alignment, c.border = wrap_c, border
+            if cell and cell["shifts"]:
+                color = (cell["shifts"][0].get("color") or "").lstrip("#")
+                if re.fullmatch(r"[0-9A-Fa-f]{6}", color) and cell["shifts"][0]["working"]:
+                    c.fill = PatternFill("solid", fgColor=color.upper())
+                    c.font = Font(color="FFFFFF", bold=True)
+            elif d["is_weekend"]:
+                c.fill = wkend_fill
+        ws.cell(row=r, column=tot_col, value=p["work_days"]).border = border
+        ws.cell(row=r, column=tot2_col, value=round(p["work_minutes"] / 60, 1)).border = border
+        r += 1
+
+    # ── 下半部：子項×日 ──
+    r += 1
+    section(r, "二、工作子項（每格：排＝主管排定人員、執＝實際執行人員）")
+    r += 1
+    header(r, "已完成", "未完成／逾期")
+    r += 1
+    for row in data["rows"]:
+        cells = row["cells"]
+        people = []
+        for c in cells.values():
+            for n in c["executors"]:
+                if n not in people:
+                    people.append(n)
+        child_name = row["child_name"] + ("（未排定日期）" if row.get("unscheduled") else "")
+        vals = [row["venue"], row["module"], row["parent_no"], row["parent_name"],
+                row["child_no"], child_name, "、".join(people)]
+        for i, v in enumerate(vals, 1):
+            c = ws.cell(row=r, column=i, value=xlsx_safe(v) or None)
+            c.alignment, c.border = wrap_l, border
+        for i, d in enumerate(days):
+            cell = cells.get(str(d["day"]))
+            c = ws.cell(row=r, column=first_day_col + i, value=xlsx_safe(_cell_text(cell)) if cell else None)
+            c.alignment, c.border = wrap_c, border
+            if cell:
+                c.fill = status_fill.get(cell["status"], status_fill["open"])
+            elif d["is_weekend"]:
+                c.fill = wkend_fill
+        done = sum(1 for c in cells.values() if c["status"] == "done")
+        ws.cell(row=r, column=tot_col, value=done).border = border
+        ws.cell(row=r, column=tot2_col, value=len(cells) - done).border = border
+        r += 1
+
+    widths = {1: 6, 2: 14, 3: 8, 4: 20, 5: 8, 6: 32, 7: 18}
+    for col, w in widths.items():
+        ws.column_dimensions[get_column_letter(col)].width = w
+    for i in range(nd):
+        ws.column_dimensions[get_column_letter(first_day_col + i)].width = 9
+    ws.column_dimensions[get_column_letter(tot_col)].width = 9
+    ws.column_dimensions[get_column_letter(tot2_col)].width = 11
+    ws.freeze_panes = ws.cell(row=5, column=first_day_col)
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()

@@ -14,6 +14,7 @@
  *   4. 人員動態          與 exec-work-dashboard 同一個元件（StaffPathTab），兩邊功能完全相同；
  *                        另受 STAFF_PATH_ALLOWED_EMAILS 白名單限制
  *   5. 房間／設備履歷    輸入房號或選設備，看報修、IHG 保養、巡檢紀錄
+ *   ─  排班執行表        班表（飯＋商同人合併）＋工作子項×日（排定／執行），一個月；可匯出 Excel（2026-12-21 新增）
  *   6. 人員工作日誌      人員×日期（MM/DD）全月／區間工作，可篩人員（2026-11-06 新增，口徑同工作日誌 TAB）
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -30,6 +31,7 @@ import FloorIso from './FloorIso'
 import AlertsTab from './AlertsTab'
 import OverviewTab from './OverviewTab'
 import WorkOverviewTab from './WorkOverviewTab'
+import WorkTableTab from './WorkTableTab'
 import ControlCenterTab from './ControlCenterTab'
 import PersonJournalTab from './PersonJournalTab'
 import { AssetHistoryPanel, RepairDrawer, type AssetTarget } from './AssetHistory'
@@ -116,6 +118,7 @@ function renderTab(key: string, activeKey: string, getContainer?: () => HTMLElem
   switch (key) {
     case 'overview': return <OverviewTab getContainer={getContainer} />
     case 'work-overview': return <WorkOverviewTab />
+    case 'work-table': return <WorkTableTab />
     case 'control': return activeKey === 'control' ? <ControlCenterTab getContainer={getContainer} /> : null
     case 'dashboard': return <FloorBoard getContainer={getContainer} />
     case 'iso': return <FloorIso getContainer={getContainer} />
