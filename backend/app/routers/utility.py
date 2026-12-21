@@ -1849,8 +1849,9 @@ def _meter_sheet_data(db: Session, period: str) -> dict:
 
 @router.get("/calib-table", dependencies=[Depends(_need(*VIEW))])
 def calib_table(period: str = Query(...), db: Session = Depends(get_db)):
-    """度數校正表（唯讀）：版面依 202610抄錶ACB123；欄位在上，列為 使用度數／使用度數比／度數差／度數校正。
-    數字全部來自計算節點。2026-12-20 方案 A：泰市場六錶與 4AHR、4HARF 視為已是校正後（原值＝校正後）。"""
+    """度數校正表（唯讀）：版型依 202610抄錶ACB123；欄位在上，列為 使用度數／使用度數比／度數差／度數校正。
+    數字全部來自計算節點。方案 A：泰市場六錶與 4AHR、4HARF 視為已是校正後（原值＝校正後）。
+    欄位 kind：full＝四列全有；valueOnly＝只有 使用度數／度數校正（如 MOF、差異、CAM、商場／飯店總度數）。"""
     period = _period(period)
     nodes = S.run_calc(db, period)
     v = lambda k: None if nodes.get(k) is None else nodes[k].value  # noqa: E731
@@ -1865,65 +1866,62 @@ def calib_table(period: str = Query(...), db: Session = Depends(get_db)):
         return None if any(x is None for x in xs) else sum(xs)
 
     def grid(title, cols, total_raw, note=""):
-        """cols：[(key, 欄名, 原值, 校正後)]；列依 Excel：使用度數、使用度數比（÷ 加總原值）、度數差、度數校正。"""
+        """cols：[(key, 欄名, 原值, 校正後, kind)]，kind 預設 full。"""
+        cols = [c if len(c) == 5 else (*c, "full") for c in cols]
+        full = [c for c in cols if c[4] == "full"]
         rows = [
-            {"label": "使用度數", "kind": "num", "values": {k: r for k, _, r, _ in cols}},
-            {"label": "使用度數比", "kind": "pct", "values": {k: div(r, total_raw) for k, _, r, _ in cols}},
-            {"label": "度數差", "kind": "num", "values": {k: minus(c, r) for k, _, r, c in cols}},
-            {"label": "度數校正", "kind": "num", "values": {k: c for k, _, _, c in cols}},
+            {"label": "使用度數", "kind": "num", "values": {k: r for k, _, r, _, _ in cols}},
+            {"label": "使用度數比", "kind": "pct", "values": {k: div(r, total_raw) for k, _, r, _, _ in full}},
+            {"label": "度數差", "kind": "num", "values": {k: minus(c, r) for k, _, r, c, _ in full}},
+            {"label": "度數校正", "kind": "num", "values": {k: c for k, _, _, c, _ in cols}},
         ]
-        return {"title": title, "note": note, "columns": [{"key": k, "label": l} for k, l, _, _ in cols], "rows": rows}
+        if not full:
+            rows = [rows[0], rows[3]]
+        return {"title": title, "note": note, "columns": [{"key": k, "label": l} for k, l, _, _, _ in cols], "rows": rows}
 
-    def simple(title, cols, note=""):
-        """cols：[(key, 欄名, 原值, 校正後)]；列：原值、校正後、差異。"""
-        rows = [
-            {"label": "原值", "kind": "num", "values": {k: r for k, _, r, _ in cols}},
-            {"label": "校正後", "kind": "num", "values": {k: c for k, _, _, c in cols}},
-            {"label": "差異（校正後－原值）", "kind": "num", "values": {k: minus(c, r) for k, _, r, c in cols}},
-        ]
-        return {"title": title, "note": note, "columns": [{"key": k, "label": l} for k, l, _, _ in cols], "rows": rows}
+    # ① 全棟電錶＋全棟水錶（同版型：欄位在上）
+    elec = grid("全棟電錶", [
+        ("mof", "MOF（台電帳單）", v("bill.mof_kwh"), v("bill.kwh"), "valueOnly"),
+        ("ACB1", "商場錶 ACB1", v("usage.ACB1"), v("cal1.ACB1"), "valueOnly"),
+        ("CAM", "總空調 CAM", v("usage.CAM"), v("cal1.CAM"), "valueOnly"),
+        ("ACB3", "飯店錶 ACB3", v("usage.ACB3"), v("cal1.ACB3"), "valueOnly")], None)
+    water = grid("全棟水錶", [
+        ("bill", "台水帳單", None, v("w.bill_kwh"), "valueOnly"),
+        ("mall", "商場水錶", v("w.mall_raw"), v("w.mall_kwh"), "valueOnly"),
+        ("hotel", "飯店水錶（含泰市場）", v("w.hotel_raw"), v("w.hotel_cal"), "valueOnly"),
+        ("thai", "泰市場水錶", v("w.thai_raw"), v("w.thai_kwh"), "valueOnly"),
+        ("diff", "差異（帳單－商場－飯店）", v("w.diff"), None, "valueOnly")], None)
 
-    def summ(title, items, note=""):
-        """單欄摘要：items = [(列名, 數值)]。"""
-        return {"title": title, "note": note, "columns": [{"key": "value", "label": "數值"}],
-                "rows": [{"label": l, "kind": "num", "values": {"value": x}} for l, x in items]}
-
-    # ① 全棟電錶＋全棟水錶
-    elec = simple("全棟電錶", [("mof", "MOF 台電帳單", None, v("bill.kwh")),
-                             ("ACB1", "商場錶 ACB1", v("usage.ACB1"), v("cal1.ACB1")),
-                             ("CAM", "總空調 CAM", v("usage.CAM"), v("cal1.CAM")),
-                             ("ACB3", "飯店錶 ACB3", v("usage.ACB3"), v("cal1.ACB3"))])
-    water = simple("全棟水錶", [("bill", "台水帳單", None, v("w.bill_kwh")),
-                              ("mall", "商場水錶", v("w.mall_raw"), v("w.mall_kwh")),
-                              ("hotel", "飯店水錶（含泰市場）", v("w.hotel_raw"), v("w.hotel_cal")),
-                              ("thai", "泰市場水錶", v("w.thai_raw"), v("w.thai_kwh"))])
-    water_sum = summ("水錶差異", [("差異（帳單－商場－飯店）", v("w.diff"))])
-
-    # ② 總電錶 MOF（第一段）
+    # ② MOF（第一段）：ACB1、CAM、ACB3、加總、MOF、差異
     sum1_raw = add(v("usage.ACB1"), v("usage.CAM"), v("usage.ACB3"))
-    b1 = grid("總電錶 MOF（第一段校正）",
-              [("ACB1", "商場錶 ACB1", v("usage.ACB1"), v("cal1.ACB1")),
-               ("CAM", "總空調 CAM", v("usage.CAM"), v("cal1.CAM")),
-               ("ACB3", "飯店錶 ACB3", v("usage.ACB3"), v("cal1.ACB3")),
-               ("sum", "加總", sum1_raw, v("cal1.sum"))], sum1_raw)
-    s1 = summ("MOF 與差異", [("MOF 度數（台電帳單）", v("bill.mof_kwh")), ("差異（MOF－加總）", v("cal1.diff"))])
+    b1 = grid("總電錶 MOF（第一段校正）", [
+        ("ACB1", "商場錶 ACB1", v("usage.ACB1"), v("cal1.ACB1")),
+        ("CAM", "總空調 CAM", v("usage.CAM"), v("cal1.CAM")),
+        ("ACB3", "飯店錶 ACB3", v("usage.ACB3"), v("cal1.ACB3")),
+        ("sum", "加總", sum1_raw, v("cal1.sum")),
+        ("MOF", "MOF（台電）", v("bill.mof_kwh"), None, "valueOnly"),
+        ("diff", "差異（MOF－加總）", v("cal1.diff"), None, "valueOnly")], sum1_raw)
 
-    # ③ 飯店使用度數（第二段）
+    # ③ 飯店使用度數（第二段）：同 Excel 欄序
     thai_raw = v("cal2.thai_raw")
     resid_raw = minus(v("usage.ACB3"), thai_raw)
     resid_cal = minus(v("cal1.ACB3"), v("cal2.thai"))
-    six = [(c, lbl, v(f"usage.{c}"), v(f"usage.{c}")) for c, lbl in (
-        ("4HEPA", "4HEPA 內外場"), ("4HEPB", "4HEPB 外場"), ("4HERD", "4HERD 廚房內場"),
-        ("4HERE", "4HERE 廚房內外場"), ("B1HELD", "B1HELD 點心房"), ("THAI-EXT", "THAI-EXT 廚房另接"))]
-    b2 = grid("飯店使用度數（第二段校正）",
-              [("ACB3", "飯店大表 ACB3", v("usage.ACB3"), v("cal1.ACB3"))] + six
-              + [("M", "飯店－泰市場", resid_raw, resid_cal),
-                 ("N", "泰市場小計（六錶）", thai_raw, v("cal2.thai")),
-                 ("4AHR", "4AHR 玖尹宴會廳", v("usage.4AHR"), v("usage.4AHR")),
-                 ("4HARF", "4HARF 戶外花園", v("usage.4HARF"), v("usage.4HARF")),
-                 ("sum", "加總（ACB3＋4AHR＋4HARF）", v("cal2.base"), v("cal2.base"))],
-              v("cal2.base"), "泰市場六錶、4AHR、4HARF 已是校正後（方案 A），原值＝校正後")
-    s2 = summ("ACB3 校正", [("ACB3 校正差異（校正後 ACB3－加總）", v("cal2.diff"))])
+    b2 = grid("飯店使用度數（第二段校正）", [
+        ("ACB3", "飯店大表 ACB3", v("usage.ACB3"), v("cal1.ACB3")),
+        ("4HEPA", "4HEPA 內外場", v("usage.4HEPA"), v("usage.4HEPA")),
+        ("4HEPB", "4HEPB 外場", v("usage.4HEPB"), v("usage.4HEPB")),
+        ("4HERD", "4HERD 廚房內場", v("usage.4HERD"), v("usage.4HERD")),
+        ("4HERE", "4HERE 廚房內外場", v("usage.4HERE"), v("usage.4HERE")),
+        ("B1HELD", "B1HELD 點心房", v("usage.B1HELD"), v("usage.B1HELD")),
+        ("THAI-EXT", "泰市場另接 THAI-EXT", v("usage.THAI-EXT"), v("usage.THAI-EXT")),
+        ("4AHR", "4AHR 玖尹宴會廳", v("usage.4AHR"), v("usage.4AHR")),
+        ("4HARF", "4HARF 戶外花園", v("usage.4HARF"), v("usage.4HARF")),
+        ("M", "飯店－泰市場 使用度數", resid_raw, resid_cal),
+        ("N", "泰市場使用度數", thai_raw, v("cal2.thai")),
+        ("sum", "加總（ACB3＋4AHR＋4HARF）", v("cal2.base"), v("cal2.base")),
+        ("ACB3度數", "ACB3 度數", v("usage.ACB3"), v("cal1.ACB3"), "valueOnly"),
+        ("diff", "差異", v("cal2.diff"), None, "valueOnly")],
+        v("cal2.base"), "泰市場六錶、4AHR、4HARF 已是校正後（方案 A），原值＝校正後")
 
     # ④ 總空調 CAM（第三段）
     acmp2_raw = v("usage.ACMP2")
@@ -1933,47 +1931,45 @@ def calib_table(period: str = Query(...), db: Session = Depends(get_db)):
     if acmp2_cal is None:
         acmp2_cal = add(v("cal3.ACMP2_THAI"), v("cal3.ACMP2_HOTEL"))
     sum3_raw = add(v("usage.ACMP1"), v("usage.01L01"), v("usage.03L01"), acmp2_raw)
-    b3 = grid("總空調 CAM（第三段校正）",
-              [("ACMP1", "商場空調 ACMP1", v("usage.ACMP1"), v("cal3.ACMP1")),
-               ("01L01", "商場 1F 水洗機 01L01", v("usage.01L01"), v("cal3.01L01")),
-               ("03L01", "商場 3F 靜電機 03L01", v("usage.03L01"), v("cal3.03L01")),
-               ("ACMP2", "飯店空調 ACMP2（全）", acmp2_raw, acmp2_cal),
-               ("T10", "泰市場 ×10%", raw10, v("cal3.ACMP2_THAI")),
-               ("H90", "飯店 ×90%", raw90, v("cal3.ACMP2_HOTEL")),
-               ("sum", "加總（ACMP1＋01L01＋03L01＋ACMP2）", sum3_raw, v("cal3.sum"))], sum3_raw)
-    s3 = summ("CAM 差異", [("CAM 度數（校正後）", v("cal1.CAM")), ("差異（CAM－加總）", v("cal3.diff"))])
+    b3 = grid("總空調 CAM（第三段校正）", [
+        ("ACMP1", "商場空調 ACMP1", v("usage.ACMP1"), v("cal3.ACMP1")),
+        ("01L01", "商場 1F 水洗機 01L01", v("usage.01L01"), v("cal3.01L01")),
+        ("03L01", "商場 3F 靜電機 03L01", v("usage.03L01"), v("cal3.03L01")),
+        ("ACMP2", "飯店空調 ACMP2", acmp2_raw, acmp2_cal),
+        ("T10", "泰市場 ×10%", raw10, v("cal3.ACMP2_THAI")),
+        ("H90", "飯店 ×90%", raw90, v("cal3.ACMP2_HOTEL")),
+        ("sum", "加總", sum3_raw, v("cal3.sum")),
+        ("CAM", "CAM 度數", v("usage.CAM"), v("cal1.CAM"), "valueOnly"),
+        ("diff", "差異（CAM－加總）", v("cal3.diff"), None, "valueOnly")], sum3_raw)
 
-    # ⑤ 商場與飯店總度數（分攤）
+    # ⑤ 商場與飯店總度數（分攤）：同 Excel 第 48～49 列
     pub = v("pub.total")
     pub65 = None if pub is None else pub * 0.65
     mall_raw = add(v("usage.ACB1"), None if pub65 is None else -pub65, v("usage.ACMP1"), v("usage.01L01"),
                    v("usage.03L01"), thai_raw, raw10)
-    mall = simple("商場總度數（分攤）", [
-        ("ACB1", "商場錶 ACB1", v("usage.ACB1"), v("cal1.ACB1")),
-        ("pub", "扣：公共用電（飯店 65%）", None if pub65 is None else -pub65, None if pub65 is None else -pub65),
-        ("ACMP1", "商場空調 ACMP1", v("usage.ACMP1"), v("cal3.ACMP1")),
-        ("01L01", "商場 1F 水洗機 01L01", v("usage.01L01"), v("cal3.01L01")),
-        ("03L01", "商場 3F 靜電機 03L01", v("usage.03L01"), v("cal3.03L01")),
-        ("thai", "泰市場使用度數", thai_raw, v("cal2.thai")),
-        ("T10", "泰市場空調 ×10%", raw10, v("cal3.ACMP2_THAI")),
-        ("sum", "商場總度數", mall_raw, v("f3.mall"))])
+    mall = grid("商場總度數（分攤）", [
+        ("ACB1", "ACB1 度數", v("usage.ACB1"), v("cal1.ACB1"), "valueOnly"),
+        ("pub", "公共用電（扣除飯店 65%）", None if pub65 is None else -pub65, None if pub65 is None else -pub65, "valueOnly"),
+        ("ACMP1", "ACMP1", v("usage.ACMP1"), v("cal3.ACMP1"), "valueOnly"),
+        ("01L01", "01L01", v("usage.01L01"), v("cal3.01L01"), "valueOnly"),
+        ("03L01", "03L01", v("usage.03L01"), v("cal3.03L01"), "valueOnly"),
+        ("thai", "泰市場使用度數", thai_raw, v("cal2.thai"), "valueOnly"),
+        ("T10", "泰市場空調 ACMP2×10%", raw10, v("cal3.ACMP2_THAI"), "valueOnly"),
+        ("sum", "商場總度數", mall_raw, v("f3.mall"), "valueOnly")], None)
     hotel_raw = add(v("usage.ACB3"), pub65, None if thai_raw is None else -thai_raw, raw90)
-    hotel = simple("飯店總度數（分攤）", [
-        ("ACB3", "飯店錶 ACB3", v("usage.ACB3"), v("cal1.ACB3")),
-        ("pub", "加：公共用電（飯店 65%）", pub65, pub65),
-        ("thai", "扣：泰市場使用度數", None if thai_raw is None else -thai_raw, None if v("cal2.thai") is None else -v("cal2.thai")),
-        ("H90", "飯店空調 ×90%", raw90, v("cal3.ACMP2_HOTEL")),
-        ("sum", "飯店總度數", hotel_raw, v("f3.hotel"))])
-    s4 = summ("合計與 MOF 比對", [
-        ("商場＋飯店", v("f3.total")), ("MOF 度數（台電帳單）", v("bill.kwh")),
-        ("差額（MOF－商場－飯店）", minus(v("bill.kwh"), v("f3.total")))])
+    hotel = grid("飯店總度數（分攤）", [
+        ("ACB3", "ACB3 度數", v("usage.ACB3"), v("cal1.ACB3"), "valueOnly"),
+        ("pub", "公共用電（飯店 65%）", pub65, pub65, "valueOnly"),
+        ("thai", "泰市場度數扣除", None if thai_raw is None else -thai_raw, None if v("cal2.thai") is None else -v("cal2.thai"), "valueOnly"),
+        ("H90", "飯店空調 ACMP2×90%", raw90, v("cal3.ACMP2_HOTEL"), "valueOnly"),
+        ("sum", "飯店總度數", hotel_raw, v("f3.hotel"), "valueOnly")], None)
 
     return {"period": period, "screens": [
-        {"title": "① 全棟電錶＋全棟水錶", "sections": [elec, water, water_sum]},
-        {"title": "② 總電錶 MOF（第一段）", "sections": [b1, s1]},
-        {"title": "③ 飯店使用度數（第二段）", "sections": [b2, s2]},
-        {"title": "④ 總空調 CAM（第三段）", "sections": [b3, s3]},
-        {"title": "⑤ 商場與飯店總度數（分攤）", "sections": [mall, hotel, s4]},
+        {"title": "① 全棟電錶＋全棟水錶", "sections": [elec, water]},
+        {"title": "② 總電錶 MOF（第一段）", "sections": [b1]},
+        {"title": "③ 飯店使用度數（第二段）", "sections": [b2]},
+        {"title": "④ 總空調 CAM（第三段）", "sections": [b3]},
+        {"title": "⑤ 商場與飯店總度數（分攤）", "sections": [mall, hotel]},
     ]}
 
 
