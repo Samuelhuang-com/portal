@@ -8,11 +8,20 @@
  *          排定人員：週期保養取 Ragic 36／35／33 主管排定（pm_plan_item），交辦／緊急取交辦主管，其餘留空。
  * 資料來源：GET /war-room/work-table?month=YYYY-MM（後端 5 分鐘快取；重新整理會重新計算）
  * 匯出：GET /war-room/work-table/export?month=YYYY-MM
+ *
+ * 2026-12-21 二版（Samuel）：子項編號用各模組自己的「項目(子)」；點日期格開工作日誌同款明細 Drawer
+ * （JournalRowDrawer，標題列保留 Ragic 連結）；「模組」欄前加五大類圖示；本 TAB 可單獨全螢幕。
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { Alert, Button, Card, DatePicker, Empty, Input, Segmented, Select, Space, Spin, Table, Tag, Tooltip, Typography, message } from 'antd'
-import { DownloadOutlined, ReloadOutlined } from '@ant-design/icons'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Alert, Button, Card, ConfigProvider, DatePicker, Empty, Input, Segmented, Select, Space, Spin, Table, Tag, Tooltip, Typography, message } from 'antd'
+import {
+  DownloadOutlined, FullscreenExitOutlined, FullscreenOutlined, ReloadOutlined,
+  SafetyCertificateOutlined, SettingOutlined, SolutionOutlined, ThunderboltOutlined, ToolOutlined,
+} from '@ant-design/icons'
 import dayjs, { type Dayjs } from 'dayjs'
+
+import JournalRowDrawer from '@/components/WorkJournal/JournalRowDrawer'
+import { CATEGORY_COLOR, fetchWorkJournalDaily, type JournalRow, type WorkJournalDaily } from '@/api/workJournal'
 
 import {
   downloadWarRoomWorkTable, fetchWarRoomWorkTable,
@@ -31,6 +40,33 @@ const DAY_W_ROSTER = 46
 const DAY_W_ITEM = 96
 
 type VenueFilter = '全部' | '飯店' | '商場'
+
+/** 工作日誌五大類圖示（「模組」欄前，顏色同工作日誌 CATEGORY_COLOR） */
+const CATEGORY_ICON: Record<string, React.ReactNode> = {
+  現場報修: <ToolOutlined />,
+  上級交辦: <SolutionOutlined />,
+  緊急事件: <ThunderboltOutlined />,
+  例行維護: <SettingOutlined />,
+  每日巡檢: <SafetyCertificateOutlined />,
+}
+
+function CategoryIcon({ category }: { category: string }) {
+  const icon = CATEGORY_ICON[category]
+  if (!icon) return null
+  return (
+    <Tooltip title={category}>
+      <span style={{ color: CATEGORY_COLOR[category as keyof typeof CATEGORY_COLOR], fontSize: 14, marginInlineEnd: 6 }}>{icon}</span>
+    </Tooltip>
+  )
+}
+
+/** 點格子要開的明細：當日工作日誌中符合的幾筆（同一格可能多筆，例如同日兩場巡檢） */
+interface CellPick {
+  row: WtRow
+  day: number
+  candidates: JournalRow[]
+  current: JournalRow
+}
 
 function VenueTags({ venues }: { venues: string[] }) {
   return (
@@ -75,7 +111,7 @@ function ItemCell({ cell }: { cell?: WtCell }) {
     <Tooltip title={<span style={{ whiteSpace: 'pre-line' }}>{`${st.label}\n排：${planned || '（無排定欄位）'}\n執：${execs}`}</span>}>
       <div style={{
         background: st.bg, borderLeft: `3px solid ${st.border}`, borderRadius: 3, padding: '1px 4px',
-        fontSize: 11, lineHeight: '15px', overflow: 'hidden',
+        fontSize: 11, lineHeight: '15px', overflow: 'hidden', cursor: 'pointer',
       }}>
         {planned && <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: '#374151' }}>排：{planned}</div>}
         <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: '#111827' }}>執：{execs}</div>
@@ -84,7 +120,7 @@ function ItemCell({ cell }: { cell?: WtCell }) {
   )
 }
 
-export default function WorkTableTab() {
+export default function WorkTableTab({ getContainer: parentContainer }: { getContainer?: () => HTMLElement } = {}) {
   const [month, setMonth] = useState<Dayjs>(dayjs())
   const [data, setData] = useState<WtWorkTable | null>(null)
   const [loading, setLoading] = useState(false)
@@ -93,6 +129,58 @@ export default function WorkTableTab() {
   const [venue, setVenue] = useState<VenueFilter>('全部')
   const [groups, setGroups] = useState<string[]>([])
   const [keyword, setKeyword] = useState('')
+  const [pick, setPick] = useState<CellPick | null>(null)
+  const [cellLoading, setCellLoading] = useState(false)
+  const dailyCache = useRef<Map<string, WorkJournalDaily>>(new Map())
+
+  // 本 TAB 全螢幕（Drawer／彈出層掛在全螢幕元素內才看得到）
+  const rootRef = useRef<HTMLDivElement>(null)
+  const [isFs, setIsFs] = useState(false)
+  useEffect(() => {
+    const on = () => setIsFs(!!rootRef.current && document.fullscreenElement === rootRef.current)
+    document.addEventListener('fullscreenchange', on)
+    return () => document.removeEventListener('fullscreenchange', on)
+  }, [])
+  const toggleFs = () => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined)
+    else rootRef.current?.requestFullscreen().catch(() => undefined)
+  }
+  const fsContainer = useCallback(() => rootRef.current ?? document.body, [])
+  const getContainer = isFs ? fsContainer : parentContainer
+
+  // 月份換了，當日工作日誌快取作廢
+  useEffect(() => { dailyCache.current.clear() }, [month])
+
+  const openCell = async (r: WtRow, day: number) => {
+    const cell = r.cells[String(day)]
+    if (!cell) return
+    const key = `${month.format('YYYY-MM')}-${day}`
+    setCellLoading(true)
+    try {
+      let daily = dailyCache.current.get(key)
+      if (!daily) {
+        daily = await fetchWorkJournalDaily(month.year(), month.month() + 1, day)
+        dailyCache.current.set(key, daily)
+      }
+      const ids = new Set(cell.ids ?? [])
+      const seen = new Set<string>()
+      const found: JournalRow[] = []
+      daily.persons.forEach(p => p.rows.forEach(x => {
+        if (x.source !== r.source || !ids.has(x.ragic_id) || seen.has(x.ragic_id)) return
+        seen.add(x.ragic_id)
+        found.push(x)
+      }))
+      if (!found.length) {
+        message.info('當日工作日誌找不到這筆明細')
+        return
+      }
+      setPick({ row: r, day, candidates: found, current: found[0] })
+    } catch {
+      message.error('明細載入失敗')
+    } finally {
+      setCellLoading(false)
+    }
+  }
 
   const load = useCallback((refresh = false) => {
     setLoading(true)
@@ -162,8 +250,13 @@ export default function WorkTableTab() {
 
   const itemColumns = useMemo(() => [
     { title: '場域', dataIndex: 'venue', key: 'venue', fixed: 'left' as const, width: 52 },
-    { title: '模組', dataIndex: 'module', key: 'module', fixed: 'left' as const, width: 110,
-      render: (v: string) => <Text style={{ fontSize: 12 }}>{v}</Text> },
+    { title: '模組', dataIndex: 'module', key: 'module', fixed: 'left' as const, width: 130,
+      render: (v: string, r: WtRow) => (
+        <span style={{ display: 'inline-flex', alignItems: 'center' }}>
+          <CategoryIcon category={r.category} />
+          <Text style={{ fontSize: 12 }}>{v}</Text>
+        </span>
+      ) },
     { title: '母項', key: 'parent', fixed: 'left' as const, width: 150,
       render: (_: unknown, r: WtRow) => (
         <Text style={{ fontSize: 12 }} ellipsis={{ tooltip: `${r.parent_no} ${r.parent_name}`.trim() }}>
@@ -186,7 +279,10 @@ export default function WorkTableTab() {
     ...days.map(d => ({
       title: <div style={{ textAlign: 'center', lineHeight: '14px', color: d.is_weekend ? '#dc2626' : undefined }}>{d.day}<br /><span style={{ fontSize: 11 }}>{d.weekday}</span></div>,
       key: `d${d.day}`, width: DAY_W_ITEM,
-      onCell: () => ({ style: { padding: 2, background: d.is_today ? '#eff6ff' : d.is_weekend ? '#f9fafb' : undefined } }),
+      onCell: (r: WtRow) => ({
+        style: { padding: 2, background: d.is_today ? '#eff6ff' : d.is_weekend ? '#f9fafb' : undefined },
+        onClick: () => { if (r.cells[String(d.day)]) openCell(r, d.day) },
+      }),
       render: (_: unknown, r: WtRow) => <ItemCell cell={r.cells[String(d.day)]} />,
     })),
     { title: '完成', key: 'done', fixed: 'right' as const, width: 56, align: 'right' as const,
@@ -198,12 +294,35 @@ export default function WorkTableTab() {
         const open = cells.filter(c => c.status === 'open').length
         return <>{open}{over > 0 && <Text type="danger">（逾{over}）</Text>}</>
       } },
-  ], [days])
+  ], [days, month])
 
   const rosterWidth = 150 + days.length * DAY_W_ROSTER + 210
-  const itemWidth = 532 + days.length * DAY_W_ITEM + 120
+  const itemWidth = 552 + days.length * DAY_W_ITEM + 120
+  const tableY = isFs ? 'calc(100vh - 360px)' : 640
+
+  const pickCell = pick ? pick.row.cells[String(pick.day)] : undefined
+  const drawerExtra = pick ? [
+    { label: '排班執行表', value: `${month.format('YYYY/MM')}/${String(pick.day).padStart(2, '0')}　${pick.row.venue}｜${pick.row.module}` },
+    { label: '排定人員', value: pickCell?.planned.join('、') || '—' },
+    { label: '執行人員', value: pickCell?.executors.join('、') || '—' },
+    ...(pick.candidates.length > 1 ? [{
+      label: `同格紀錄（${pick.candidates.length}）`,
+      value: (
+        <Space size={4} wrap>
+          {pick.candidates.map(c => (
+            <Button key={c.ragic_id} size="small" type={c === pick.current ? 'primary' : 'default'}
+                    onClick={() => setPick({ ...pick, current: c })}>
+              {c.task || c.ragic_id}
+            </Button>
+          ))}
+        </Space>
+      ),
+    }] : []),
+  ] : undefined
 
   return (
+    <div ref={rootRef} style={isFs ? { background: '#f0f4f8', height: '100vh', overflowY: 'auto', padding: 16 } : undefined}>
+    <ConfigProvider getPopupContainer={getContainer}>
     <Space direction="vertical" style={{ width: '100%' }} size={12}>
       <Card size="small">
         <Space wrap size={12} style={{ width: '100%', justifyContent: 'space-between' }}>
@@ -224,6 +343,9 @@ export default function WorkTableTab() {
             {data?.generated_at && <Text type="secondary" style={{ fontSize: 12 }}>資料時間 {data.generated_at}</Text>}
             <Button icon={<ReloadOutlined />} onClick={() => load(true)} loading={loading}>重新整理</Button>
             <Button type="primary" icon={<DownloadOutlined />} onClick={onExport} loading={exporting}>匯出 Excel</Button>
+            <Button icon={isFs ? <FullscreenExitOutlined /> : <FullscreenOutlined />} onClick={toggleFs}>
+              {isFs ? '離開全螢幕' : '全螢幕'}
+            </Button>
           </Space>
         </Space>
         <Space wrap size={12} style={{ marginTop: 8 }}>
@@ -233,8 +355,11 @@ export default function WorkTableTab() {
               <Text style={{ fontSize: 12 }}>{STATUS_STYLE[k].label}</Text>
             </Space>
           ))}
+          {Object.keys(CATEGORY_ICON).map(c => (
+            <Space key={c} size={2}><CategoryIcon category={c} /><Text style={{ fontSize: 12 }}>{c}</Text></Space>
+          ))}
           <Text type="secondary" style={{ fontSize: 12 }}>
-            排＝主管排定人員（週期保養取 Ragic 主管排定表、交辦／緊急取交辦主管，其餘沒有排定欄位）；執＝實際執行人員（同工作日誌口徑）；週期保養排定日期不在本月的子項不列出
+            點日期格可看明細；排＝主管排定人員（週期保養取 Ragic 主管排定表、交辦／緊急取交辦主管，其餘沒有排定欄位）；執＝實際執行人員（同工作日誌口徑）；週期保養排定日期不在本月的子項不列出
           </Text>
         </Space>
       </Card>
@@ -261,13 +386,21 @@ export default function WorkTableTab() {
               ))}</Space>}>
           {rows.length ? (
             <Table<WtRow>
-              size="small" bordered rowKey="key" pagination={false} virtual
+              size="small" bordered rowKey="key" pagination={false} virtual loading={cellLoading}
               columns={itemColumns} dataSource={rows}
-              scroll={{ x: itemWidth, y: 640 }}
+              scroll={{ x: itemWidth, y: tableY }}
             />
           ) : <Empty description={data ? '沒有符合條件的工作' : ''} />}
         </Card>
       </Spin>
     </Space>
+    <JournalRowDrawer
+      row={pick?.current ?? null}
+      onClose={() => setPick(null)}
+      extra={drawerExtra}
+      getContainer={getContainer}
+    />
+    </ConfigProvider>
+    </div>
   )
 }

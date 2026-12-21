@@ -428,6 +428,7 @@ export interface WtCell {
   planned:   string[]
   executors: string[]
   status:    WtStatus
+  ids:       string[]   // 該格對應的 Ragic 記錄 ID（點格子開工作日誌 Drawer 用）
 }
 
 export interface WtRow {
@@ -435,6 +436,8 @@ export interface WtRow {
   group:         string
   venue:         string   // 飯店 / 商場
   module:        string
+  category:      string   // 工作日誌五大類：現場報修／上級交辦／緊急事件／例行維護／每日巡檢
+  source:        string   // 工作日誌來源 key（dazhi / luqun / hotel_pm / other_tasks …）
   parent_no:     string
   parent_name:   string
   child_no:      string
@@ -449,6 +452,7 @@ export interface WtRow {
 export interface WtGroup {
   key: string; venue: string; label: string
   rows: number; done: number; open: number; overdue: number
+  not_this_month?: number
 }
 
 export interface WtWorkTable {

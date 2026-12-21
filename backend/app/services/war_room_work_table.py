@@ -76,6 +76,15 @@ GROUPS: list[dict[str, str]] = [
     {"key": "hotel_urgent", "venue": "飯店", "label": "緊急事件"},
 ]
 _GROUP_BY_KEY = {g["key"]: g for g in GROUPS}
+
+# 分組 → 工作日誌五大類（前端「模組」欄前的圖示）
+GROUP_CATEGORY = {
+    "mall_pm": "例行維護", "full_bldg_pm": "例行維護", "hotel_pm": "例行維護", "ihg": "例行維護",
+    "mall_fi": "每日巡檢", "full_bi": "每日巡檢", "hotel_di": "每日巡檢",
+    "luqun": "現場報修", "dazhi": "現場報修",
+    "mall_assign": "上級交辦", "hotel_assign": "上級交辦",
+    "mall_urgent": "緊急事件", "hotel_urgent": "緊急事件",
+}
 _GROUP_ORDER = {g["key"]: i for i, g in enumerate(GROUPS)}
 
 STATUS_LABEL = {"done": "已完成", "open": "未完成", "overdue": "逾期"}
@@ -128,6 +137,8 @@ def _new_row(group: str, key: str, **kw: Any) -> dict[str, Any]:
         "group": group,
         "venue": g["venue"],
         "module": g["label"],
+        "category": GROUP_CATEGORY.get(group, ""),
+        "source": group,
         "parent_no": "",
         "parent_name": "",
         "child_no": "",
@@ -140,10 +151,13 @@ def _new_row(group: str, key: str, **kw: Any) -> dict[str, Any]:
     return row
 
 
-def _add_cell(row: dict[str, Any], day: int, planned: list[str], executors: list[str], status: str) -> None:
+def _add_cell(row: dict[str, Any], day: int, planned: list[str], executors: list[str], status: str,
+              ragic_id: str = "") -> None:
     cell = row["cells"].get(day)
     if cell is None:
-        cell = row["cells"][day] = {"planned": [], "executors": [], "status": status}
+        cell = row["cells"][day] = {"planned": [], "executors": [], "status": status, "ids": []}
+    if ragic_id and ragic_id not in cell["ids"]:
+        cell["ids"].append(ragic_id)   # 點格子開 Drawer：用工作日誌當日資料找這幾筆
     for p in planned:
         if p not in cell["planned"]:
             cell["planned"].append(p)
@@ -285,13 +299,14 @@ def _pm_rows(db: Session, group: str, y: int, m: int, today: _date,
             group, it.ragic_id,
             parent_no=pno,
             parent_name=pname,
-            child_no=str(it.seq_no) if it.seq_no else "",
+            # 子項編號用各模組自己的「項目(子)」（如 5.1）；舊資料沒有才退回項次
+            child_no=(getattr(it, "child_no", None) or "").strip() or (str(it.seq_no) if it.seq_no else ""),
             child_name=child or "(無說明)",
             ragic_url=wj._ragic_url(path, it.ragic_id) if path else "",
             journal_no=nos[0] if nos else "",
             unscheduled=day is None,
         )
-        row["_sort"] = (nos[0] if nos else "", _natural_key(pno), it.seq_no or 0)
+        row["_sort"] = (nos[0] if nos else "", _natural_key(pno), _natural_key(row["child_no"]), it.seq_no or 0)
         if day:
             if it.is_completed:
                 status = "done"
@@ -299,7 +314,7 @@ def _pm_rows(db: Session, group: str, y: int, m: int, today: _date,
                 status = "overdue"
             else:
                 status = "open"
-            _add_cell(row, day, planned, _names(it.executor_name), status)
+            _add_cell(row, day, planned, _names(it.executor_name), status, it.ragic_id)
         else:
             row["planned_only"] = planned   # 沒有排定日期：排定人員只放在列上
         rows.append(row)
@@ -367,11 +382,12 @@ def _journal_rows(db: Session, y: int, m: int) -> list[dict[str, Any]]:
                 row = rows.get(row_key)
                 if row is None:
                     row = rows[row_key] = _new_row(group, key, **fields)
+                    row["source"] = r.get("source") or group
                     first_day[row_key] = day
                 planned = _names((r.get("detail") or {}).get("交辦主管")) if group.endswith(("_assign", "_urgent")) else []
                 person = r.get("person") or ""
                 executors = [person] if person and person != UNASSIGNED else []
-                _add_cell(row, day, planned, executors, _journal_status(r))
+                _add_cell(row, day, planned, executors, _journal_status(r), r.get("ragic_id") or "")
     out = list(rows.values())
     for row in out:
         # 第一個元素一律是分組順序，不同分組的排序鍵型別才不會互相比較
