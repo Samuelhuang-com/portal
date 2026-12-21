@@ -87,6 +87,13 @@ GROUP_CATEGORY = {
 }
 _GROUP_ORDER = {g["key"]: i for i, g in enumerate(GROUPS)}
 
+# 小計口徑：巡檢以「次」計（每天每張巡檢表＝一次），其餘以列（子項／案件）計
+_COUNT_BY_CELL = {"mall_fi", "full_bi", "hotel_di"}
+# 有「排定人員」可比對的模組（週期保養＝Ragic 排定人員、交辦／緊急＝交辦主管）；其餘預排數顯示「—」
+_HAS_PLAN = {"mall_pm", "full_bldg_pm", "hotel_pm", "mall_assign", "mall_urgent", "hotel_assign", "hotel_urgent"}
+_UNIT = {"mall_fi": "次", "full_bi": "次", "hotel_di": "次",
+         "mall_pm": "項", "full_bldg_pm": "項", "hotel_pm": "項", "ihg": "間"}
+
 STATUS_LABEL = {"done": "已完成", "open": "未完成", "overdue": "逾期"}
 
 # 週期保養：(批次 model, 子項 model, 主管排定 Sheet 編號)
@@ -413,6 +420,56 @@ def _journal_rows(db: Session, y: int, m: int) -> list[dict[str, Any]]:
     return out
 
 
+# ── 模組小計（整月）──────────────────────────────────────────────────────────
+def _row_status(row: dict[str, Any]) -> str:
+    """一列的整月狀態：取最後一天那格（案件以最新狀態為準；週期保養各格相同）。"""
+    if not row["cells"]:
+        return "open"
+    return row["cells"][max(row["cells"])]["status"]
+
+
+def _group_summary(g: dict[str, str], g_rows: list[dict[str, Any]], not_this_month: int,
+                   work_min: int) -> dict[str, Any]:
+    key = g["key"]
+    if key in _COUNT_BY_CELL:
+        statuses = [c["status"] for r in g_rows for c in r["cells"].values()]
+    else:
+        statuses = [_row_status(r) for r in g_rows]
+    items = len(statuses)
+    done = statuses.count("done")
+    overdue = statuses.count("overdue")
+    planned: Optional[int] = None
+    mismatch: Optional[int] = None
+    if key in _HAS_PLAN:
+        planned = mismatch = 0
+        for r in g_rows:
+            plan = set(r.get("planned_only") or [])
+            execs: set[str] = set()
+            for c in r["cells"].values():
+                plan.update(c["planned"])
+                execs.update(c["executors"])
+            if plan:
+                planned += 1
+                if execs and not (plan & execs):
+                    mismatch += 1   # 排定的人一個都沒有實際執行
+    return {
+        **g,
+        "category": GROUP_CATEGORY.get(key, ""),
+        "unit": _UNIT.get(key, "件"),
+        "rows": len(g_rows),
+        "items": items,
+        "done": done,
+        "open": items - done - overdue,
+        "overdue": overdue,
+        "planned": planned,
+        "mismatch": mismatch,
+        "unscheduled": sum(1 for r in g_rows if r.get("unscheduled")),
+        "rate": round(done / items * 100, 1) if items else 0.0,
+        "work_min": work_min,
+        "not_this_month": not_this_month,
+    }
+
+
 # ── 組合 ─────────────────────────────────────────────────────────────────────
 def compute_work_table(db: Session, y: int, m: int, today: _date) -> dict[str, Any]:
     ndays = calendar.monthrange(y, m)[1]
@@ -431,10 +488,18 @@ def compute_work_table(db: Session, y: int, m: int, today: _date) -> dict[str, A
 
     # 每人每天的工時（分鐘）：取工作日誌（_build_daily）各列 work_min 加總，只計具名人員
     daily_min: dict[tuple[str, int], int] = defaultdict(int)
+    group_min: dict[str, int] = defaultdict(int)   # 各模組整月工時（同一份工作日誌）
     for d in range(1, ndays + 1):
         for pdata in wj._build_daily(db, y, m, d, person_scope="named")["persons"]:
             for r in pdata["rows"]:
-                daily_min[(pdata["person"], d)] += r.get("work_min") or 0
+                mins = r.get("work_min") or 0
+                daily_min[(pdata["person"], d)] += mins
+                if r.get("source") in _PM_SOURCES:
+                    group_min[r["source"]] += mins
+                else:
+                    tgt = _journal_target(r)
+                    if tgt is not None:
+                        group_min[tgt[0]] += mins
 
     # 班表＋每人每天的執行件數；有執行紀錄但不在班表的人另列
     people = _roster(db, y, m)
@@ -475,18 +540,9 @@ def compute_work_table(db: Session, y: int, m: int, today: _date) -> dict[str, A
     vorder = {(HOTEL_FLAG,): 0, (HOTEL_FLAG, MALL_FLAG): 1, (MALL_FLAG,): 2}
     roster.sort(key=lambda p: (not p["in_roster"], vorder.get(tuple(p["venues"]), 3), p["name"]))
 
-    groups = []
-    for g in GROUPS:
-        g_rows = [r for r in rows if r["group"] == g["key"]]
-        cells = [c for r in g_rows for c in r["cells"].values()]
-        groups.append({
-            **g,
-            "rows": len(g_rows),
-            "done": sum(1 for c in cells if c["status"] == "done"),
-            "open": sum(1 for c in cells if c["status"] == "open"),
-            "overdue": sum(1 for c in cells if c["status"] == "overdue"),
-            "not_this_month": skipped.get(g["key"], 0),
-        })
+    groups = [_group_summary(g, [r for r in rows if r["group"] == g["key"]],
+                             skipped.get(g["key"], 0), group_min.get(g["key"], 0))
+              for g in GROUPS]
 
     for r in rows:
         r["cells"] = {str(d): c for d, c in sorted(r["cells"].items())}
@@ -507,6 +563,18 @@ def _cell_text(cell: dict[str, Any]) -> str:
         lines.append("排：" + "、".join(cell["planned"]))
     lines.append("執：" + ("、".join(cell["executors"]) if cell.get("executors") else "－"))
     return "\n".join(lines)
+
+
+def _summary_text(g: dict[str, Any]) -> str:
+    unit = g.get("unit", "件")
+    parts = [f"小計：工項 {g['items']:,} {unit}", f"已完成 {g['done']:,}",
+             f"預排 {'—' if g.get('planned') is None else format(g['planned'], ',')}",
+             f"完成率 {g['rate']:.0f}%"]
+    if g.get("overdue"):
+        parts.append(f"逾期 {g['overdue']:,}")
+    if g.get("work_min"):
+        parts.append(f"工時 {g['work_min']:,} 分")
+    return "｜".join(parts)
 
 
 def build_work_table_xlsx(data: dict[str, Any]) -> bytes:
@@ -600,9 +668,25 @@ def build_work_table_xlsx(data: dict[str, Any]) -> bytes:
     r += 1
     section(r, "二、工作子項（每格：排＝主管排定人員、執＝實際執行人員）")
     r += 1
-    header(r, "已完成", "未完成／逾期")
+    header(r, "", "")
     r += 1
+    sub_fill = PatternFill("solid", fgColor="EEF2FF")
+    summary = {g["key"]: g for g in data["groups"]}
+    last_group = None
     for row in data["rows"]:
+        if row["group"] != last_group:
+            # 模組小計列（整月）：放在每個模組的第一列之前
+            last_group = row["group"]
+            g = summary.get(last_group)
+            if g:
+                for col in range(1, tot2_col + 1):
+                    ws.cell(row=r, column=col).fill = sub_fill
+                    ws.cell(row=r, column=col).border = border
+                ws.cell(row=r, column=1, value=g["venue"]).font = Font(bold=True)
+                ws.cell(row=r, column=2, value=g["label"]).font = Font(bold=True)
+                c = ws.cell(row=r, column=4, value=_summary_text(g))
+                c.font = Font(bold=True, color="1B3A5C")
+                r += 1
         cells = row["cells"]
         people = []
         for c in cells.values():
@@ -623,9 +707,6 @@ def build_work_table_xlsx(data: dict[str, Any]) -> bytes:
                 c.fill = status_fill.get(cell["status"], status_fill["open"])
             elif d["is_weekend"]:
                 c.fill = wkend_fill
-        done = sum(1 for c in cells.values() if c["status"] == "done")
-        ws.cell(row=r, column=tot_col, value=done).border = border
-        ws.cell(row=r, column=tot2_col, value=len(cells) - done).border = border
         r += 1
 
     widths = {1: 6, 2: 14, 3: 8, 4: 20, 5: 8, 6: 32, 7: 18}
@@ -636,6 +717,29 @@ def build_work_table_xlsx(data: dict[str, Any]) -> bytes:
     ws.column_dimensions[get_column_letter(tot_col)].width = 9
     ws.column_dimensions[get_column_letter(tot2_col)].width = 11
     ws.freeze_panes = ws.cell(row=5, column=first_day_col)
+
+    # ── 第二張：模組小計（整月）──
+    ws2 = wb.create_sheet("模組小計")
+    heads2 = ["場域", "模組", "類別", "工項/案件數", "單位", "已完成", "預排數", "完成率(%)",
+              "逾期", "未完成", "排≠執", "工時(分)", "工時(h)"]
+    for i, h in enumerate(heads2, 1):
+        c = ws2.cell(row=1, column=i, value=h)
+        c.fill, c.font, c.alignment, c.border = head_fill, white_b, wrap_c, border
+    r2 = 2
+    for g in data["groups"]:
+        vals = [g["venue"], g["label"], g.get("category", ""), g["items"], g.get("unit", ""), g["done"],
+                "—" if g.get("planned") is None else g["planned"], g["rate"], g["overdue"], g["open"],
+                "—" if g.get("mismatch") is None else g["mismatch"], g["work_min"],
+                round(g["work_min"] / 60, 1)]
+        for i, v in enumerate(vals, 1):
+            c = ws2.cell(row=r2, column=i, value=v)
+            c.border = border
+            if i >= 4 and isinstance(v, (int, float)):
+                c.number_format = "#,##0.0" if isinstance(v, float) else "#,##0"
+        r2 += 1
+    for i, w in enumerate([6, 22, 10, 12, 6, 8, 8, 10, 6, 8, 8, 10, 9], 1):
+        ws2.column_dimensions[get_column_letter(i)].width = w
+    ws2.freeze_panes = "C2"
 
     buf = io.BytesIO()
     wb.save(buf)
