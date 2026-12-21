@@ -1,0 +1,20 @@
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8", newline="").read()
+crlf = "\r\n" in s
+s = s.replace("\r\n", "\n")
+anchor = "export async function downloadWarRoomWorkTable("
+assert s.count(anchor) == 1
+block = '''/** 排班執行表日期格明細：工作日誌同格式的列（給 JournalRowDrawer） */
+export async function fetchWarRoomWorkTableCell(source: string, date: string, ids: string[]): Promise<JournalRow[]> {
+  return (await apiClient.get<{ rows: JournalRow[] }>('/war-room/work-table/cell', {
+    params: { source, date, ids: ids.join(',') },
+  })).data.rows
+}
+
+'''
+s = s.replace(anchor, block + anchor)
+if crlf:
+    s = s.replace("\n", "\r\n")
+open(p, "w", encoding="utf-8", newline="").write(s)
+print("ok", len(s))

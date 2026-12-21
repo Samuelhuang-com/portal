@@ -1,0 +1,30 @@
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8", newline="").read()
+crlf = "\r\n" in s
+s = s.replace("\r\n", "\n")
+anchor = '@router.get("/work-table/export",'
+assert s.count(anchor) == 1
+block = '''@router.get("/work-table/cell", summary="戰情 KPI — 排班執行表：日期格明細（工作日誌同格式，供 Drawer）",
+            dependencies=[Depends(require_war_room)])
+def get_work_table_cell(
+    source: str = Query(..., description="工作日誌來源 key（dazhi / luqun / hotel_pm / mall_pm / full_bldg_pm / ihg / hotel_di / mall_fi / full_bi / other_tasks）"),
+    date: str = Query(..., description="YYYY-MM-DD"),
+    ids: str = Query(..., description="Ragic 記錄 ID，逗號分隔"),
+    db: Session = Depends(get_db),
+):
+    from app.services.war_room_work_table import CELL_SOURCES, cell_journal_rows
+    if source not in CELL_SOURCES:
+        raise HTTPException(status_code=422, detail="source 不支援")
+    return {"rows": cell_journal_rows(db, source, _parse_date(date), [i.strip() for i in ids.split(",")][:50])}
+
+
+'''
+s = s.replace(anchor, block + anchor)
+d_old = "  GET /work-table/export     排班執行表匯出 Excel\n"
+assert s.count(d_old) == 1
+s = s.replace(d_old, d_old + "  GET /work-table/cell        排班執行表日期格明細（Drawer）\n")
+if crlf:
+    s = s.replace("\n", "\r\n")
+open(p, "w", encoding="utf-8", newline="").write(s)
+print("ok", len(s))
