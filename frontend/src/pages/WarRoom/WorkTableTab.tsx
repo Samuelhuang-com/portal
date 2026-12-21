@@ -52,15 +52,18 @@ const CATEGORY_ICON: Record<string, React.ReactNode> = {
 
 const fmt = (n: number) => n.toLocaleString('en-US')
 
-/** 模組整月小計卡（口徑參考 mall/overview 工作類別卡）；點卡片＝只看該模組 */
-function GroupSummaryCard({ g, active, onClick }: { g: WtGroup; active: boolean; onClick?: () => void }) {
+/** 模組整月小計卡（口徑參考 mall/overview 工作類別卡）；點卡片＝只看該模組；Ctrl/Shift＋點＝多選 */
+function GroupSummaryCard({ g, active, onClick }: { g: WtGroup; active: boolean; onClick?: (e: React.MouseEvent) => void }) {
   const color = CATEGORY_COLOR[g.category as keyof typeof CATEGORY_COLOR] ?? '#1B3A5C'
   const rateColor = g.rate >= 80 ? '#10b981' : g.rate >= 50 ? '#f59e0b' : '#ef4444'
+  // 未選中一律灰色外框，只保留上方 3px 類別色條；選中才用類別色整圈框＋淡色外框陰影
+  const frame = active ? color : '#e5e7eb'
   return (
     <div onClick={onClick}
          style={{
-           border: `1px solid ${active ? color : '#e5e7eb'}`, borderTop: `3px solid ${color}`, borderRadius: 8,
-           padding: '8px 10px', background: active ? '#f8fafc' : '#fff', cursor: onClick ? 'pointer' : undefined,
+           borderStyle: 'solid', borderWidth: 1, borderColor: frame, borderTopWidth: 3, borderTopColor: color,
+           borderRadius: 8, padding: '8px 10px', background: active ? '#f8fafc' : '#fff',
+           cursor: onClick ? 'pointer' : undefined,
            boxShadow: active ? `0 0 0 2px ${color}33` : undefined,
          }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 4, minHeight: 22 }}>
@@ -172,6 +175,17 @@ export default function WorkTableTab({ getContainer: parentContainer }: { getCon
   const [keyword, setKeyword] = useState('')
   const [pick, setPick] = useState<CellPick | null>(null)
   const [cellLoading, setCellLoading] = useState(false)
+  const itemsRef = useRef<HTMLDivElement>(null)
+
+  // 點模組小計卡：一般點擊只看該模組（再點同一張取消）；Ctrl/Shift＋點＝多選切換；點後捲到下方子項表
+  const pickGroup = (key: string, e: React.MouseEvent) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey) {
+      setGroups(groups.includes(key) ? groups.filter(k => k !== key) : [...groups, key])
+    } else {
+      setGroups(groups.length === 1 && groups[0] === key ? [] : [key])
+    }
+    itemsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 
   // 本 TAB 全螢幕（Drawer／彈出層掛在全螢幕元素內才看得到）
   const rootRef = useRef<HTMLDivElement>(null)
@@ -414,26 +428,31 @@ export default function WorkTableTab({ getContainer: parentContainer }: { getCon
         {summaryGroups.length > 0 && (
           <Card size="small" style={{ marginBottom: 12 }}
                 title={`模組小計（${month.format('YYYY 年 M 月')}整月）`}
-                extra={<Text type="secondary" style={{ fontSize: 12 }}>完成率＝已完成÷工項/案件數；巡檢以「次」計；點卡片只看該模組</Text>}>
+                extra={<Text type="secondary" style={{ fontSize: 12 }}>點卡片＝只看該模組；Ctrl/Shift＋點＝多選；再點一次取消</Text>}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 8 }}>
               <GroupSummaryCard g={summaryTotal} active={!groups.length} onClick={() => setGroups([])} />
               {summaryGroups.map(g => (
                 <GroupSummaryCard key={g.key} g={g} active={groups.includes(g.key)}
-                  onClick={() => setGroups(groups.includes(g.key) ? groups.filter(k => k !== g.key) : [...groups, g.key])} />
+                  onClick={e => pickGroup(g.key, e)} />
               ))}
             </div>
           </Card>
         )}
 
-        <Card size="small" title={`工作子項 × 日（${rows.length} 列）`}>
-          {rows.length ? (
-            <Table<WtRow>
-              size="small" bordered rowKey="key" pagination={false} virtual loading={cellLoading}
-              columns={itemColumns} dataSource={rows}
-              scroll={{ x: itemWidth, y: tableY }}
-            />
-          ) : <Empty description={data ? '沒有符合條件的工作' : ''} />}
-        </Card>
+        <div ref={itemsRef} style={{ scrollMarginTop: 8 }}>
+          <Card size="small"
+                title={`工作子項 × 日（${rows.length} 列）${groups.length
+                  ? `（已篩選：${(data?.groups ?? []).filter(g => groups.includes(g.key)).map(g => g.label).join('、')}）` : ''}`}
+                extra={groups.length ? <Button size="small" onClick={() => setGroups([])}>清除篩選</Button> : undefined}>
+            {rows.length ? (
+              <Table<WtRow>
+                size="small" bordered rowKey="key" pagination={false} virtual loading={cellLoading}
+                columns={itemColumns} dataSource={rows}
+                scroll={{ x: itemWidth, y: tableY }}
+              />
+            ) : <Empty description={data ? '沒有符合條件的工作' : ''} />}
+          </Card>
+        </div>
       </Spin>
     </Space>
     <JournalRowDrawer
