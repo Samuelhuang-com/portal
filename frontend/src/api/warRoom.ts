@@ -418,7 +418,7 @@ export interface WtPerson {
   name:         string
   venues:       string[]
   in_roster:    boolean
-  cells:        Record<string, { shifts: WtShift[]; exec: number }>
+  cells:        Record<string, { shifts: WtShift[]; exec: number; work_min: number }>
   work_days:    number
   work_minutes: number
   exec_total:   number

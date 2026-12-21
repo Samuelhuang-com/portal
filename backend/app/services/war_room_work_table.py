@@ -429,6 +429,13 @@ def compute_work_table(db: Session, y: int, m: int, today: _date) -> dict[str, A
     rows += _journal_rows(db, y, m)
     rows.sort(key=lambda r: (_GROUP_ORDER[r["group"]], r.pop("_sort", ())))
 
+    # 每人每天的工時（分鐘）：取工作日誌（_build_daily）各列 work_min 加總，只計具名人員
+    daily_min: dict[tuple[str, int], int] = defaultdict(int)
+    for d in range(1, ndays + 1):
+        for pdata in wj._build_daily(db, y, m, d, person_scope="named")["persons"]:
+            for r in pdata["rows"]:
+                daily_min[(pdata["person"], d)] += r.get("work_min") or 0
+
     # 班表＋每人每天的執行件數；有執行紀錄但不在班表的人另列
     people = _roster(db, y, m)
     for row in rows:
@@ -441,9 +448,16 @@ def compute_work_table(db: Session, y: int, m: int, today: _date) -> dict[str, A
                 if not p["in_roster"] and venue_flag not in p["venues"]:
                     p["venues"].append(venue_flag)
                 p["cells"].setdefault(day, {"shifts": [], "exec": 0})["exec"] += 1
+    for (name, day), mins in daily_min.items():
+        p = people.get(name)
+        if p is None:
+            p = people[name] = {"name": name, "venues": [], "in_roster": False, "cells": {}}
+        p["cells"].setdefault(day, {"shifts": [], "exec": 0})["work_min"] = mins
 
     roster = []
     for p in people.values():
+        for c in p["cells"].values():
+            c.setdefault("work_min", 0)
         work_days = sum(1 for c in p["cells"].values() if any(s["working"] for s in c["shifts"]))
         work_min = sum(s["minutes"] for c in p["cells"].values() for s in c["shifts"])
         exec_total = sum(c["exec"] for c in p["cells"].values())
@@ -567,6 +581,8 @@ def build_work_table_xlsx(data: dict[str, Any]) -> bytes:
                 txt = "\n".join(parts)
                 if cell.get("exec"):
                     txt = (txt + "\n" if txt else "") + f"執{cell['exec']}"
+                if cell.get("work_min"):
+                    txt = (txt + "\n" if txt else "") + f"{cell['work_min']:,}分"
             c = ws.cell(row=r, column=first_day_col + i, value=xlsx_safe(txt) or None)
             c.alignment, c.border = wrap_c, border
             if cell and cell["shifts"]:

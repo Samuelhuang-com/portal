@@ -83,6 +83,7 @@ function RosterCell({ cell, multi }: { cell?: WtPerson['cells'][string]; multi: 
   const tip = [
     ...cell.shifts.map(s => `${s.venue}　${s.code}${s.name ? ` ${s.name}` : ''}${s.start ? `　${s.start}-${s.end}` : ''}`),
     cell.exec ? `實際執行 ${cell.exec} 件` : '',
+    cell.work_min ? `工時 ${cell.work_min.toLocaleString('en-US')} 分（工作日誌）` : '',
   ].filter(Boolean).join('\n')
   return (
     <Tooltip title={<span style={{ whiteSpace: 'pre-line' }}>{tip}</span>}>
@@ -97,6 +98,7 @@ function RosterCell({ cell, multi }: { cell?: WtPerson['cells'][string]; multi: 
           </span>
         ))}
         {cell.exec > 0 && <span style={{ fontSize: 10, color: '#1B3A5C', lineHeight: '12px' }}>執{cell.exec}</span>}
+        {cell.work_min > 0 && <span style={{ fontSize: 9, color: '#6b7280', lineHeight: '11px' }}>{cell.work_min.toLocaleString('en-US')}分</span>}
       </div>
     </Tooltip>
   )
