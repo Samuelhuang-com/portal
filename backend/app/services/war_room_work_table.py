@@ -613,3 +613,87 @@ def build_work_table_xlsx(data: dict[str, Any]) -> bytes:
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
+
+
+# ── 日期格明細（Drawer）─────────────────────────────────────────────────────────
+# 2026-12-21 Samuel：每一格都要能開明細。原本前端拿「當日工作日誌」去比對，
+# 但週期保養有維修記錄時，工作日誌改用維修記錄的實際日期歸戶，排定日期那天就找不到。
+# 改由後端依來源直接組出工作日誌同格式的列（JournalRow），找不到當日的就在本月其他天找，
+# 週期保養仍找不到（例如維修記錄落在別月）則直接由保養子項組一列，保證有明細。
+_CELL_FETCHERS: dict[str, Callable[[Session, int, int, int], list[dict]]] = {
+    "dazhi": wj._fetch_dazhi, "luqun": wj._fetch_luqun,
+    "hotel_pm": wj._fetch_hotel_pm, "mall_pm": wj._fetch_mall_pm, "full_bldg_pm": wj._fetch_full_bldg_pm,
+    "ihg": wj._fetch_ihg, "hotel_di": wj._fetch_hotel_di, "mall_fi": wj._fetch_mall_fi,
+    "full_bi": wj._fetch_full_bi, "other_tasks": wj._fetch_other_tasks,
+}
+CELL_SOURCES = set(_CELL_FETCHERS)
+
+
+def _pm_fallback_row(db: Session, source: str, ragic_id: str) -> Optional[dict[str, Any]]:
+    batch_model, item_model, _ = _PM_SOURCES[source]
+    it = db.query(item_model).filter(item_model.ragic_id == ragic_id).first()
+    if it is None:
+        return None
+    b = db.query(batch_model).filter(batch_model.ragic_id == it.batch_ragic_id).first()
+    task = " ".join(filter(None, [it.task_name, getattr(it, "location", "")]))
+    executors = _names(it.executor_name)
+    return wj._make_row(
+        source=source,
+        category="例行維護",
+        task=task or "(無說明)",
+        person=executors[0] if executors else UNASSIGNED,
+        est_min=it.estimated_minutes or None,
+        start_time=getattr(it, "start_time", "") or "",
+        end_time=getattr(it, "end_time", "") or "",
+        remark=getattr(it, "result_note", "") or "",
+        ragic_id=it.ragic_id,
+        ragic_url=wj._ragic_url(wj._SOURCE_PATH.get(source, ""), it.ragic_id) if wj._SOURCE_PATH.get(source) else "",
+        detail={
+            "日誌編號": (b.journal_no if b else "") or "",
+            "保養月份": (b.period_month if b else "") or "",
+            "項目(母)": it.parent_no or "",
+            "項目(子)": (getattr(it, "child_no", None) or "") or "",
+            "類別": getattr(it, "category", "") or "",
+            "頻率": getattr(it, "frequency", "") or "",
+            "區域": getattr(it, "location", "") or "",
+            "排定日期": it.scheduled_date or "",
+            "排定人員": it.scheduler_name or "",
+            "執行人員": it.executor_name or "",
+            "完成狀況": "已完成" if it.is_completed else "未完成",
+            "執行結果": getattr(it, "result_note", "") or "",
+        },
+    )
+
+
+def cell_journal_rows(db: Session, source: str, day: _date, ids: list[str]) -> list[dict[str, Any]]:
+    fetch = _CELL_FETCHERS[source]
+    want = [i for i in ids if i]
+    found: dict[str, dict[str, Any]] = {}
+
+    def scan(d: int) -> None:
+        for r in fetch(db, day.year, day.month, d):
+            rid = r.get("ragic_id") or ""
+            if rid in want and rid not in found:
+                found[rid] = r
+
+    scan(day.day)
+    if len(found) < len(want):
+        for d in range(1, calendar.monthrange(day.year, day.month)[1] + 1):
+            if d != day.day:
+                scan(d)
+            if len(found) == len(want):
+                break
+    if source in _PM_SOURCES:
+        for rid in want:
+            if rid not in found:
+                row = _pm_fallback_row(db, source, rid)
+                if row is not None:
+                    found[rid] = row
+    labels = wj._source_labels(db)
+    out = []
+    for rid in want:
+        r = found.get(rid)
+        if r is not None:
+            r["source_label"] = labels.get(r["source"], r.get("source_label", ""))
+            out.append(r)
+    return out

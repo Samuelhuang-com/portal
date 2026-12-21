@@ -21,10 +21,10 @@ import {
 import dayjs, { type Dayjs } from 'dayjs'
 
 import JournalRowDrawer from '@/components/WorkJournal/JournalRowDrawer'
-import { CATEGORY_COLOR, fetchWorkJournalDaily, type JournalRow, type WorkJournalDaily } from '@/api/workJournal'
+import { CATEGORY_COLOR, type JournalRow } from '@/api/workJournal'
 
 import {
-  downloadWarRoomWorkTable, fetchWarRoomWorkTable,
+  downloadWarRoomWorkTable, fetchWarRoomWorkTable, fetchWarRoomWorkTableCell,
   type WtCell, type WtPerson, type WtRow, type WtStatus, type WtWorkTable,
 } from '@/api/warRoom'
 
@@ -131,7 +131,6 @@ export default function WorkTableTab({ getContainer: parentContainer }: { getCon
   const [keyword, setKeyword] = useState('')
   const [pick, setPick] = useState<CellPick | null>(null)
   const [cellLoading, setCellLoading] = useState(false)
-  const dailyCache = useRef<Map<string, WorkJournalDaily>>(new Map())
 
   // 本 TAB 全螢幕（Drawer／彈出層掛在全螢幕元素內才看得到）
   const rootRef = useRef<HTMLDivElement>(null)
@@ -148,30 +147,15 @@ export default function WorkTableTab({ getContainer: parentContainer }: { getCon
   const fsContainer = useCallback(() => rootRef.current ?? document.body, [])
   const getContainer = isFs ? fsContainer : parentContainer
 
-  // 月份換了，當日工作日誌快取作廢
-  useEffect(() => { dailyCache.current.clear() }, [month])
-
   const openCell = async (r: WtRow, day: number) => {
     const cell = r.cells[String(day)]
     if (!cell) return
-    const key = `${month.format('YYYY-MM')}-${day}`
     setCellLoading(true)
     try {
-      let daily = dailyCache.current.get(key)
-      if (!daily) {
-        daily = await fetchWorkJournalDaily(month.year(), month.month() + 1, day)
-        dailyCache.current.set(key, daily)
-      }
-      const ids = new Set(cell.ids ?? [])
-      const seen = new Set<string>()
-      const found: JournalRow[] = []
-      daily.persons.forEach(p => p.rows.forEach(x => {
-        if (x.source !== r.source || !ids.has(x.ragic_id) || seen.has(x.ragic_id)) return
-        seen.add(x.ragic_id)
-        found.push(x)
-      }))
+      // 後端依來源直接組工作日誌同格式的列（週期保養有維修記錄時日期不同，也找得到）
+      const found = await fetchWarRoomWorkTableCell(r.source, month.date(day).format('YYYY-MM-DD'), cell.ids ?? [])
       if (!found.length) {
-        message.info('當日工作日誌找不到這筆明細')
+        message.info('這一格的原始紀錄已不存在（可能已在 Ragic 刪除），請按「重新整理」')
         return
       }
       setPick({ row: r, day, candidates: found, current: found[0] })

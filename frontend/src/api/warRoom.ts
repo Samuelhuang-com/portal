@@ -472,6 +472,13 @@ export async function fetchWarRoomWorkTable(month: string, refresh = false): Pro
   })).data
 }
 
+/** 排班執行表日期格明細：工作日誌同格式的列（給 JournalRowDrawer） */
+export async function fetchWarRoomWorkTableCell(source: string, date: string, ids: string[]): Promise<JournalRow[]> {
+  return (await apiClient.get<{ rows: JournalRow[] }>('/war-room/work-table/cell', {
+    params: { source, date, ids: ids.join(',') },
+  })).data.rows
+}
+
 export async function downloadWarRoomWorkTable(month: string): Promise<void> {
   const res = await apiClient.get<Blob>('/war-room/work-table/export', {
     params: { month }, responseType: 'blob', timeout: 300000,

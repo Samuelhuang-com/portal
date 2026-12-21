@@ -18,6 +18,7 @@ Prefix: /api/v1/war-room
   GET /room/{room_no}?days=   房間履歷：報修紀錄＋IHG 客房保養紀錄
   GET /work-table?month=      排班執行表：班表（飯＋商合併）＋子項×日（排定／執行）
   GET /work-table/export     排班執行表匯出 Excel
+  GET /work-table/cell        排班執行表日期格明細（Drawer）
   GET /alerts?date=           異常告警清單 A1～A5（只偵測，不寄信）
   POST /alerts/send           寄出所選告警（dry_run=true 只回傳會寄給誰）
   GET/PUT /alert-settings     告警門檻與自動寄送開關
@@ -658,6 +659,20 @@ def get_work_table(
     db: Session = Depends(get_db),
 ):
     return _wt_data(db, month, refresh)
+
+
+@router.get("/work-table/cell", summary="戰情 KPI — 排班執行表：日期格明細（工作日誌同格式，供 Drawer）",
+            dependencies=[Depends(require_war_room)])
+def get_work_table_cell(
+    source: str = Query(..., description="工作日誌來源 key（dazhi / luqun / hotel_pm / mall_pm / full_bldg_pm / ihg / hotel_di / mall_fi / full_bi / other_tasks）"),
+    date: str = Query(..., description="YYYY-MM-DD"),
+    ids: str = Query(..., description="Ragic 記錄 ID，逗號分隔"),
+    db: Session = Depends(get_db),
+):
+    from app.services.war_room_work_table import CELL_SOURCES, cell_journal_rows
+    if source not in CELL_SOURCES:
+        raise HTTPException(status_code=422, detail="source 不支援")
+    return {"rows": cell_journal_rows(db, source, _parse_date(date), [i.strip() for i in ids.split(",")][:50])}
 
 
 @router.get("/work-table/export", summary="戰情 KPI — 排班執行表匯出 Excel",
