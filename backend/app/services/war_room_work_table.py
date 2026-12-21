@@ -526,6 +526,11 @@ def compute_work_table(db: Session, y: int, m: int, today: _date) -> dict[str, A
         work_days = sum(1 for c in p["cells"].values() if any(s["working"] for s in c["shifts"]))
         work_min = sum(s["minutes"] for c in p["cells"].values() for s in c["shifts"])
         exec_total = sum(c["exec"] for c in p["cells"].values())
+        # 總工時＝工作日誌分鐘加總；平均＝總工時÷出勤天數，出勤 0 天（不在班表）改除以有工時的天數
+        journal_min = sum(c.get("work_min", 0) for c in p["cells"].values())
+        journal_days = sum(1 for c in p["cells"].values() if c.get("work_min", 0) > 0)
+        avg_den = work_days or journal_days
+        avg_min = round(journal_min / avg_den) if avg_den else 0
         venues = sorted(p["venues"], key=lambda v: 0 if v == HOTEL_FLAG else 1)
         roster.append({
             "name": p["name"],
@@ -535,6 +540,9 @@ def compute_work_table(db: Session, y: int, m: int, today: _date) -> dict[str, A
             "work_days": work_days,
             "work_minutes": work_min,
             "exec_total": exec_total,
+            "journal_minutes": journal_min,
+            "journal_days": journal_days,
+            "avg_minutes": avg_min,
         })
     # 排序：在班表者在前；飯店→飯商→商場；再依姓名
     vorder = {(HOTEL_FLAG,): 0, (HOTEL_FLAG, MALL_FLAG): 1, (MALL_FLAG,): 2}
@@ -622,13 +630,13 @@ def build_work_table_xlsx(data: dict[str, Any]) -> bytes:
         for i in range(nd):
             sh.column_dimensions[get_column_letter(first_day_col + i)].width = 9
         if totals:
-            sh.column_dimensions[get_column_letter(tot_col)].width = 9
-            sh.column_dimensions[get_column_letter(tot2_col)].width = 11
+            for col in range(tot_col, tot_col + 4):
+                sh.column_dimensions[get_column_letter(col)].width = 12
         sh.freeze_panes = sh.cell(row=5, column=first_day_col)
 
     title(ws_roster, "班表", f"資料時間：{data.get('generated_at', '')}")
 
-    def header(r: int, last_a: str, last_b: str) -> None:
+    def header(r: int, *lasts: str) -> None:
         heads = ["場域", "模組", "項目(母)", "母項", "項目(子)", "子項", "班表人員"]
         for i, h in enumerate(heads, 1):
             c = ws.cell(row=r, column=i, value=h)
@@ -636,7 +644,7 @@ def build_work_table_xlsx(data: dict[str, Any]) -> bytes:
         for i, d in enumerate(days):
             c = ws.cell(row=r, column=first_day_col + i, value=f"{d['day']}\n{d['weekday']}")
             c.fill, c.font, c.alignment, c.border = head_fill, white_b, wrap_c, border
-        for col, txt in ((tot_col, last_a), (tot2_col, last_b)):
+        for col, txt in zip(range(tot_col, tot_col + len(lasts)), lasts):
             if txt is None:
                 continue
             c = ws.cell(row=r, column=col, value=txt)
@@ -653,7 +661,7 @@ def build_work_table_xlsx(data: dict[str, Any]) -> bytes:
     r = 3
     section(r, "一、班表（飯店班表＋商場班表，同一人合併）")
     r += 1
-    header(r, "出勤天數", "工時(h)")
+    header(r, "出勤天數", "班表工時(h)", "平均工時(分)", "總工時(分)")
     r += 1
     for p in data["roster"]:
         venue_txt = "".join(f"【{v}】" for v in p["venues"])
@@ -683,6 +691,9 @@ def build_work_table_xlsx(data: dict[str, Any]) -> bytes:
                 c.fill = wkend_fill
         ws.cell(row=r, column=tot_col, value=p["work_days"]).border = border
         ws.cell(row=r, column=tot2_col, value=round(p["work_minutes"] / 60, 1)).border = border
+        for col, key in ((tot2_col + 1, "avg_minutes"), (tot2_col + 2, "journal_minutes")):
+            c = ws.cell(row=r, column=col, value=p[key])
+            c.border, c.number_format = border, "#,##0"
         r += 1
 
     fit(ws_roster, True)
@@ -693,7 +704,7 @@ def build_work_table_xlsx(data: dict[str, Any]) -> bytes:
     r = 3
     section(r, "工作子項（每格：排＝主管排定人員、執＝實際執行人員）", tot_col - 1)
     r += 1
-    header(r, None, None)
+    header(r)
     r += 1
     sub_fill = PatternFill("solid", fgColor="EEF2FF")
     summary = {g["key"]: g for g in data["groups"]}

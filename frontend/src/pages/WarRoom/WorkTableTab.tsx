@@ -52,6 +52,11 @@ const CATEGORY_ICON: Record<string, React.ReactNode> = {
 
 const fmt = (n: number) => n.toLocaleString('en-US')
 
+/** 欄標題兩行（第二行為單位），不換行斷字 */
+const twoLine = (a: string, b?: string) => (
+  <div style={{ whiteSpace: 'nowrap', lineHeight: '14px', textAlign: 'right' }}>{a}{b && <><br />{b}</>}</div>
+)
+
 /** 模組整月小計卡（口徑參考 mall/overview 工作類別卡）；點卡片＝只看該模組；Ctrl/Shift＋點＝多選 */
 function GroupSummaryCard({ g, active, onClick }: { g: WtGroup; active: boolean; onClick?: (e: React.MouseEvent) => void }) {
   const color = CATEGORY_COLOR[g.category as keyof typeof CATEGORY_COLOR] ?? '#1B3A5C'
@@ -303,11 +308,21 @@ export default function WorkTableTab({ getContainer: parentContainer }: { getCon
       onCell: () => ({ style: { padding: 2, background: d.is_today ? '#eff6ff' : d.is_weekend ? '#f9fafb' : undefined } }),
       render: (_: unknown, p: WtPerson) => <RosterCell cell={p.cells[String(d.day)]} multi={p.venues.length > 1} />,
     })),
-    { title: '出勤天數', dataIndex: 'work_days', key: 'wd', fixed: 'right' as const, width: 70, align: 'right' as const,
+    { title: '出勤天數', dataIndex: 'work_days', key: 'wd', fixed: 'right' as const, width: 88, align: 'right' as const,
       render: (v: number) => `${v} 天` },
-    { title: '工時(h)', dataIndex: 'work_minutes', key: 'wm', fixed: 'right' as const, width: 70, align: 'right' as const,
+    { title: twoLine('班表工時', '(h)'), dataIndex: 'work_minutes', key: 'wm', fixed: 'right' as const, width: 90, align: 'right' as const,
       render: (v: number) => (v / 60).toFixed(1) },
-    { title: '執行件數', dataIndex: 'exec_total', key: 'ex', fixed: 'right' as const, width: 70, align: 'right' as const },
+    { title: '執行件數', dataIndex: 'exec_total', key: 'ex', fixed: 'right' as const, width: 88, align: 'right' as const },
+    { title: twoLine('平均工時', '(分/日)'), key: 'avg', fixed: 'right' as const, width: 96, align: 'right' as const,
+      render: (_: unknown, p: WtPerson) => (
+        <Tooltip title={p.work_days > 0
+          ? `平均＝總工時÷出勤天數（${p.work_days} 天）`
+          : `出勤 0 天（不在班表），改除以有工時的天數（${p.journal_days} 天）`}>
+          <span>{p.avg_minutes ? fmt(p.avg_minutes) : '—'}</span>
+        </Tooltip>
+      ) },
+    { title: twoLine('總工時', '(分)'), dataIndex: 'journal_minutes', key: 'jm', fixed: 'right' as const, width: 90, align: 'right' as const,
+      render: (v: number) => fmt(v) },
   ], [days])
 
   const itemColumns = useMemo(() => [
@@ -349,7 +364,7 @@ export default function WorkTableTab({ getContainer: parentContainer }: { getCon
     })),
   ], [days, month])
 
-  const rosterWidth = 150 + days.length * DAY_W_ROSTER + 210
+  const rosterWidth = 150 + days.length * DAY_W_ROSTER + 88 + 90 + 88 + 96 + 90
   const itemWidth = 552 + days.length * DAY_W_ITEM
   const tableY = isFs ? 'calc(100vh - 360px)' : 640
 

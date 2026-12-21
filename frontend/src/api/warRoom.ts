@@ -422,6 +422,9 @@ export interface WtPerson {
   work_days:    number
   work_minutes: number
   exec_total:   number
+  journal_minutes: number   // 總工時：工作日誌分鐘加總
+  journal_days:    number   // 有工作日誌工時的天數
+  avg_minutes:     number   // 平均工時（分/日）＝總工時÷出勤天數（出勤 0 天改除以 journal_days）
 }
 
 export interface WtCell {
