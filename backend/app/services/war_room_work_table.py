@@ -46,12 +46,12 @@ from typing import Any, Callable, Optional
 from sqlalchemy.orm import Session
 
 from app.core.excel_utils import xlsx_safe
-from app.models.full_building_maintenance import FullBldgPMBatch, FullBldgPMItem
-from app.models.mall_periodic_maintenance import MallPeriodicMaintenanceBatch, MallPeriodicMaintenanceItem
+from app.models.full_building_maintenance import FullBldgPMBatch, FullBldgPMItem, FullBldgPMItemWorklog
+from app.models.mall_periodic_maintenance import MallPeriodicMaintenanceBatch, MallPeriodicMaintenanceItem, MallPMItemWorklog
 from app.models.mall_schedule import (
     MallSchedule, MallScheduleDetail, MallShiftType, VENUE_FLAG as MALL_FLAG,
 )
-from app.models.periodic_maintenance import PeriodicMaintenanceBatch, PeriodicMaintenanceItem
+from app.models.periodic_maintenance import PeriodicMaintenanceBatch, PeriodicMaintenanceItem, PeriodicMaintenanceItemWorklog
 from app.models.pm_plan import PmPlanItem
 from app.models.schedule import Schedule, ScheduleDetail, ShiftType, VENUE_FLAG as HOTEL_FLAG
 from app.routers import work_journal as wj
@@ -94,6 +94,11 @@ _PM_SOURCES: dict[str, tuple[Any, Any, int]] = {
     "mall_pm":      (MallPeriodicMaintenanceBatch, MallPeriodicMaintenanceItem, 35),
     "full_bldg_pm": (FullBldgPMBatch, FullBldgPMItem, 33),
     "hotel_pm":     (PeriodicMaintenanceBatch, PeriodicMaintenanceItem, 36),
+}
+
+# 週期保養的維修記錄子表（執行人員為空時改由子表維修人員決定，與工作日誌一致）
+_PM_WORKLOG: dict[str, Any] = {
+    "mall_pm": MallPMItemWorklog, "full_bldg_pm": FullBldgPMItemWorklog, "hotel_pm": PeriodicMaintenanceItemWorklog,
 }
 
 # 沿用工作日誌的單日 fetcher（日期歸戶、人員拆分、完成狀況與工作日誌一致）
@@ -233,6 +238,11 @@ def _pm_rows(db: Session, group: str, y: int, m: int, today: _date,
         return []
     bmap = {b.ragic_id: b for b in batches}
     items = db.query(item_model).filter(item_model.batch_ragic_id.in_(list(bmap.keys()))).all()
+    wl_model = _PM_WORKLOG[group]
+    wls_by_item: dict[str, list] = defaultdict(list)
+    if items:
+        for w in db.query(wl_model).filter(wl_model.item_ragic_id.in_([it.ragic_id for it in items])).all():
+            wls_by_item[w.item_ragic_id].append(w)
 
     def batch_nos(b: Any) -> list[str]:
         out = []
@@ -314,7 +324,8 @@ def _pm_rows(db: Session, group: str, y: int, m: int, today: _date,
                 status = "overdue"
             else:
                 status = "open"
-            _add_cell(row, day, planned, _names(it.executor_name), status, it.ragic_id)
+            _add_cell(row, day, planned,
+                      wj._pm_exec_names(it.executor_name, wls_by_item.get(it.ragic_id, [])), status, it.ragic_id)
         else:
             row["planned_only"] = planned   # 沒有排定日期：排定人員只放在列上
         rows.append(row)
@@ -636,7 +647,9 @@ def _pm_fallback_row(db: Session, source: str, ragic_id: str) -> Optional[dict[s
         return None
     b = db.query(batch_model).filter(batch_model.ragic_id == it.batch_ragic_id).first()
     task = " ".join(filter(None, [it.task_name, getattr(it, "location", "")]))
-    executors = _names(it.executor_name)
+    wl_model = _PM_WORKLOG[source]
+    wls = db.query(wl_model).filter(wl_model.item_ragic_id == ragic_id).all()
+    executors = wj._pm_exec_names(it.executor_name, wls)
     return wj._make_row(
         source=source,
         category="例行維護",

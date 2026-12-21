@@ -301,6 +301,23 @@ def _split_detail_persons(name: str, fallback: str) -> list[str]:
     return _persons(fallback)
 
 
+def _pm_exec_names(executor_name: str, wls: list) -> list[str]:
+    """週期保養（mall_pm／full_bldg_pm／hotel_pm）執行人員。
+    2026-12-21 業主指示：項目「執行人員」為空時改看維修記錄子表；子表有維修人員即以子表為主，
+    子表無人員才退回項目的執行人員欄位。回傳去重後的姓名 list（可能為空）。"""
+    out: list[str] = []
+    for w in wls:
+        for n in re.sub(r"[、,;/／]+", " ", (w.staff_name or "").strip()).split():
+            if n and n not in out:
+                out.append(n)
+    if out:
+        return out
+    for n in re.sub(r"[、,;/／]+", " ", (executor_name or "").strip()).split():
+        if n and n not in out:
+            out.append(n)
+    return out
+
+
 def _group_detail_rows(recs: list, target: _date, fallback_person: str) -> list[dict]:
     """
     將子表列篩選至「時間開始」日期 == target 後按人員分組合併。
@@ -701,7 +718,8 @@ def _fetch_hotel_pm(db: Session, year: int, month: int, day: int) -> list[dict]:
             wm = int(item.estimated_minutes)
             wm_basis = "estimated"
         est = item.estimated_minutes if item.estimated_minutes else None
-        for person in _persons(item.executor_name):
+        exec_names = _pm_exec_names(item.executor_name, wl_map.get(item.ragic_id, []))
+        for person in (exec_names or ["未指定"]):
             rows.append(_make_row(
                 source="hotel_pm",
                 category="例行維護",
@@ -724,7 +742,7 @@ def _fetch_hotel_pm(db: Session, year: int, month: int, day: int) -> list[dict]:
                     "區域":      item.location or "",
                     "排定日期":  item.scheduled_date or "",
                     "排定人員":  item.scheduler_name or "",
-                    "執行人員":  item.executor_name or "",
+                    "執行人員":  "、".join(exec_names),
                     "完成狀況":  "已完成" if item.is_completed else "未完成",
                     "執行結果":  item.result_note or "",
                     "異常說明":  item.abnormal_note if getattr(item, "abnormal_flag", False) else "",
@@ -872,6 +890,7 @@ def _fetch_mall_pm(db: Session, year: int, month: int, day: int) -> list[dict]:
         item_wls    = wl_map.get(item.ragic_id, [])
         dated_wls   = [wl for wl in item_wls if _parse_pm_datetime(wl.start_time)]
         detail_recs = _pm_detail_records_payload(item_wls)
+        exec_names = _pm_exec_names(item.executor_name, item_wls)
 
         common = dict(
             source="mall_pm",
@@ -890,7 +909,7 @@ def _fetch_mall_pm(db: Session, year: int, month: int, day: int) -> list[dict]:
                 "區域":      item.location or "",
                 "排定日期":  item.scheduled_date or "",
                 "排定人員":  item.scheduler_name or "",
-                "執行人員":  item.executor_name or "",
+                "執行人員":  "、".join(exec_names),
                 "完成狀況":  "已完成" if item.is_completed else "未完成",
                 "執行結果":  item.result_note or "",
                 "異常說明":  item.abnormal_note if getattr(item, "abnormal_flag", False) else "",
@@ -916,7 +935,7 @@ def _fetch_mall_pm(db: Session, year: int, month: int, day: int) -> list[dict]:
                 continue
             wm = int(item.estimated_minutes) if item.estimated_minutes and item.estimated_minutes > 0 else None
             wm_basis = "estimated" if wm is not None else "none"
-            for person in _persons(item.executor_name):
+            for person in (exec_names or ["未指定"]):
                 rows.append(_make_row(
                     person=person,
                     start_time=item.start_time or "",
@@ -973,6 +992,7 @@ def _fetch_full_bldg_pm(db: Session, year: int, month: int, day: int) -> list[di
         item_wls    = wl_map.get(item.ragic_id, [])
         dated_wls   = [wl for wl in item_wls if _parse_pm_datetime(wl.start_time)]
         detail_recs = _pm_detail_records_payload(item_wls)
+        exec_names = _pm_exec_names(item.executor_name, item_wls)
 
         common = dict(
             source="full_bldg_pm",
@@ -991,7 +1011,7 @@ def _fetch_full_bldg_pm(db: Session, year: int, month: int, day: int) -> list[di
                 "區域":      item.location or "",
                 "排定日期":  item.scheduled_date or "",
                 "排定人員":  item.scheduler_name or "",
-                "執行人員":  item.executor_name or "",
+                "執行人員":  "、".join(exec_names),
                 "完成狀況":  "已完成" if item.is_completed else "未完成",
                 "執行結果":  item.result_note or "",
                 "異常說明":  item.abnormal_note if getattr(item, "abnormal_flag", False) else "",
@@ -1017,7 +1037,7 @@ def _fetch_full_bldg_pm(db: Session, year: int, month: int, day: int) -> list[di
                 continue
             wm = int(item.estimated_minutes) if item.estimated_minutes and item.estimated_minutes > 0 else None
             wm_basis = "estimated" if wm is not None else "none"
-            for person in _persons(item.executor_name):
+            for person in (exec_names or ["未指定"]):
                 rows.append(_make_row(
                     person=person,
                     start_time=item.start_time or "",
