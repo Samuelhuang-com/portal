@@ -583,8 +583,11 @@ def build_work_table_xlsx(data: dict[str, Any]) -> bytes:
     from openpyxl.utils import get_column_letter
 
     wb = openpyxl.Workbook()
-    ws = wb.active
-    ws.title = "排班執行表"
+    ws_sum = wb.active
+    ws_sum.title = "模組小計"
+    ws_roster = wb.create_sheet("班表")
+    ws_items = wb.create_sheet("排班執行表")
+    ws = ws_roster
     days = data["days"]
     nd = len(days)
     first_day_col = 8                       # H
@@ -606,8 +609,24 @@ def build_work_table_xlsx(data: dict[str, Any]) -> bytes:
     white_b = Font(bold=True, color="FFFFFF")
 
     y, m = data["month"].split("-")
-    ws.cell(row=1, column=1, value=f"排班執行表　{int(y)} 年 {int(m)} 月").font = Font(bold=True, size=14)
-    ws.cell(row=1, column=8, value=f"資料時間：{data.get('generated_at', '')}　狀態色：綠＝已完成、黃＝未完成、紅＝逾期").font = Font(color="6B7280")
+
+    def title(sh, text: str, note: str = "") -> None:
+        sh.cell(row=1, column=1, value=f"{text}　{int(y)} 年 {int(m)} 月").font = Font(bold=True, size=14)
+        if note:
+            sh.cell(row=1, column=8, value=note).font = Font(color="6B7280")
+
+    def fit(sh, totals: bool) -> None:
+        widths = {1: 6, 2: 14, 3: 8, 4: 20, 5: 8, 6: 32, 7: 18}
+        for col, w in widths.items():
+            sh.column_dimensions[get_column_letter(col)].width = w
+        for i in range(nd):
+            sh.column_dimensions[get_column_letter(first_day_col + i)].width = 9
+        if totals:
+            sh.column_dimensions[get_column_letter(tot_col)].width = 9
+            sh.column_dimensions[get_column_letter(tot2_col)].width = 11
+        sh.freeze_panes = sh.cell(row=5, column=first_day_col)
+
+    title(ws_roster, "班表", f"資料時間：{data.get('generated_at', '')}")
 
     def header(r: int, last_a: str, last_b: str) -> None:
         heads = ["場域", "模組", "項目(母)", "母項", "項目(子)", "子項", "班表人員"]
@@ -618,14 +637,16 @@ def build_work_table_xlsx(data: dict[str, Any]) -> bytes:
             c = ws.cell(row=r, column=first_day_col + i, value=f"{d['day']}\n{d['weekday']}")
             c.fill, c.font, c.alignment, c.border = head_fill, white_b, wrap_c, border
         for col, txt in ((tot_col, last_a), (tot2_col, last_b)):
+            if txt is None:
+                continue
             c = ws.cell(row=r, column=col, value=txt)
             c.fill, c.font, c.alignment, c.border = head_fill, white_b, wrap_c, border
         ws.row_dimensions[r].height = 30
 
-    def section(r: int, title: str) -> None:
+    def section(r: int, title: str, end_col: int = 0) -> None:
         c = ws.cell(row=r, column=1, value=title)
         c.font = Font(bold=True, color="1B3A5C")
-        for col in range(1, tot2_col + 1):
+        for col in range(1, (end_col or tot2_col) + 1):
             ws.cell(row=r, column=col).fill = sec_fill
 
     # ── 上半部：班表 ──
@@ -664,11 +685,15 @@ def build_work_table_xlsx(data: dict[str, Any]) -> bytes:
         ws.cell(row=r, column=tot2_col, value=round(p["work_minutes"] / 60, 1)).border = border
         r += 1
 
-    # ── 下半部：子項×日 ──
+    fit(ws_roster, True)
+
+    # ── 第三張：排班執行表（子項×日，無總計欄）──
+    ws = ws_items
+    title(ws_items, "排班執行表", f"資料時間：{data.get('generated_at', '')}　狀態色：綠＝已完成、黃＝未完成、紅＝逾期")
+    r = 3
+    section(r, "工作子項（每格：排＝主管排定人員、執＝實際執行人員）", tot_col - 1)
     r += 1
-    section(r, "二、工作子項（每格：排＝主管排定人員、執＝實際執行人員）")
-    r += 1
-    header(r, "", "")
+    header(r, None, None)
     r += 1
     sub_fill = PatternFill("solid", fgColor="EEF2FF")
     summary = {g["key"]: g for g in data["groups"]}
@@ -679,7 +704,7 @@ def build_work_table_xlsx(data: dict[str, Any]) -> bytes:
             last_group = row["group"]
             g = summary.get(last_group)
             if g:
-                for col in range(1, tot2_col + 1):
+                for col in range(1, tot_col):
                     ws.cell(row=r, column=col).fill = sub_fill
                     ws.cell(row=r, column=col).border = border
                 ws.cell(row=r, column=1, value=g["venue"]).font = Font(bold=True)
@@ -709,23 +734,18 @@ def build_work_table_xlsx(data: dict[str, Any]) -> bytes:
                 c.fill = wkend_fill
         r += 1
 
-    widths = {1: 6, 2: 14, 3: 8, 4: 20, 5: 8, 6: 32, 7: 18}
-    for col, w in widths.items():
-        ws.column_dimensions[get_column_letter(col)].width = w
-    for i in range(nd):
-        ws.column_dimensions[get_column_letter(first_day_col + i)].width = 9
-    ws.column_dimensions[get_column_letter(tot_col)].width = 9
-    ws.column_dimensions[get_column_letter(tot2_col)].width = 11
-    ws.freeze_panes = ws.cell(row=5, column=first_day_col)
+    fit(ws_items, False)
 
-    # ── 第二張：模組小計（整月）──
-    ws2 = wb.create_sheet("模組小計")
+    # ── 第一張：模組小計（整月）──
+    ws2 = ws_sum
+    ws2.cell(row=1, column=1, value=f"模組小計　{int(y)} 年 {int(m)} 月（整月）").font = Font(bold=True, size=14)
+    ws2.cell(row=1, column=6, value=f"資料時間：{data.get('generated_at', '')}").font = Font(color="6B7280")
     heads2 = ["場域", "模組", "類別", "工項/案件數", "單位", "已完成", "預排數", "完成率(%)",
               "逾期", "未完成", "排≠執", "工時(分)", "工時(h)"]
     for i, h in enumerate(heads2, 1):
-        c = ws2.cell(row=1, column=i, value=h)
+        c = ws2.cell(row=2, column=i, value=h)
         c.fill, c.font, c.alignment, c.border = head_fill, white_b, wrap_c, border
-    r2 = 2
+    r2 = 3
     for g in data["groups"]:
         vals = [g["venue"], g["label"], g.get("category", ""), g["items"], g.get("unit", ""), g["done"],
                 "—" if g.get("planned") is None else g["planned"], g["rate"], g["overdue"], g["open"],
@@ -737,9 +757,26 @@ def build_work_table_xlsx(data: dict[str, Any]) -> bytes:
             if i >= 4 and isinstance(v, (int, float)):
                 c.number_format = "#,##0.0" if isinstance(v, float) else "#,##0"
         r2 += 1
+    # 合計列：工項、已完成、逾期、未完成、工時加總；預排／排≠執只加有排定欄的模組
+    tot_items = sum(g["items"] for g in data["groups"])
+    tot_done = sum(g["done"] for g in data["groups"])
+    plan_gs = [g for g in data["groups"] if g.get("planned") is not None]
+    mis_gs = [g for g in data["groups"] if g.get("mismatch") is not None]
+    tot_row = ["合計（全部模組）", "", "", tot_items, "", tot_done,
+               sum(g["planned"] for g in plan_gs) if plan_gs else "—",
+               round(tot_done / tot_items * 100, 1) if tot_items else 0,
+               sum(g["overdue"] for g in data["groups"]), sum(g["open"] for g in data["groups"]),
+               sum(g["mismatch"] for g in mis_gs) if mis_gs else "—",
+               sum(g["work_min"] for g in data["groups"])]
+    tot_row.append(round(tot_row[-1] / 60, 1))
+    for i, v in enumerate(tot_row, 1):
+        c = ws2.cell(row=r2, column=i, value=v)
+        c.border, c.font = border, Font(bold=True)
+        if i >= 4 and isinstance(v, (int, float)):
+            c.number_format = "#,##0.0" if isinstance(v, float) else "#,##0"
     for i, w in enumerate([6, 22, 10, 12, 6, 8, 8, 10, 6, 8, 8, 10, 9], 1):
         ws2.column_dimensions[get_column_letter(i)].width = w
-    ws2.freeze_panes = "C2"
+    ws2.freeze_panes = "C3"
 
     buf = io.BytesIO()
     wb.save(buf)
