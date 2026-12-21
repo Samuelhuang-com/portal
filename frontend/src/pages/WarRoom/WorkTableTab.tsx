@@ -263,6 +263,11 @@ export default function WorkTableTab({ getContainer: parentContainer }: { getCon
 
   const days = data?.days ?? []
 
+  // 模組下拉選項：依場域過濾，用 useMemo 穩定參考，避免每次 render 重建
+  const groupOptions = useMemo(() => (data?.groups ?? [])
+    .filter(g => venue === '全部' || g.venue === venue)
+    .map(g => ({ value: g.key, label: `${g.venue}｜${g.label}（${g.rows}）` })), [data, venue])
+
   // 模組小計：依場域篩選，只列本月有工作的模組；第一張為合計
   const summaryGroups = useMemo(() => (data?.groups ?? []).filter(g =>
     g.items > 0 && (venue === '全部' || g.venue === venue)), [data, venue])
@@ -378,11 +383,10 @@ export default function WorkTableTab({ getContainer: parentContainer }: { getCon
             <DatePicker picker="month" allowClear={false} value={month} onChange={v => v && setMonth(v)} />
             <Segmented<VenueFilter> options={['全部', '飯店', '商場']} value={venue} onChange={setVenue} />
             <Select
-              mode="multiple" allowClear placeholder="模組（全部）" style={{ minWidth: 220 }} maxTagCount="responsive"
-              value={groups} onChange={setGroups}
-              options={(data?.groups ?? [])
-                .filter(g => venue === '全部' || g.venue === venue)
-                .map(g => ({ value: g.key, label: `${g.venue}｜${g.label}（${g.rows}）` }))}
+              mode="multiple" allowClear placeholder="全部模組" style={{ width: 200 }}
+              maxTagCount={0} maxTagPlaceholder={(omitted) => `已選 ${omitted.length} 個模組`}
+              popupMatchSelectWidth={false}
+              value={groups} onChange={setGroups} options={groupOptions}
             />
             <Input.Search allowClear placeholder="人員或項目" style={{ width: 180 }} onSearch={setKeyword}
                           onChange={e => { if (!e.target.value) setKeyword('') }} />
