@@ -47,11 +47,11 @@ const monthRange = (period: string) => {
 // 對應關係：來源格子（fromScreen 的「度數校正」列）→ 引用它的格子（targets）；同一組用同色
 const LINKS: { color: string; fromScreen: string; fromCol: string; fromLabel: string; targets: [string, string][] }[] = [
   { color: '#fa8c16', fromScreen: '第一段', fromCol: 'ACB3', fromLabel: '飯店錶 ACB3（第一段校正）',
-    targets: [['飯店使用度數（第二段校正）', 'ACB3'], ['飯店總度數（分攤）', 'ACB3']] },
+    targets: [['飯店使用度數（第二段校正）', 'ACB3'], ['商場與飯店總度數（分攤）', 'ACB3_h']] },
   { color: '#722ed1', fromScreen: '第二段', fromCol: 'N', fromLabel: '泰市場使用度數（六錶小計）',
-    targets: [['商場總度數（分攤）', 'thai'], ['飯店總度數（分攤）', 'thai']] },
+    targets: [['商場與飯店總度數（分攤）', 'thai'], ['商場與飯店總度數（分攤）', 'thai_h']] },
   { color: '#1677ff', fromScreen: '第一段', fromCol: 'ACB1', fromLabel: '商場錶 ACB1（第一段校正）',
-    targets: [['商場總度數（分攤）', 'ACB1']] },
+    targets: [['商場與飯店總度數（分攤）', 'ACB1']] },
   { color: '#eb2f96', fromScreen: '第一段', fromCol: 'CAM', fromLabel: '總空調 CAM（第一段校正）',
     targets: [['總空調 CAM（第三段校正）', 'CAM']] },
 ]
@@ -136,6 +136,8 @@ function SectionTable({ sec, period, data, screenTitle, active, setActive }: {
         return { style: { background: m.bg, color: m.fg, fontWeight: m.weight, fontSize: 12, padding: '4px 6px' } }
       },
       render: (_: unknown, r: CalibRow) => {
+        // 運算子欄（+、=）只在「度數校正」列顯示，對應 Excel 圖二的版型
+        if (c.key.startsWith('op')) return r.label === '度數校正' ? <Text strong style={{ fontSize: 16 }}>{c.label}</Text> : null
         const text = cell(r.kind, r.values[c.key])
         const hit = hitFor(r.label, c.key)
         if (!hit) return text

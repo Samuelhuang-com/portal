@@ -1947,7 +1947,8 @@ def calib_table(period: str = Query(...), db: Session = Depends(get_db)):
     pub65 = None if pub is None else pub * 0.65
     mall_raw = add(v("usage.ACB1"), None if pub65 is None else -pub65, v("usage.ACMP1"), v("usage.01L01"),
                    v("usage.03L01"), thai_raw, raw10)
-    mall = grid("商場總度數（分攤）", [
+    hotel_raw = add(v("usage.ACB3"), pub65, None if thai_raw is None else -thai_raw, raw90)
+    combo = grid("商場與飯店總度數（分攤）", [
         ("ACB1", "ACB1 度數", v("usage.ACB1"), v("cal1.ACB1"), "valueOnly"),
         ("pub", "公共用電（扣除飯店 65%）", None if pub65 is None else -pub65, None if pub65 is None else -pub65, "valueOnly"),
         ("ACMP1", "ACMP1", v("usage.ACMP1"), v("cal3.ACMP1"), "valueOnly"),
@@ -1955,21 +1956,22 @@ def calib_table(period: str = Query(...), db: Session = Depends(get_db)):
         ("03L01", "03L01", v("usage.03L01"), v("cal3.03L01"), "valueOnly"),
         ("thai", "泰市場使用度數", thai_raw, v("cal2.thai"), "valueOnly"),
         ("T10", "泰市場空調 ACMP2×10%", raw10, v("cal3.ACMP2_THAI"), "valueOnly"),
-        ("sum", "商場總度數", mall_raw, v("f3.mall"), "valueOnly")], None)
-    hotel_raw = add(v("usage.ACB3"), pub65, None if thai_raw is None else -thai_raw, raw90)
-    hotel = grid("飯店總度數（分攤）", [
-        ("ACB3", "ACB3 度數", v("usage.ACB3"), v("cal1.ACB3"), "valueOnly"),
-        ("pub", "公共用電（飯店 65%）", pub65, pub65, "valueOnly"),
-        ("thai", "泰市場度數扣除", None if thai_raw is None else -thai_raw, None if v("cal2.thai") is None else -v("cal2.thai"), "valueOnly"),
+        ("sum", "商場總度數", mall_raw, v("f3.mall"), "valueOnly"),
+        ("op1", "+", None, None, "valueOnly"),
+        ("ACB3_h", "ACB3 度數", v("usage.ACB3"), v("cal1.ACB3"), "valueOnly"),
+        ("pub_h", "公共用電（飯店 65%）", pub65, pub65, "valueOnly"),
+        ("thai_h", "泰市場度數扣除", None if thai_raw is None else -thai_raw, None if v("cal2.thai") is None else -v("cal2.thai"), "valueOnly"),
         ("H90", "飯店空調 ACMP2×90%", raw90, v("cal3.ACMP2_HOTEL"), "valueOnly"),
-        ("sum", "飯店總度數", hotel_raw, v("f3.hotel"), "valueOnly")], None)
+        ("sum_h", "飯店總度數", hotel_raw, v("f3.hotel"), "valueOnly"),
+        ("op2", "=", None, None, "valueOnly"),
+        ("bill", "電費單度數", None, v("bill.kwh"), "valueOnly")], None)
 
     return {"period": period, "screens": [
         {"title": "① 全棟電錶＋全棟水錶", "sections": [elec, water]},
         {"title": "② 總電錶 MOF（第一段）", "sections": [b1]},
         {"title": "③ 飯店使用度數（第二段）", "sections": [b2]},
         {"title": "④ 總空調 CAM（第三段）", "sections": [b3]},
-        {"title": "⑤ 商場與飯店總度數（分攤）", "sections": [mall, hotel]},
+        {"title": "⑤ 商場與飯店總度數（分攤）", "sections": [combo]},
     ]}
 
 
