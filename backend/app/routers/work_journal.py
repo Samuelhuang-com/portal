@@ -2183,8 +2183,8 @@ def export_work_journal_excel(
             row=total_row, column=13,
             value=(
                 f"{_days}個工作天(平均{_num_out(_avg)}min/天)，"
-                f"合計工時：{_num_out(total_min)} min"
-                + (f"（工時 {_num_out(total_min + total_ov)} − 重疊 {_num_out(total_ov)}）" if total_ov else "")
+                + (f"工時 {_num_out(total_min + total_ov)} − 重疊 {_num_out(total_ov)} = 合計工時 {_num_out(total_min)} min"
+                   if total_ov else f"合計工時：{_num_out(total_min)} min")
             ),
         )
         tc.font      = Font(bold=True, size=10, color="1B3A5C")
