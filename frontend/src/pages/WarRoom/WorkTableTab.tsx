@@ -634,13 +634,6 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
                   </span>
                 </Tooltip>
                 <Tag style={{ marginInlineStart: 0, fontSize: 10, lineHeight: '14px', paddingInline: 4, flexShrink: 0 }}>{r.groupCount} 子項</Tag>
-                {r.tab_interval != null && (
-                  <Tooltip title="區間內實際執行天數 ÷ 區間天數（當月＝1 日到今天）；缺漏日標淡紅虛框">
-                    <Tag color={r.tab_interval && (r.tab_exec_days ?? 0) / r.tab_interval >= 0.8 ? 'green' : 'orange'} style={{ marginInlineStart: 0, fontSize: 10, lineHeight: '14px', paddingInline: 4, flexShrink: 0 }}>
-                      執行 {r.tab_exec_days ?? 0}／{r.tab_interval} 天（{r.tab_interval ? Math.round((r.tab_exec_days ?? 0) / r.tab_interval * 100) : 0}%）
-                    </Tag>
-                  </Tooltip>
-                )}
               </span>
             )
           } },
