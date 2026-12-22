@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Alert, Card, Col, Empty, Progress, Row, Space, Spin, Statistic, Table, Tabs, Tag, Tooltip, Typography } from 'antd'
-import { errMsg, fetchDashboard, type DashMeter, type DashboardResp } from '@/api/utility'
+import { errMsg, fetchCalibTable, fetchDashboard, type CalibTableResp, type DashMeter, type DashboardResp } from '@/api/utility'
 import { BRAND, CheckTag, ExcelRefTag, STATUS_META, UtilityHeader, fmt, useUtilityPeriod } from '../common'
 import TraceDrawer from '../TraceDrawer'
 import MeterDiagram from './MeterDiagram'
@@ -21,6 +21,7 @@ export default function UtilityDashboardPage() {
   const ps = useUtilityPeriod()
   const nav = useNavigate()
   const [data, setData] = useState<DashboardResp | null>(null)
+  const [calib, setCalib] = useState<CalibTableResp | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [trace, setTrace] = useState<string | null>(null)
@@ -29,6 +30,8 @@ export default function UtilityDashboardPage() {
     if (!ps.period) return
     setLoading(true); setErr(null)
     fetchDashboard(ps.period).then(setData).catch(e => setErr(errMsg(e, '讀取失敗'))).finally(() => setLoading(false))
+    // 電表架構圖與度數校正表同源（calib-table），讀取失敗時圖上顯示缺讀值
+    fetchCalibTable(ps.period).then(setCalib).catch(() => setCalib(null))
   }, [ps.period])
 
   const byCode = useMemo(() => Object.fromEntries((data?.meters ?? []).map(m => [m.code, m])), [data])
@@ -55,7 +58,7 @@ export default function UtilityDashboardPage() {
       {err && <Alert type="error" message={err} style={{ marginBottom: 12 }} />}
       <Tabs items={[
         { key: 'diagram', label: '電表架構圖', children: data ? (
-          <MeterDiagram byCode={byCode} kpi={data.kpi} tenant={data.tenant} kids={kids} onMeter={go}
+          <MeterDiagram byCode={byCode} kpi={data.kpi} calib={calib} tenant={data.tenant} kids={kids} onMeter={go}
             onTenant={() => nav(`/utility/readings?period=${ps.period}&task=tenant`)} />
         ) : <Spin spinning={loading}><Empty /></Spin> },
         { key: 'data', label: '電錶架構資料', children: (

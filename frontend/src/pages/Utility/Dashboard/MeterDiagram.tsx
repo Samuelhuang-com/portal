@@ -9,7 +9,7 @@
  *  2. 泰市場空調 ACMP2×10%：校正後值缺漏時。
  *  3. 商場／飯店總度數與差額：其輸入任一待確認時。
  */
-import type { DashMeter, DashboardResp } from '@/api/utility'
+import type { CalibTableResp, DashMeter, DashboardResp } from '@/api/utility'
 import { fmt } from '../common'
 
 type K = Record<string, number | null | undefined>
@@ -17,6 +17,8 @@ type K = Record<string, number | null | undefined>
 interface Props {
   byCode: Record<string, DashMeter>
   kpi: K
+  /** 度數校正表（calib-table）：飯店大表與泰市場 6 錶的數字與度數校正表同源 */
+  calib?: CalibTableResp | null
   tenant: DashboardResp['tenant']
   kids: (parent: string, group?: string) => DashMeter[]
   onMeter: (m: DashMeter) => void
@@ -63,8 +65,24 @@ function Lbl({ x, y, text, value, color = BLUE, uncertain, onClick, tip }: {
   )
 }
 
-export default function MeterDiagram({ byCode, kpi, tenant, kids, onMeter, onTenant }: Props) {
+export default function MeterDiagram({ byCode, kpi, calib, tenant, kids, onMeter, onTenant }: Props) {
   const u = (code: string) => byCode[code]?.usage ?? null
+  /** 第 3 段（飯店使用度數）的度數校正值，與度數校正表 欄位＝度數校正 同源；缺值顯示「缺讀值」而非 0 */
+  const sec2 = calib?.screens.find(s => s.title.startsWith('③'))?.sections[0]
+  const cal = (key: string): number | null => {
+    const row = sec2?.rows.find(r => r.label === '度數校正')
+    return row?.values[key] ?? null
+  }
+  const fc = (x: number | null) => (x == null ? '缺讀值' : fmt(x, 1))
+  // 檢核：泰市場 6 錶 + 4AHR + 4HARF + 飯店－泰市場 應等於 ACB3（校正後），誤差 0.2 內
+  const sixKeys = ['4HEPA', '4HEPB', '4HERD', '4HERE', 'B1HELD', 'THAI-EXT']
+  const sixVals = sixKeys.map(k => cal(k))
+  const chkParts = [...sixVals, cal('4AHR'), cal('4HARF'), cal('M')]
+  const chkSum = chkParts.every(x => x != null) ? chkParts.reduce<number>((a, b) => a + (b ?? 0), 0) : null
+  const acb3Cal = cal('ACB3度數')
+  const chkDiff = chkSum == null || acb3Cal == null ? null : chkSum - acb3Cal
+  const chkTip = chkDiff == null ? '校正檢核：缺讀值，無法檢核' :
+    `校正檢核：泰市場 6 錶＋4AHR＋4HARF＋飯店－泰市場 ＝ ${fmt(chkSum, 1)}；ACB3 校正後 ${fmt(acb3Cal, 1)}；差 ${chkDiff.toFixed(2)}（${Math.abs(chkDiff) <= 0.2 ? '通過' : '超過 0.2'}）`
   /** 校正後度數：後端 calibrated（第一段 cal1、第三段 cal3）；沒有校正值時退回原值。 */
   const c = (code: string) => byCode[code]?.calibrated ?? byCode[code]?.usage ?? null
   const s = (items: DashMeter[]) => (items.length ? items.reduce((a, b) => a + (b.usage ?? 0), 0) : null)
@@ -148,21 +166,24 @@ export default function MeterDiagram({ byCode, kpi, tenant, kids, onMeter, onTen
 
       {/* 飯店錶 ACB3 */}
       <text x={800} y={330} textAnchor="middle" fontSize={24} fontWeight={700} fill={BLACK}>飯店錶 ACB3</text>
-      <text x={800} y={352} textAnchor="middle" fontSize={14} fill="#222">{f(c('ACB3'))}</text>
-      <Node x={760} y={410} w={320} h={56} label="飯店大錶度數（客房・酒吧宴會廳・大廳・行政辦公室）" value={f(kpi['hotel.residual'])} />
-      {/* 泰市場 6 錶（原值；合計採校正後） */}
+      <g>
+        <title>{chkTip}</title>
+        <text x={800} y={352} textAnchor="middle" fontSize={14} fill="#222">{fc(acb3Cal)}</text>
+      </g>
+      <Node x={760} y={410} w={320} h={56} label="飯店－泰市場 使用度數（校正後）" value={fc(cal('M'))} />
+      {/* 泰市場 6 錶（校正後，與度數校正表同源） */}
       <text x={670} y={456} textAnchor="middle" fontSize={13} fontWeight={600} fill={ORANGE}>
-        泰市場 6 錶（原值）　校正後合計 {f(kpi['cal2.thai'])}
+        泰市場 6 錶（校正後）　校正後合計 {fc(cal('N'))}
       </text>
-      <Node x={610} y={492} w={112} label="4HEPA 泰市場" value={f(u('4HEPA'))} color={ORANGE} onClick={m('4HEPA')} />
-      <Node x={730} y={492} w={112} label="4HERE 泰市場" value={f(u('4HERE'))} color={ORANGE} onClick={m('4HERE')} />
-      <Node x={610} y={552} w={112} label="4HEPB 外場" value={f(u('4HEPB'))} color={ORANGE} onClick={m('4HEPB')} />
-      <Node x={730} y={552} w={112} label="B1HELD 點心房" value={f(u('B1HELD'))} color={ORANGE} onClick={m('B1HELD')} />
-      <Node x={610} y={612} w={112} label="4HERD 廚房內場" value={f(u('4HERD'))} color={ORANGE} onClick={m('4HERD')} />
-      <Node x={730} y={612} w={112} label="THAI-EXT 廚房" value={f(u('THAI-EXT'))} color={ORANGE} onClick={m('THAI-EXT')} />
-      {/* 飯店四樓 */}
-      <Node x={850} y={488} w={100} h={50} label="4AHR 宴會廳" value={f(u('4AHR'))} onClick={m('4AHR')} />
-      <Node x={850} y={548} w={100} h={50} label="4HARF 戶外花園" value={f(u('4HARF'))} onClick={m('4HARF')} />
+      <Node x={610} y={492} w={112} label="4HEPA 泰市場" value={fc(cal('4HEPA'))} color={ORANGE} onClick={m('4HEPA')} />
+      <Node x={730} y={492} w={112} label="4HERE 泰市場" value={fc(cal('4HERE'))} color={ORANGE} onClick={m('4HERE')} />
+      <Node x={610} y={552} w={112} label="4HEPB 外場" value={fc(cal('4HEPB'))} color={ORANGE} onClick={m('4HEPB')} />
+      <Node x={730} y={552} w={112} label="B1HELD 點心房" value={fc(cal('B1HELD'))} color={ORANGE} onClick={m('B1HELD')} />
+      <Node x={610} y={612} w={112} label="4HERD 廚房內場" value={fc(cal('4HERD'))} color={ORANGE} onClick={m('4HERD')} />
+      <Node x={730} y={612} w={112} label="THAI-EXT 廚房" value={fc(cal('THAI-EXT'))} color={ORANGE} onClick={m('THAI-EXT')} />
+      {/* 飯店四樓（校正後） */}
+      <Node x={850} y={488} w={100} h={50} label="4AHR 宴會廳" value={fc(cal('4AHR'))} onClick={m('4AHR')} />
+      <Node x={850} y={548} w={100} h={50} label="4HARF 戶外花園" value={fc(cal('4HARF'))} onClick={m('4HARF')} />
 
       {/* 公式與總計 */}
       <text x={20} y={815} fontSize={14} fill="#222">
