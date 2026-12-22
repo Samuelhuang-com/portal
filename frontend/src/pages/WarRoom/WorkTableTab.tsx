@@ -85,7 +85,7 @@ const SUMMARY_CELLS: { row: 1 | 2; col: number; keys: string[]; label?: string }
   { row: 2, col: 4, keys: ['dazhi'], label: '現場報修' },
   { row: 2, col: 5, keys: ['hotel_assign', 'hotel_urgent'], label: '上級交辦／緊急' },
 ]
-const SUMMARY_COLS = '150px repeat(4, minmax(200px, 1fr))'
+const SUMMARY_COLS = 'minmax(220px, 1.2fr) repeat(4, 1fr)'   // 滿版：合計欄較寬，其餘四欄平均撐滿
 
 /** 沒有資料的版面位置：淡灰虛線框（保持上下對齊，不補位） */
 function EmptySlot() {
@@ -127,9 +127,13 @@ const twoLine = (a: string, b?: string) => (
 )
 
 /** 模組整月小計卡（口徑參考 mall/overview 工作類別卡）；點卡片＝只看該模組；Ctrl/Shift＋點＝多選 */
-function GroupSummaryCard({ g, venues, active, onClick, plannedNote }: {
-  g: WtGroup; venues?: string[]; active: boolean; onClick?: (e: React.MouseEvent) => void; plannedNote?: string
+function GroupSummaryCard({ g, venues, active, onClick, plannedNote, large }: {
+  g: WtGroup; venues?: string[]; active: boolean; onClick?: (e: React.MouseEvent) => void; plannedNote?: string; large?: boolean
 }) {
+  // large：合計卡放大（標題與數字加大）
+  const fsTitle = large ? 17 : 13
+  const fsNum = large ? 22 : 15
+  const fsRow = large ? 14 : 12
   const color = CATEGORY_COLOR[g.category as keyof typeof CATEGORY_COLOR] ?? '#1B3A5C'
   const rateColor = g.rate >= 80 ? '#10b981' : g.rate >= 50 ? '#f59e0b' : '#ef4444'
   // 未選中一律灰色外框，只保留上方 3px 類別色條；選中才用類別色整圈框＋淡色外框陰影
@@ -147,13 +151,14 @@ function GroupSummaryCard({ g, venues, active, onClick, plannedNote }: {
         {(venues ?? [g.venue]).filter(Boolean).map(v => (
           <Tag key={v} color={v === '飯店' ? 'blue' : v === '全棟' ? 'purple' : 'orange'} style={{ marginInlineEnd: 4, fontSize: 11, lineHeight: '16px', padding: '0 4px' }}>{v.slice(0, 1)}</Tag>
         ))}
-        <Text strong ellipsis style={{ fontSize: 13 }}>{g.label}</Text>
+        <Text strong ellipsis style={{ fontSize: fsTitle }}>{g.label}</Text>
       </div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-        <span>工項/案件數 <b style={{ fontSize: 15 }}>{fmt(g.items)}</b> {g.unit}</span>
-        <span>已完成 <b style={{ fontSize: 15, color: '#10b981' }}>{fmt(g.done)}</b></span>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: fsRow }}>
+        <span>工項/案件數 <b style={{ fontSize: fsNum }}>{fmt(g.items)}</b> {g.unit}</span>
+        <span>已完成 <b style={{ fontSize: fsNum, color: '#10b981' }}>{fmt(g.done)}</b></span>
       </div>
-      <Progress percent={g.rate} size="small" strokeColor={rateColor} format={p => `${(p ?? 0).toFixed(0)}%`} style={{ margin: '2px 0' }} />
+      <Progress percent={g.rate} size="small" strokeColor={rateColor} strokeWidth={large ? 12 : undefined}
+                format={p => `${(p ?? 0).toFixed(0)}%`} style={{ margin: '2px 0' }} />
       <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: 10, fontSize: 11, color: '#6b7280' }}>
         <Tooltip title={plannedNote ?? (g.planned === null ? '此模組沒有排定人員欄位' : '有主管排定人員的工項數')}>
           <span>預排 <b style={{ color: '#374151' }}>{g.planned === null ? '—' : fmt(g.planned)}</b></span>
@@ -663,17 +668,18 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
               const total = summaryGroups.length ? mergeGroups(summaryGroups, '合計') : null
               return (
                 <div style={{ overflowX: 'auto' }}>
-                  <div style={{ display: 'grid', gridTemplateColumns: SUMMARY_COLS, gap: 8, minWidth: 1000 }}>
+                  {/* 寬度 ≥1100px 滿版；更窄時橫向捲動，不換行亂掉 */}
+                  <div style={{ display: 'grid', gridTemplateColumns: SUMMARY_COLS, gap: 8, width: '100%', minWidth: 1100 }}>
                     <div style={{ gridColumn: 1, gridRow: totalRow }}>
-                      {total ? (
+                      {total && (
                         <GroupSummaryCard g={total} venues={[...new Set(summaryGroups.map(g => g.venue))]}
-                          active={!groups.length} onClick={() => setGroups([])} />
-                      ) : <EmptySlot />}
+                          active={!groups.length} onClick={() => setGroups([])} large />
+                      )}
                     </div>
                     {SUMMARY_CELLS.filter(c => (c.row === 1 ? showMall : showHotel)).map(c => {
                       const present = c.keys.map(k => byKey.get(k)).filter((g): g is WtGroup => !!g)
                       const pos = { gridRow: c.row, gridColumn: c.col }
-                      if (!present.length) return <div key={c.keys.join('+')} style={pos}><EmptySlot /></div>
+                      if (!present.length) return null   // 沒有資料的位置不保留空框
                       const merge = c.keys.length > 1 ? CARD_MERGE.find(m => m.keys.includes(c.keys[0])) : undefined
                       const label = c.label ?? merge?.label
                       const g = label ? mergeGroups(present, label) : present[0]
