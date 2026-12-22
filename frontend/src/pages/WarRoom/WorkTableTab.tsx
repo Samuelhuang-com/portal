@@ -73,6 +73,21 @@ function GroupDayCell({ agg }: { agg?: { done: number; total: number; status: Wt
   )
 }
 
+/** 模組小計卡版面（2026-12-22）：每列 7 欄固定位置，同類別上下對齊；沒有資料的位置保留空框。
+ *  欄位：'TOTAL'＝該列場域合計；陣列＝模組 key（多個＝CARD_MERGE 合併）；[]＝空位。 */
+const SUMMARY_ROWS: { label: string; venues: string[]; slots: (string[] | 'TOTAL')[] }[] = [
+  { label: '商場＋全棟 合計', venues: ['商場', '全棟'],
+    slots: ['TOTAL', ['mall_pm', 'full_bldg_pm'], ['mall_fi', 'full_bi'], ['luqun'], ['mall_assign'], ['mall_urgent'], []] },
+  { label: '飯店 合計', venues: ['飯店'],
+    slots: ['TOTAL', ['hotel_pm'], ['hotel_di'], ['dazhi'], ['hotel_assign'], ['hotel_urgent'], ['ihg']] },
+]
+const SUMMARY_COLS = 'repeat(7, minmax(200px, 1fr))'
+
+/** 沒有資料的版面位置：淡灰虛線框（保持上下對齊，不補位） */
+function EmptySlot() {
+  return <div style={{ minHeight: 84, border: '1px dashed #e5e7eb', borderRadius: 8, background: '#fafafa' }} />
+}
+
 /** 把多個模組小計加總成一張（完成率＝合計已完成÷合計工項） */
 function mergeGroups(gs: WtGroup[], label: string): WtGroup {
   const sum = (f: (g: WtGroup) => number) => gs.reduce((a, g) => a + f(g), 0)
@@ -377,41 +392,11 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
   // 模組小計：依場域篩選，只列本月有工作的模組；第一張為合計
   const summaryGroups = useMemo(() => (data?.groups ?? []).filter(g =>
     g.items > 0 && (venue === '全部' || g.venue === venue)), [data, venue])
-  // 小計卡：依 CARD_MERGE 把指定模組合併成一張（只在兩者都在目前場域篩選內時合併）
-  const summaryCards = useMemo(() => {
-    const byKey = new Map(summaryGroups.map(g => [g.key, g] as const))
-    const used = new Set<string>()
-    const out: { keys: string[]; g: WtGroup; venues: string[] }[] = []
-    for (const g of summaryGroups) {
-      if (used.has(g.key)) continue
-      const m = CARD_MERGE.find(c => c.keys.includes(g.key))
-      const present = m ? m.keys.filter(k => byKey.has(k)) : []
-      if (m && present.length > 1) {
-        present.forEach(k => used.add(k))
-        const members = present.map(k => byKey.get(k)!)
-        out.push({ keys: present, g: mergeGroups(members, m.label), venues: [...new Set(members.map(x => x.venue))] })
-      } else {
-        used.add(g.key)
-        out.push({ keys: [g.key], g, venues: [g.venue] })
-      }
-    }
-    return out
-  }, [summaryGroups])
-
-  const summaryTotal = useMemo<WtGroup>(() => {
-    const sum = (f: (g: WtGroup) => number) => summaryGroups.reduce((a, g) => a + f(g), 0)
-    const items = sum(g => g.items)
-    const done = sum(g => g.done)
-    const withPlan = summaryGroups.filter(g => g.planned !== null)
-    return {
-      key: '__total', venue: venue === '全部' ? '' : venue, label: '合計（全部模組）', category: '', unit: '',
-      rows: sum(g => g.rows), items, done, open: sum(g => g.open), overdue: sum(g => g.overdue),
-      planned: withPlan.length ? withPlan.reduce((a, g) => a + (g.planned ?? 0), 0) : null,
-      mismatch: withPlan.reduce((a, g) => a + (g.mismatch ?? 0), 0),
-      unscheduled: sum(g => g.unscheduled),
-      rate: items ? Math.round(done / items * 1000) / 10 : 0, work_min: sum(g => g.work_min),
-    }
-  }, [summaryGroups, venue])
+  // 全部模組總合計（卡片區標題列小字；點它清除篩選）
+  const allTotal = useMemo<WtGroup | null>(() => {
+    const gs = (data?.groups ?? []).filter(g => g.items > 0)
+    return gs.length ? mergeGroups(gs, '全部模組') : null
+  }, [data])
 
   const rosterColumns = useMemo(() => [
     {
@@ -666,14 +651,59 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
         {summaryGroups.length > 0 && (
           <Card size="small" style={{ marginBottom: 12 }}
                 title={`模組小計（${month.format('YYYY 年 M 月')}整月）`}
-                extra={<Text type="secondary" style={{ fontSize: 12 }}>點卡片＝只看該模組；Ctrl/Shift＋點＝多選；再點一次取消</Text>}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 8 }}>
-              <GroupSummaryCard g={summaryTotal} active={!groups.length} onClick={() => setGroups([])} />
-              {summaryCards.map(c => (
-                <GroupSummaryCard key={c.g.key} g={c.g} venues={c.venues} active={c.keys.every(k => groups.includes(k))}
-                  onClick={e => pickGroup(c.keys, e)} />
-              ))}
-            </div>
+                extra={
+                  <Space size={12} wrap>
+                    {allTotal && (
+                      <Text onClick={() => setGroups([])} title="點擊清除篩選"
+                            style={{ fontSize: 12, cursor: 'pointer' }}>
+                        全部模組：工項 <b>{fmt(allTotal.items)}</b>｜已完成 <b>{fmt(allTotal.done)}</b>｜完成率 <b>{allTotal.rate}%</b>｜逾期 <b>{fmt(allTotal.overdue)}</b>｜工時 <b>{fmt(allTotal.work_min)}</b> 分
+                      </Text>
+                    )}
+                    <Text type="secondary" style={{ fontSize: 12 }}>點卡片＝只看該模組；Ctrl/Shift＋點＝多選；再點一次取消</Text>
+                  </Space>
+                }>
+            {/* 列：商場＋全棟、飯店；同一類別欄位上下對齊；場域篩選時只顯示對應列 */}
+            {(() => {
+              const byKey = new Map(summaryGroups.map(g => [g.key, g] as const))
+              const slotCard = (keys: string[]) => {
+                const present = keys.map(k => byKey.get(k)).filter((g): g is WtGroup => !!g)
+                if (!present.length) return <EmptySlot key={keys.join('+')} />
+                const merge = CARD_MERGE.find(c => c.keys.includes(keys[0]))
+                const g = present.length === 1 && !(keys.length > 1 && merge) ? present[0]
+                  : mergeGroups(present, merge?.label ?? present[0].label)
+                const pk = present.map(x => x.key)
+                return (
+                  <GroupSummaryCard key={pk.join('+')} g={g} venues={[...new Set(present.map(x => x.venue))]}
+                    active={pk.every(k => groups.includes(k))} onClick={e => pickGroup(pk, e)} />
+                )
+              }
+              const totalCard = (venues: string[], label: string) => {
+                const gs = summaryGroups.filter(g => venues.includes(g.venue))
+                if (!gs.length) return <EmptySlot key={`t-${label}`} />
+                const pk = gs.map(g => g.key)
+                return (
+                  <GroupSummaryCard key={`t-${label}`} g={mergeGroups(gs, label)} venues={[...new Set(gs.map(g => g.venue))]}
+                    active={pk.every(k => groups.includes(k))} onClick={e => pickGroup(pk, e)} />
+                )
+              }
+              return (
+                <Space direction="vertical" size={8} style={{ width: '100%' }}>
+                  {SUMMARY_ROWS.filter(r => venue === '全部' || r.venues.includes(venue)).map(r => (
+                    <div key={r.label} style={{ overflowX: 'auto' }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: SUMMARY_COLS, gap: 8, minWidth: 1420 }}>
+                        {r.slots.map((s, i) => (
+                          <div key={i}>
+                            {s === 'TOTAL' ? totalCard(r.venues, r.label)
+                              : s.length ? slotCard(s)
+                              : <EmptySlot />}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </Space>
+              )
+            })()}
           </Card>
         )}
 
