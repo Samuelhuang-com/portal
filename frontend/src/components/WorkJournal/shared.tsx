@@ -157,6 +157,71 @@ const fmtMinutes = (m: number) => {
   return [d ? `${d} 天` : '', h ? `${h} 小時` : '', mi ? `${mi} 分` : ''].filter(Boolean).join(' ') || '0 分'
 }
 
+// ── 工時重疊標示（2026-12-22 裁示：只標示，不改工時計算、不動資料庫）──────────
+// 同一人同一天，兩筆工作的起迄時間有交集時，交集時段會被總工時重複計入。
+// 規則：交集只標在「較短」的那一筆（視為保養中途被報修插單）；等長不標。
+// 同一列與多筆較長工作交集時，列上的分鐘數取聯集；姓名列的「重疊 N min」取整人所有交集的聯集，同一分鐘只算一次。
+// 沒有完整起迄時間（start_dt／end_dt 任一為空）或工時為 null 的列不參與判斷。
+// 比對用絕對分鐘，跨日案件同樣適用。
+export interface OverlapInfo {
+  minutes: number                                   // 本列與較長工作交集的分鐘數（聯集）
+  others:  { seq: number; task: string }[]          // 與哪些較長工作重疊
+}
+type JournalRowView = JournalRow & { key?: number; _ov?: OverlapInfo }
+
+const _dtMinutes = (dt?: string): number | null => {
+  const m = dt?.match(/^(\d{4})\/(\d{2})\/(\d{2}) (\d{2}):(\d{2})$/)
+  if (!m) return null
+  return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) / 60000
+}
+
+const _unionLength = (pieces: [number, number][]): number => {
+  if (pieces.length === 0) return 0
+  const sorted = [...pieces].sort((a, b) => a[0] - b[0])
+  let total = 0
+  let cs = sorted[0][0]
+  let ce = sorted[0][1]
+  for (const [s, e] of sorted.slice(1)) {
+    if (s > ce) { total += ce - cs; cs = s; ce = e }
+    else if (e > ce) ce = e
+  }
+  return total + (ce - cs)
+}
+
+/** 計算同一人當日各列的工時重疊。回傳 byIndex（列索引 → 重疊資訊）與 unionMin（整人重疊分鐘，聯集）。 */
+export function computePersonOverlap(rows: JournalRow[]): {
+  byIndex: Map<number, OverlapInfo>
+  unionMin: number
+} {
+  const iv = rows.map((r, i) => {
+    const s = _dtMinutes(r.start_dt)
+    const e = _dtMinutes(r.end_dt)
+    const ok = s != null && e != null && e > s && r.work_min != null
+    return { i, s: s ?? 0, e: e ?? 0, ok }
+  })
+  const byIndex = new Map<number, OverlapInfo>()
+  const allPieces: [number, number][] = []
+  for (const a of iv) {
+    if (!a.ok) continue
+    const lenA = a.e - a.s
+    const pieces: [number, number][] = []
+    const others: { seq: number; task: string }[] = []
+    for (const b of iv) {
+      if (!b.ok || b.i === a.i) continue
+      if (b.e - b.s <= lenA) continue            // 只標較短的一筆；等長不標
+      const lo = Math.max(a.s, b.s)
+      const hi = Math.min(a.e, b.e)
+      if (hi <= lo) continue
+      pieces.push([lo, hi])
+      others.push({ seq: rows[b.i].seq, task: rows[b.i].task })
+    }
+    if (pieces.length === 0) continue
+    byIndex.set(a.i, { minutes: _unionLength(pieces), others })
+    allPieces.push(...pieces)
+  }
+  return { byIndex, unionMin: _unionLength(allPieces) }
+}
+
 // 單一日期的人員分組 Collapse（單日 or 區間內每天複用）
 export function DayPersonCollapse({
   persons,
@@ -242,7 +307,7 @@ export function DayPersonCollapse({
     },
     {
       title: '工時(min)', dataIndex: 'work_min', key: 'wh', width: 72, align: 'center' as const,
-      render: (v: number | null, row: JournalRow) => {
+      render: (v: number | null, row: JournalRowView) => {
         if (v == null) return <Text style={{ color: '#ccc', fontSize: 14 }}>—</Text>
         // 2026-10-02：滑鼠停在工時數字上 → 顯示起迄區間（跨日時標示），工時大時換算天／小時
         const cross = isCrossDay(row)
@@ -259,10 +324,19 @@ export function DayPersonCollapse({
         const num = rangeTip
           ? <Tooltip title={<span style={{ whiteSpace: 'pre-line' }}>{rangeTip}</span>}>{numText}</Tooltip>
           : numText
-        if (v <= LONG_ROW_MIN) return num
+        const ov = row._ov
+        const ovTag = ov ? (
+          <Tooltip title={`與第 ${ov.others.map(o => `${o.seq} 項「${o.task}」`).join('、')} 重疊 ${ov.minutes} 分鐘；總工時未扣除，本列工時照常計算。`}>
+            <Tag color="gold" style={{ margin: 0, fontSize: 12 }}>重疊 {ov.minutes}</Tag>
+          </Tooltip>
+        ) : null
+        if (v <= LONG_ROW_MIN) return ovTag
+          ? <Space size={4} style={{ whiteSpace: 'nowrap' }}>{num}{ovTag}</Space>
+          : num
         return (
           <Space size={4} style={{ whiteSpace: 'nowrap' }}>
             {num}
+            {ovTag}
             <Tooltip title={
               `單筆工時 ${v} 分鐘（約 ${fmtMinutes(v)}），超過一個班（${LONG_ROW_MIN} 分鐘）。`
               + (isCrossDay(row) ? '起迄跨日，可能把等料／等廠商的時間算進去了，' : '可能把等待時間算進去了，')
@@ -297,6 +371,7 @@ export function DayPersonCollapse({
   const items = persons.map((p, idx) => {
     const totalWH = p.rows.reduce((acc, r) => acc + (r.work_min ?? 0), 0)
     const sources = [...new Set(p.rows.map(r => r.source_label))].join('、')
+    const pOv = computePersonOverlap(p.rows)
     return {
       key: `person-${idx}`,
       label: (
@@ -307,6 +382,11 @@ export function DayPersonCollapse({
           </Text>
           <Tag color="blue" style={{ fontSize: 13 }}>{p.rows.length} 項</Tag>
           {totalWH > 0 && <Tag color="geekblue" style={{ fontSize: 13 }}>{totalWH} min</Tag>}
+          {pOv.unionMin > 0 && (
+            <Tooltip title={`當日有 ${pOv.unionMin} 分鐘同時段被兩筆工作計入（標示「重疊」的項目）。總工時未扣除，僅供參考。`}>
+              <Tag color="gold" style={{ fontSize: 13 }}>重疊 {pOv.unionMin} min</Tag>
+            </Tooltip>
+          )}
           {totalWH > LONG_PERSON_MIN && (
             <Tooltip title={`當日合計 ${totalWH} 分鐘（約 ${fmtMinutes(totalWH)}），超過一天 24 小時，必有跨日或異常起迄，請展開檢查標示「超長」的項目。`}>
               <Tag color="red" style={{ fontSize: 13 }}>超過 24 小時</Tag>
@@ -318,7 +398,7 @@ export function DayPersonCollapse({
       children: (
         <Table
           size="small"
-          dataSource={p.rows.map((r, i) => ({ ...r, key: i }))}
+          dataSource={p.rows.map((r, i): JournalRowView => ({ ...r, key: i, _ov: pOv.byIndex.get(i) }))}
           columns={journalColumns}
           pagination={false}
           scroll={{ x: 'max-content' }}
