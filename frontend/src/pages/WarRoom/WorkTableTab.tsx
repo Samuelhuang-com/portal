@@ -47,7 +47,7 @@ type VenueFilter = '全部' | '飯店' | '商場' | '全棟'
 
 /** 模組小計卡合併設定：同一張卡、數字相加；點卡＝篩選 keys 內全部模組（前端層合併，後端 groups 不合併） */
 const CARD_MERGE: { keys: string[]; label: string }[] = [
-  { keys: ['mall_pm', 'full_bldg_pm'], label: '商場週期保養＋全棟例行維護' },
+  { keys: ['mall_pm', 'full_bldg_pm'], label: '例行維護' },
 ]
 
 /** 項目（父列）的子列扁平化後的列：父列 isGroup；aggByDay 為當天子項彙總（完成數/子項數＋最差狀態） */
