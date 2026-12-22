@@ -796,19 +796,25 @@ def build_work_table_xlsx(data: dict[str, Any]) -> bytes:
         r2 += 1
     # 合併小計列（2026-12-22）：與網頁 CARD_MERGE 一致，數字為成員相加
     #   例行維護＝商場週期保養＋全棟例行維護；每日巡檢＝商場每日巡檢＋整棟巡檢
+    # 與網頁 SUMMARY_CELLS 一致：上級交辦／緊急、週期保養（含 IHG，不計預排）
     merged_sets = [
         (("mall_pm", "full_bldg_pm"), "例行維護（商場週期保養＋全棟例行維護）"),
         (("mall_fi", "full_bi"), "每日巡檢（每日巡檢＋整棟巡檢）"),
+        (("mall_assign", "mall_urgent"), "上級交辦／緊急（商場上級交辦＋緊急事件）"),
+        (("hotel_assign", "hotel_urgent"), "上級交辦／緊急（飯店上級交辦＋緊急事件）"),
+        (("hotel_pm", "ihg"), "週期保養（飯店週期保養＋IHG客房保養，IHG 不計預排）"),
     ]
     for keys, label in merged_sets:
         mg = [summary[k] for k in keys if k in summary]
-        if len(mg) != 2:
+        if len(mg) < 2:
             continue
         m_items = sum(g["items"] for g in mg)
         m_done = sum(g["done"] for g in mg)
         m_plan = [g["planned"] for g in mg if g.get("planned") is not None]
         m_mis = [g["mismatch"] for g in mg if g.get("mismatch") is not None]
-        vals = ["商場＋全棟", label, mg[0].get("category", ""), m_items, mg[0].get("unit", ""),
+        m_venue = "飯店" if mg[0]["venue"] == "飯店" else "商場＋全棟"
+        m_unit = mg[0].get("unit", "") if len({g.get("unit", "") for g in mg}) == 1 else "項"
+        vals = [m_venue, label, mg[0].get("category", ""), m_items, m_unit,
                 m_done, sum(m_plan) if m_plan else "—", round(m_done / m_items * 100, 1) if m_items else 0,
                 sum(g["overdue"] for g in mg), sum(g["open"] for g in mg),
                 sum(m_mis) if m_mis else "—", sum(g["work_min"] for g in mg),
