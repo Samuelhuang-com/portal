@@ -123,8 +123,8 @@ function EmptySlot() {
 /** 把多個模組小計加總成一張（完成率＝合計已完成÷合計工項） */
 /** 完成率公式說明（卡片「?」與 Excel 模組小計共用，後端 RATE_FORMULA_NOTES 同步） */
 const RATE_FORMULA_TEXT: Record<'planned' | 'days' | 'items', string> = {
-  planned: '完成率＝已完成件數 ÷ 預排數（整月，以最新狀態為準）。預排數＝有主管排定人員的工項；IHG 無排定人員，不計入。',
-  days: '完成率＝已完成件數 ÷ 期間日期。已完成件數＝區間內有巡檢場次的天數（逐巡檢項目計，同日多場次算 1 天）；期間日期＝本月 1 日至今天（過去月份為整月）。',
+  planned: '完成率＝已完成件數 ÷ 預排數（整月，以最新狀態為準）。IHG 無排定人員，不計入。',
+  days: '完成率＝已完成件數 ÷ 期間日期（每個巡檢項目每天應巡 1 次，期間＝本月 1 日至今天）。',
   items: '完成率＝已完成件數 ÷ 案件數（整月，以最新狀態為準）。',
 }
 
@@ -133,18 +133,20 @@ function mergeGroups(gs: WtGroup[], label: string): WtGroup {
   const items = sum(g => g.items)
   const done = sum(g => g.done)
   const withPlan = gs.filter(g => g.planned !== null)
-  const basis: 'planned' | 'days' | 'items' = gs.every(g => g.rate_basis === gs[0].rate_basis) ? (gs[0].rate_basis ?? 'items') : 'items'
-  const execPlanned = sum(g => g.exec_planned ?? 0)
+  // 例行維護合併卡含 IHG（無預排）：基準看有預排的模組；分子／分母只計有預排的模組
+  const basis: 'planned' | 'days' | 'items' = gs.some(g => g.rate_basis === 'planned') ? 'planned'
+    : gs.every(g => g.rate_basis === gs[0].rate_basis) ? (gs[0].rate_basis ?? 'items') : 'items'
+  const rateDone = gs.filter(g => g.rate_basis === 'planned').reduce((a, g) => a + g.done, 0)
   const plannedTotal = withPlan.reduce((a, g) => a + (g.planned ?? 0), 0)
   const rate = basis === 'planned'
-    ? (plannedTotal ? Math.round(execPlanned / plannedTotal * 1000) / 10 : 0)
+    ? (plannedTotal ? Math.round(rateDone / plannedTotal * 1000) / 10 : 0)
     : (items ? Math.round(done / items * 1000) / 10 : 0)
   return {
     key: gs.map(g => g.key).join('+'), venue: '', label, category: gs[0].category,
     unit: new Set(gs.map(g => g.unit)).size === 1 ? gs[0].unit : '項',   // 單位混合（如 項＋間）顯示「項」
     rows: sum(g => g.rows), items, done, open: sum(g => g.open), overdue: sum(g => g.overdue), abnormal: sum(g => g.abnormal),
     planned: withPlan.length ? plannedTotal : null,
-    exec_planned: basis === 'planned' ? execPlanned : null,
+    rate_done: basis === 'planned' ? rateDone : null,
     rate_basis: basis,
     mismatch: withPlan.reduce((a, g) => a + (g.mismatch ?? 0), 0),
     unscheduled: sum(g => g.unscheduled),
@@ -213,7 +215,7 @@ function GroupSummaryCard({ g, venues, active, onClick, plannedNote, large, fill
         <Tooltip title={plannedNote ?? (g.planned === null ? '此模組沒有排定人員欄位' : '有主管排定人員的工項數')}>
           <span>預排 <b style={{ color: '#374151' }}>{g.planned === null ? '—' : fmt(g.planned)}</b></span>
         </Tooltip>
-        {g.rate_basis === 'planned' && <span>實際執行 <b style={{ color: '#10b981' }}>{fmt(g.exec_planned ?? 0)}</b></span>}
+        {g.rate_basis === 'planned' && <span>已完成 <b style={{ color: '#10b981' }}>{fmt(g.rate_done ?? g.done)}</b></span>}
         {g.overdue > 0 && <span style={{ color: '#dc2626' }}>逾期 <b>{fmt(g.overdue)}</b></span>}
         {g.abnormal > 0 && <span style={{ color: '#b91c1c' }}>異常 <b>{fmt(g.abnormal)}</b></span>}
         {!!g.mismatch && (

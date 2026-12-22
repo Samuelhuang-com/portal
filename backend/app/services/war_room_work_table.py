@@ -130,11 +130,11 @@ _COUNT_BY_CELL: set[str] = set()   # 巡檢模組（整棟、商場每日、飯�
 # 有「排定人員」可比對的模組（週期保養＝Ragic 排定人員、交辦／緊急＝交辦主管）；其餘預排數顯示「—」
 # 完成率公式說明（Excel 模組小計最下方、前端卡片「?」共用文字）
 RATE_FORMULA_NOTES = [
-    "完成率＝已完成件數 ÷ 預排數（整月，以最新狀態為準）。預排數＝有主管排定人員的工項；IHG 無排定人員，不計入。（例行維護卡）",
-    "完成率＝已完成件數 ÷ 期間日期。已完成件數＝區間內有巡檢場次的天數（逐巡檢項目計，同日多場次算 1 天）；期間日期＝本月 1 日至今天（過去月份為整月）。（每日巡檢卡）",
+    "完成率＝已完成件數 ÷ 預排數（整月，以最新狀態為準）。IHG 無排定人員，不計入。（例行維護卡）",
+    "完成率＝已完成件數 ÷ 期間日期（每個巡檢項目每天應巡 1 次，期間＝本月 1 日至今天）。（每日巡檢卡）",
     "完成率＝已完成件數 ÷ 案件數（整月，以最新狀態為準）。（現場報修、上級交辦／緊急卡）",
 ]
-# 完成率基準：planned＝實際執行數÷預排數；days＝實際執行天數÷區間天數（巡檢）；items＝已完成÷工項
+# 完成率基準：planned＝已完成件數÷預排數；days＝已完成天數÷期間日期（巡檢）；items＝已完成÷工項
 _PLAN_RATE_KEYS = {"mall_pm", "full_bldg_pm", "hotel_pm"}
 _HAS_PLAN = {"mall_pm", "full_bldg_pm", "hotel_pm", "mall_assign", "mall_urgent", "hotel_assign", "hotel_urgent"}
 _UNIT = {"mall_fi": "次", "full_bi": "次", "hotel_di": "次",
@@ -683,10 +683,10 @@ def _row_status(row: dict[str, Any]) -> str:
     return row["cells"][max(row["cells"])]["status"]
 
 
-def _rate(key: str, done: int, items: int, planned: Optional[int], exec_planned: int) -> tuple[float, str]:
-    """完成率與基準：例行維護（有預排的 PM 群組）＝實際執行數÷預排數；其餘＝已完成÷工項。巡檢模組由 _tab_summary 另行覆寫為 days。"""
+def _rate(key: str, done: int, items: int, planned: Optional[int]) -> tuple[float, str]:
+    """完成率與基準：例行維護（PM 群組）＝已完成件數÷預排數（不截在 100%）；其餘＝已完成÷工項。巡檢模組由 _tab_summary 另行覆寫為 days。"""
     if key in _PLAN_RATE_KEYS:
-        return (round(exec_planned / planned * 100, 1) if planned else 0.0), "planned"
+        return (round(done / planned * 100, 1) if planned else 0.0), "planned"
     return (round(done / items * 100, 1) if items else 0.0), "items"
 
 
@@ -702,7 +702,6 @@ def _group_summary(g: dict[str, str], g_rows: list[dict[str, Any]], not_this_mon
     overdue = statuses.count("overdue")
     planned: Optional[int] = None
     mismatch: Optional[int] = None
-    exec_planned = 0
     if key in _HAS_PLAN:
         planned = mismatch = 0
         for r in g_rows:
@@ -713,8 +712,6 @@ def _group_summary(g: dict[str, str], g_rows: list[dict[str, Any]], not_this_mon
                 execs.update(c["executors"])
             if plan:
                 planned += 1
-                if _row_status(r) == "done":
-                    exec_planned += 1   # 預排工項中已完成者（例行維護完成率分子）
                 if execs and not (plan & execs):
                     mismatch += 1   # 排定的人一個都沒有實際執行
     return {
@@ -730,9 +727,8 @@ def _group_summary(g: dict[str, str], g_rows: list[dict[str, Any]], not_this_mon
         "planned": planned,
         "mismatch": mismatch,
         "unscheduled": sum(1 for r in g_rows if r.get("unscheduled")),
-        "rate": _rate(key, done, items, planned, exec_planned)[0],
-        "rate_basis": _rate(key, done, items, planned, exec_planned)[1],
-        "exec_planned": exec_planned if key in _PLAN_RATE_KEYS else None,
+        "rate": _rate(key, done, items, planned)[0],
+        "rate_basis": _rate(key, done, items, planned)[1],
         "work_min": work_min,
         "not_this_month": not_this_month,
     }
