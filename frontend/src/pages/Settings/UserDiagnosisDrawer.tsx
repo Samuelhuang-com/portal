@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Alert, Descriptions, Drawer, Input, Segmented, Space, Spin, Table, Tag, Typography } from 'antd'
 import { fetchMenuConfig, type MenuConfigItem } from '@/api/menuConfig'
-import { fetchUserDiagnosis, type UserDiagnosis } from '@/api/userDiagnosis'
+import { fetchUserDiagnosis, type CpScope, type CyclePurchaseScope, type UserDiagnosis } from '@/api/userDiagnosis'
 import { ROLE_LABELS } from '@/types'
 import { diagnoseMenus, type MenuDiagnosisRow, type MenuStatus } from './menuDiagnosis'
 
@@ -13,6 +13,43 @@ const STATUS: Record<MenuStatus, { text: string; color: string }> = {
   visible: { text: '看得到', color: 'green' },
   blocked: { text: '進不去', color: 'orange' },
   hidden: { text: '看不到', color: 'red' },
+}
+
+const SCOPE_TEXT: Record<CpScope, string> = { all: '全部部門', own: '僅自己部門', none: '無權限' }
+
+/** 週採：可見公司與部門範圍（公司由角色勾選決定，部門只決定能看／能改哪些單） */
+function CyclePurchaseSection({ cp }: { cp: CyclePurchaseScope }) {
+  const visible = cp.companies.filter((c) => c.visible)
+  const defaultName = cp.companies.find((c) => c.code === cp.default_code)?.name
+  const scopes = [cp.list_scope, cp.edit_scope, cp.create_scope]
+  return (
+    <>
+      {visible.length === 0 && (
+        <Alert type="warning" showIcon style={{ marginBottom: 8 }}
+          message="看不到任何週採公司：請到「角色管理 → 權限設定」勾選「週採可見公司」" />
+      )}
+      <Descriptions size="small" column={1} bordered title="週期採購">
+        <Descriptions.Item label="公司別">
+          {cp.companies.map((c) => (
+            <Tag key={c.code} color={c.visible ? 'green' : 'default'}>
+              {c.name}：{c.visible ? '看得到' : '看不到'}
+            </Tag>
+          ))}
+        </Descriptions.Item>
+        <Descriptions.Item label="進入時預設">{defaultName ?? '—'}</Descriptions.Item>
+        <Descriptions.Item label="週採部門">
+          {cp.departments.length === 0 ? '未對應到任何週採部門' : cp.departments.map((d) => (
+            <Tag key={d.id} color={d.company_visible ? undefined : 'orange'}>
+              {d.company_name}／{d.name}（{d.via.join('、')}）{d.company_visible ? '' : '，但看不到此公司'}
+            </Tag>
+          ))}
+        </Descriptions.Item>
+        <Descriptions.Item label="請購單">
+          清單：{SCOPE_TEXT[scopes[0]]}；編輯：{SCOPE_TEXT[scopes[1]]}；新增：{SCOPE_TEXT[scopes[2]]}
+        </Descriptions.Item>
+      </Descriptions>
+    </>
+  )
 }
 
 interface Props {
@@ -75,6 +112,7 @@ export default function UserDiagnosisDrawer({ userId, onClose }: Props) {
               {user.staff_path_allowed ? '在白名單內' : '不在白名單（.env STAFF_PATH_ALLOWED_EMAILS），看不到此 TAB'}
             </Descriptions.Item>
           </Descriptions>
+          <div><CyclePurchaseSection cp={user.cycle_purchase} /></div>
           <Space wrap>
             <Segmented
               value={view}

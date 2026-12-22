@@ -78,6 +78,8 @@ export function diagnoseMenus(d: UserDiagnosis, configs: MenuConfigItem[]): Menu
         rows.push({ ...row, status: 'hidden', reason: 'Email 不在白名單（.env WAR_ROOM_ALLOWED_EMAILS）' })
       } else if (item.key.startsWith('/utility/') && !d.utility_allowed) {
         rows.push({ ...row, status: 'blocked', reason: 'Email 不在白名單（.env UTILITY_ALLOWED_EMAILS），進入後讀不到資料' })
+      } else if (item.key.startsWith('/cycle-purchase/') && !d.cycle_purchase.companies.some((c) => c.visible)) {
+        rows.push({ ...row, status: 'blocked', reason: '角色未勾選任何「週採可見公司」，進入後讀不到資料' })
       } else if (db != null && !passes(staticKeys(item))) {
         // 選單管理改過權限 key，但頁面本身仍檢查程式內建的 key
         rows.push({ ...row, status: 'blocked', reason: `選單看得到，但頁面可能顯示「存取被拒絕」。${whyDenied(staticKeys(item))}` })
