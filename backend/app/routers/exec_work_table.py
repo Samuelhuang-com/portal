@@ -82,14 +82,16 @@ def get_work_table_cell(
             dependencies=[Depends(require_permission(PERM))])
 def export_work_table(
     month: Optional[str] = Query(None, description="YYYY-MM，預設本月"),
+    venue: str = Query("全部", description="場域篩選：全部／飯店／商場（商場含全棟）"),
+    groups: str = Query("", description="模組 group key，逗號分隔；空＝全部"),
+    q: str = Query("", description="關鍵字（人員姓名或項目文字）"),
     db: Session = Depends(get_db),
 ):
     from urllib.parse import quote
-    from app.services.war_room_work_table import build_work_table_xlsx, get_work_table_cached
+    from app.services.war_room_work_table import build_filtered_work_table_xlsx, get_work_table_cached
     y, m = _wo_month(month)
     data = get_work_table_cached(db, y, m, twnow().date(), twnow().strftime("%Y-%m-%d %H:%M"), False)
-    content = build_work_table_xlsx(data)
-    fname = f"排班執行表_{data['month']}.xlsx"
+    content, fname = build_filtered_work_table_xlsx(data, venue, groups.split(","), q)
     return Response(
         content=content,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

@@ -502,14 +502,22 @@ export async function fetchWarRoomWorkTableCell(source: string, date: string, id
   })).data.rows
 }
 
-export async function downloadWarRoomWorkTable(month: string, base: WtApiBase = 'war-room'): Promise<void> {
+/** 匯出目前畫面的篩選條件（場域／模組 group keys／關鍵字）；檔名由伺服器依篩選產生 */
+export async function downloadWarRoomWorkTable(
+  month: string, base: WtApiBase = 'war-room',
+  filter: { venue: string; groups: string[]; q: string } = { venue: '全部', groups: [], q: '' },
+): Promise<void> {
   const res = await apiClient.get<Blob>(`/${base}/work-table/export`, {
-    params: { month }, responseType: 'blob', timeout: 300000,
+    params: { month, venue: filter.venue, groups: filter.groups.join(','), q: filter.q },
+    responseType: 'blob', timeout: 300000,
   })
+  const cd = String(res.headers?.['content-disposition'] ?? '')
+  const star = /filename\*=UTF-8''([^;]+)/i.exec(cd)
+  const fname = star ? decodeURIComponent(star[1]) : `排班執行表_${month}.xlsx`
   const url = URL.createObjectURL(res.data)
   const a = document.createElement('a')
   a.href = url
-  a.download = `排班執行表_${month}.xlsx`
+  a.download = fname
   document.body.appendChild(a)
   a.click()
   a.remove()

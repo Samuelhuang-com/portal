@@ -355,7 +355,7 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
   const onExport = async () => {
     setExporting(true)
     try {
-      await downloadWarRoomWorkTable(month.format('YYYY-MM'), apiBase)
+      await downloadWarRoomWorkTable(month.format('YYYY-MM'), apiBase, { venue, groups, q: keyword.trim() })
     } catch {
       message.error('匯出失敗')
     } finally {

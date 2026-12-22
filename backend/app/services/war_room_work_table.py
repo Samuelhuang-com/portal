@@ -732,7 +732,70 @@ def _summary_text(g: dict[str, Any]) -> str:
     return "｜".join(parts)
 
 
-def build_work_table_xlsx(data: dict[str, Any]) -> bytes:
+# ── 匯出篩選（與畫面篩選規則一致，共用於戰情 KPI 與集團決策 Dashboard 兩組匯出端點）──────
+# 畫面規則（WorkTableTab.tsx）：場域 matchVenue（商場含全棟）；列＝場域＋模組＋關鍵字（人員姓名或項目文字）；
+# 班表＝場域（有該場域班表的人）＋關鍵字（姓名命中才留；只命中項目文字則班表不篩人）。
+_VENUE_FILTERS = ("全部", "飯店", "商場")
+
+
+def _match_venue(v: str, venue: str) -> bool:
+    if venue not in _VENUE_FILTERS or venue == "全部":
+        return True
+    if venue == "商場":
+        return v in ("商場", "全棟")   # 商場篩選包含場域為全棟的列與卡片
+    return v == venue
+
+
+def _row_text_hit(r: dict[str, Any], kw: str) -> bool:
+    names = [n for c in r["cells"].values() for n in c["planned"] + c["executors"]] + list(r.get("planned_only") or [])
+    text = f"{r.get('parent_name', '')} {r.get('child_no', '')} {r.get('child_name', '')}"
+    return any(kw in n for n in names) or kw in text
+
+
+def filter_work_table(data: dict[str, Any], venue: str = "全部", groups: Optional[list[str]] = None,
+                      q: str = "") -> dict[str, Any]:
+    """依畫面篩選條件過濾整月資料，回傳新 dict（不改動原資料，快取安全）。"""
+    groups = [g for g in (groups or []) if g]
+    kw = (q or "").strip()
+    rows = [r for r in data["rows"]
+            if _match_venue(r["venue"], venue)
+            and (not groups or r["group"] in groups)
+            and (not kw or _row_text_hit(r, kw))]
+    flag = {"飯店": "飯", "商場": "商"}.get(venue)
+    roster = [p for p in data["roster"] if not flag or flag in p["venues"]]
+    if kw:
+        if any(kw in p["name"] for p in data["roster"]):          # 關鍵字命中姓名：只留姓名命中者
+            roster = [p for p in roster if kw in p["name"]]
+        elif any(_row_text_hit(r, kw) for r in data["rows"]):     # 只命中項目文字：班表不篩人
+            pass
+        else:
+            roster = []
+    group_list = [g for g in data["groups"]
+                  if _match_venue(g["venue"], venue) and (not groups or g["key"] in groups)]
+    return {**data, "rows": rows, "roster": roster, "groups": group_list}
+
+
+def build_filtered_work_table_xlsx(data: dict[str, Any], venue: str = "全部", groups: Optional[list[str]] = None,
+                                   q: str = "") -> tuple[bytes, str]:
+    """依篩選條件產生 Excel，回傳 (檔案內容, 檔名)。檔名例：排班執行表_2026-12_商場_每日巡檢.xlsx"""
+    groups = [g for g in (groups or []) if g]
+    kw = (q or "").strip()
+    venue = venue if venue in _VENUE_FILTERS else "全部"
+    filtered = venue != "全部" or bool(groups) or bool(kw)
+    sel = [g for g in data["groups"] if g["key"] in groups]
+    mod_long = [f"{g['venue']}｜{g['label']}" for g in sel]       # Excel 篩選說明用
+    mod_short = [g["label"] for g in sel]                          # 檔名用
+    desc = "篩選條件：場域＝{}｜模組＝{}｜關鍵字＝{}".format(
+        venue, "、".join(mod_long) or "全部", kw or "全部")
+    parts = [p for p in ([venue] if venue != "全部" else []) + (["+".join(mod_short)] if mod_short else [])
+             + ([f"關鍵字-{kw}"] if kw else []) if p]
+    slug = re.sub(r'[\\/:*?"<>|\s]+', "", "_".join(parts))[:60]
+    fname = f"排班執行表_{data['month']}" + (f"_{slug}" if slug else "") + ".xlsx"
+    content = build_work_table_xlsx(filter_work_table(data, venue, groups, kw), desc, filtered=filtered)
+    return content, fname
+
+
+def build_work_table_xlsx(data: dict[str, Any], filter_desc: str = "", filtered: bool = False) -> bytes:
     import openpyxl
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
@@ -901,10 +964,12 @@ def build_work_table_xlsx(data: dict[str, Any]) -> bytes:
     ws2.cell(row=1, column=6, value=f"資料時間：{data.get('generated_at', '')}").font = Font(color="6B7280")
     heads2 = ["場域", "模組", "類別", "工項/案件數", "單位", "已完成", "預排數", "完成率(%)",
               "逾期", "未完成", "排≠執", "工時(分)", "工時(h)"]
+    if filter_desc:
+        ws2.cell(row=2, column=1, value=filter_desc).font = Font(bold=True, color="1B3A5C")
     for i, h in enumerate(heads2, 1):
-        c = ws2.cell(row=2, column=i, value=h)
+        c = ws2.cell(row=3, column=i, value=h)
         c.fill, c.font, c.alignment, c.border = head_fill, white_b, wrap_c, border
-    r2 = 3
+    r2 = 4
     for g in data["groups"]:
         vals = [g["venue"], g["label"], g.get("category", ""), g["items"], g.get("unit", ""), g["done"],
                 "—" if g.get("planned") is None else g["planned"], g["rate"], g["overdue"], g["open"],
@@ -954,7 +1019,7 @@ def build_work_table_xlsx(data: dict[str, Any]) -> bytes:
     tot_done = sum(g["done"] for g in data["groups"])
     plan_gs = [g for g in data["groups"] if g.get("planned") is not None]
     mis_gs = [g for g in data["groups"] if g.get("mismatch") is not None]
-    tot_row = ["合計（全部模組）", "", "", tot_items, "", tot_done,
+    tot_row = ["合計（篩選後）" if filtered else "合計（全部模組）", "", "", tot_items, "", tot_done,
                sum(g["planned"] for g in plan_gs) if plan_gs else "—",
                round(tot_done / tot_items * 100, 1) if tot_items else 0,
                sum(g["overdue"] for g in data["groups"]), sum(g["open"] for g in data["groups"]),
@@ -968,7 +1033,7 @@ def build_work_table_xlsx(data: dict[str, Any]) -> bytes:
             c.number_format = "#,##0.0" if isinstance(v, float) else "#,##0"
     for i, w in enumerate([6, 22, 10, 12, 6, 8, 8, 10, 6, 8, 8, 10, 9], 1):
         ws2.column_dimensions[get_column_letter(i)].width = w
-    ws2.freeze_panes = "C3"
+    ws2.freeze_panes = "C4"
 
     buf = io.BytesIO()
     wb.save(buf)
