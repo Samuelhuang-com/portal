@@ -335,9 +335,11 @@ def _group_detail_rows(recs: list, target: _date, fallback_person: str) -> list[
             sec = (r.end_at - r.start_at).total_seconds()
         for person in _split_detail_persons(r.person, fallback_person):
             g = groups.setdefault(person, {
-                "sec": 0.0, "has_end": False, "min_start": None, "max_end": None,
+                "sec": 0.0, "has_end": False, "min_start": None, "max_end": None, "segs": [],
             })
             g["sec"] += sec
+            if sec:
+                g["segs"].append((r.start_at, r.end_at))
             g["has_end"] = g["has_end"] or has_end
             if g["min_start"] is None or r.start_at < g["min_start"]:
                 g["min_start"] = r.start_at
@@ -352,6 +354,8 @@ def _group_detail_rows(recs: list, target: _date, fallback_person: str) -> list[
             # 2026-10-02：回傳完整日期時間，_make_row 會切出 HH:MM 並另存 start_dt/end_dt
             "start_time": g["min_start"].strftime("%Y/%m/%d %H:%M") if g["min_start"] else "",
             "end_time":   g["max_end"].strftime("%Y/%m/%d %H:%M")   if g["max_end"]   else "",
+            # 各子表列的實際起迄（中間空檔不算工作中），供 _mark_overlaps 判斷重疊
+            "segments":   [[x.strftime("%Y/%m/%d %H:%M"), y.strftime("%Y/%m/%d %H:%M")] for x, y in g["segs"]],
         })
     return out
 
@@ -406,9 +410,11 @@ def _group_pm_worklog_rows(recs: list, target: _date, fallback_person: str) -> l
             sec = (end_dt - start_dt).total_seconds()
         for person in _split_detail_persons(r.staff_name, fallback_person):
             g = groups.setdefault(person, {
-                "sec": 0.0, "has_end": False, "min_start": None, "max_end": None,
+                "sec": 0.0, "has_end": False, "min_start": None, "max_end": None, "segs": [],
             })
             g["sec"] += sec
+            if sec:
+                g["segs"].append((start_dt, end_dt))
             g["has_end"] = g["has_end"] or has_end
             if g["min_start"] is None or start_dt < g["min_start"]:
                 g["min_start"] = start_dt
@@ -423,6 +429,8 @@ def _group_pm_worklog_rows(recs: list, target: _date, fallback_person: str) -> l
             # 2026-10-02：回傳完整日期時間，_make_row 會切出 HH:MM 並另存 start_dt/end_dt
             "start_time": g["min_start"].strftime("%Y/%m/%d %H:%M") if g["min_start"] else "",
             "end_time":   g["max_end"].strftime("%Y/%m/%d %H:%M")   if g["max_end"]   else "",
+            # 各子表列的實際起迄（中間空檔不算工作中），供 _mark_overlaps 判斷重疊
+            "segments":   [[x.strftime("%Y/%m/%d %H:%M"), y.strftime("%Y/%m/%d %H:%M")] for x, y in g["segs"]],
         })
     return out
 
@@ -458,6 +466,7 @@ def _make_row(
     detail: Optional[dict] = None,
     detail_records: Optional[list] = None,
     wm_basis: str = "",
+    segments: Optional[list] = None,
 ) -> dict:
     st_full = _full_dt(start_time)
     et_full = _full_dt(end_time)
@@ -491,7 +500,77 @@ def _make_row(
         "detail":       detail or {},
         "detail_records": detail_records or [],
         "work_min_basis": wm_basis,
+        # 子表各段起迄；空 list = 以 start/end 整段判斷。_build_daily 算完重疊後移除
+        "segments":     segments or [],
     }
+
+
+# ── 工時重疊（2026-12-22 Samuel 裁示）─────────────────────────────────────────
+# 頁面只標示、work_min 與總工時不變；只有匯出 Excel 的小計／合計扣除 overlap_min。
+_DT_FMT = "%Y/%m/%d %H:%M"
+
+
+def _union_intervals(iv: list[tuple]) -> list[tuple]:
+    out: list[list] = []
+    for s, e in sorted(iv):
+        if out and s <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], e)
+        else:
+            out.append([s, e])
+    return [(s, e) for s, e in out]
+
+
+def _intervals_min(iv: list[tuple]) -> int:
+    return round(sum((e - s).total_seconds() for s, e in iv) / 60)
+
+
+def _row_intervals(r: dict, day: _date) -> list[tuple]:
+    """一列的實際工作時段。只有 HH:MM 時以當天日期補齊，迄早於起視為跨午夜。"""
+    segs = r.get("segments") or []
+    if not segs:
+        def _dt(full: str, hm: str):
+            try:
+                return datetime.strptime(full or f"{_date_str(day.year, day.month, day.day)} {hm}", _DT_FMT)
+            except ValueError:
+                return None
+        s, e = _dt(r["start_dt"], r["start_time"]), _dt(r["end_dt"], r["end_time"])
+        if not s or not e:
+            return []
+        if e < s and not r["end_dt"]:
+            e += timedelta(days=1)
+        return [(s, e)] if e > s else []
+    return _union_intervals([
+        (datetime.strptime(s, _DT_FMT), datetime.strptime(e, _DT_FMT))
+        for s, e in segs if e > s
+    ])
+
+
+def _mark_overlaps(rows: list[dict], day: _date) -> None:
+    """替同一人同一天的列寫入 overlap_min（分鐘）與 overlap_with（[{seq, task}]）。
+
+    - 重疊記在較短的那一列；等長時記在後面那一列。因此每一分鐘只由一列保留，
+      Σwork_min − Σoverlap_min 即為不重複計算的工時（三列以上互疊亦成立）。
+    - overlap_min 不超過該列 work_min。
+    - 起迄比登記工時長的列（中間有未記錄的空檔）不拿來扣別人：無法確定那段時間真的在做它。
+    - 沒有起迄或沒有工時的列不判斷。
+    """
+    items = []
+    for i, r in enumerate(rows):
+        r["overlap_min"], r["overlap_with"] = 0, []
+        iv = _row_intervals(r, day) if r.get("work_min") else []
+        if iv:
+            items.append((_intervals_min(iv), i, r, iv))
+    items.sort(key=lambda x: (-x[0], x[1]))      # 長的在前；等長依項次
+    for k, (_, _, r, iv) in enumerate(items):
+        hit: list[tuple] = []
+        for blen, _, b, biv in items[:k]:
+            if b["work_min"] < blen - len(biv) - 1:   # 容許每段 1 分鐘的捨入誤差
+                continue
+            x = [(max(s, bs), min(e, be)) for s, e in iv for bs, be in biv if max(s, bs) < min(e, be)]
+            if x:
+                hit += x
+                r["overlap_with"].append({"seq": b["seq"], "task": b["task"]})
+        r["overlap_min"] = min(int(r["work_min"]), _intervals_min(_union_intervals(hit)))
 
 
 # ── 多日查詢加速 helper（2026-12-22）─────────────────────────────────────────
@@ -654,7 +733,7 @@ def _fetch_dazhi(db: Session, year: int, month: int, day: int) -> list[dict]:
             for g in groups:
                 rows.append(_make_row(
                     person=g["person"], start_time=g["start_time"],
-                    end_time=g["end_time"], work_min=g["work_min"],
+                    end_time=g["end_time"], segments=g["segments"], work_min=g["work_min"],
                     **common,
                 ))
     return rows
@@ -735,7 +814,7 @@ def _fetch_luqun(db: Session, year: int, month: int, day: int) -> list[dict]:
             for g in groups:
                 rows.append(_make_row(
                     person=g["person"], start_time=g["start_time"],
-                    end_time=g["end_time"], work_min=g["work_min"],
+                    end_time=g["end_time"], segments=g["segments"], work_min=g["work_min"],
                     **common,
                 ))
     return rows
@@ -959,7 +1038,7 @@ def _fetch_mall_pm(db: Session, year: int, month: int, day: int) -> list[dict]:
                     person=g["person"],
                     start_time=g["start_time"],
                     end_time=g["end_time"],
-                    work_min=g["work_min"],
+                    segments=g["segments"], work_min=g["work_min"],
                     **common,
                 ))
         else:
@@ -1032,7 +1111,7 @@ def _fetch_full_bldg_pm(db: Session, year: int, month: int, day: int) -> list[di
                     person=g["person"],
                     start_time=g["start_time"],
                     end_time=g["end_time"],
-                    work_min=g["work_min"],
+                    segments=g["segments"], work_min=g["work_min"],
                     **common,
                 ))
         else:
@@ -1210,7 +1289,7 @@ def _fetch_other_tasks(db: Session, year: int, month: int, day: int) -> list[dic
                     person=g["person"],
                     start_time=g["start_time"],
                     end_time=g["end_time"],
-                    work_min=g["work_min"],
+                    segments=g["segments"], work_min=g["work_min"],
                     **common,
                 ))
     return rows
@@ -1295,6 +1374,10 @@ def _build_daily(
         sorted_rows = sorted(person_map[p], key=_row_sort_key)
         for i, row in enumerate(sorted_rows, 1):
             row["seq"] = i
+        # 「未指定」不是同一個人，不判斷重疊
+        _mark_overlaps(sorted_rows if p != "未指定" else [], _date(year, month, day))
+        for row in sorted_rows:
+            row.pop("segments", None)
         persons_data.append({"person": p, "rows": sorted_rows})
 
     return {
@@ -1768,9 +1851,9 @@ def export_work_journal_excel(
         return max(20.0, max_lines * 15.0) + 2
 
     # ── 樣式常數 ──────────────────────────────────────────────────────────────────
-    NCOLS       = 13
+    NCOLS       = 14
     CAT_COLS    = {"現場報修": 2, "上級交辦": 3, "緊急事件": 4, "例行維護": 5, "每日巡檢": 6}
-    COL_WIDTHS  = {1:5, 2:7, 3:7, 4:7, 5:7, 6:7, 7:46, 8:9, 9:10, 10:10, 11:9, 12:22, 13:34}
+    COL_WIDTHS  = {1:5, 2:7, 3:7, 4:7, 5:7, 6:7, 7:46, 8:9, 9:10, 10:10, 11:9, 12:9, 13:22, 14:34}
 
     TITLE_FONT  = Font(bold=True, size=18)
     META_FONT   = Font(size=10)
@@ -1844,7 +1927,7 @@ def export_work_journal_excel(
         c1 = ws.cell(row=1, column=1, value=xlsx_safe(title_val))
         c1.font = TITLE_FONT
         c1.alignment = CENTER
-        ws.merge_cells("A1:M1")
+        ws.merge_cells("A1:N1")
         ws.row_dimensions[1].height = 28
 
         # ── Row 2: 日期行 ─────────────────────────────────────────────────────────
@@ -1859,7 +1942,7 @@ def export_work_journal_excel(
         ws.merge_cells("G2:H2")
         ws.cell(row=2, column=9, value="簽名：").font = META_FONT
         ws.cell(row=2, column=9).alignment = LEFT
-        ws.merge_cells("I2:M2")
+        ws.merge_cells("I2:N2")
         ws.row_dimensions[2].height = 20
 
         # ── Row 3: 天氣行 ─────────────────────────────────────────────────────────
@@ -1877,7 +1960,7 @@ def export_work_journal_excel(
         ws.merge_cells("G3:H3")
         ws.cell(row=3, column=9, value="簽名：").font = META_FONT
         ws.cell(row=3, column=9).alignment = LEFT
-        ws.merge_cells("I3:M3")
+        ws.merge_cells("I3:N3")
         ws.row_dimensions[3].height = 20
 
         # ── Row 4: 溫度行 ─────────────────────────────────────────────────────────
@@ -1886,17 +1969,17 @@ def export_work_journal_excel(
         ws.cell(row=4, column=2, value="　　　度").font = META_FONT
         ws.cell(row=4, column=2).alignment = LEFT
         ws.merge_cells("B4:F4")
-        ws.merge_cells("G4:M4")
+        ws.merge_cells("G4:N4")
         ws.row_dimensions[4].height = 20
 
         # ── Row 5: 空白分隔 ───────────────────────────────────────────────────────
-        ws.merge_cells("A5:M5")
+        ws.merge_cells("A5:N5")
         ws.row_dimensions[5].height = 8
 
         # ── Row 6: 欄位表頭 ───────────────────────────────────────────────────────
         HDR_LABELS = [
             "項次", "現場\n報修", "上級\n交辦", "緊急\n事件", "例行\n維護", "每日\n巡檢",
-            "工作事項", "預估\n耗時\n(min)", "執行時間\n起", "執行時間\n迄", "工時\n(min)", "備註", "回報事項",
+            "工作事項", "預估\n耗時\n(min)", "執行時間\n起", "執行時間\n迄", "工時\n(min)", "重疊\n工時\n(min)", "備註", "回報事項",
         ]
         for ci, label in enumerate(HDR_LABELS, 1):
             cell = ws.cell(row=6, column=ci, value=label)
@@ -1910,7 +1993,8 @@ def export_work_journal_excel(
 
         # ── 資料行 ────────────────────────────────────────────────────────────────
         row_idx   = 7
-        total_min = 0
+        total_min = 0      # 淨工時：工時 − 重疊工時
+        total_ov  = 0      # 重疊工時
         global_seq = 0  # sequential item number (resets per day for multi-day)
         data_first_row = row_idx       # 單日模式合計 SUM 的起點
         day_subtotal_cells: list[str] = []  # 多日模式：各日小計儲存格（合計 = 這些相加）
@@ -1935,13 +2019,14 @@ def export_work_journal_excel(
                 date_cell.fill      = DATE_FILL
                 date_cell.font      = DATE_FONT
                 date_cell.alignment = LEFT
-                ws.merge_cells(f"A{row_idx}:L{row_idx}")
+                ws.merge_cells(f"A{row_idx}:N{row_idx}")
                 ws.row_dimensions[row_idx].height = 22
                 row_idx += 1
                 day_seq = 0  # reset seq per day
 
             day_first_row = row_idx  # 當日第一筆資料列（日期分隔列之後）
-            day_min = 0              # 當日工時小計（Python 直接算，不寫 Excel 公式）
+            day_min = 0              # 當日淨工時小計＝工時 − 重疊工時（Python 直接算，不寫 Excel 公式）
+            day_ov  = 0              # 當日重疊工時小計
 
             # 依起始時間排序
             sorted_rows = sorted(
@@ -1959,9 +2044,12 @@ def export_work_journal_excel(
 
                 cat = r.get("category", "")
                 wm  = r.get("work_min")
+                ov  = r.get("overlap_min") or 0
                 if isinstance(wm, (int, float)) and not isinstance(wm, bool):
-                    total_min += wm
-                    day_min   += wm
+                    total_min += wm - ov
+                    day_min   += wm - ov
+                    total_ov  += ov
+                    day_ov    += ov
                 cat_col = CAT_COLS.get(cat)
 
                 # 項次
@@ -2009,14 +2097,20 @@ def export_work_journal_excel(
                 k.font      = Font(size=10, bold=True, color="1B3A5C") if wm is not None else Font(size=10)
                 k.border    = _border()
 
+                # 重疊工時(min)：沒有重疊留空
+                o_cell = ws.cell(row=row_idx, column=12, value=ov or "")
+                o_cell.alignment = CENTER
+                o_cell.font      = Font(size=10, bold=True, color="D46B08") if ov else Font(size=10)
+                o_cell.border    = _border()
+
                 # 備註
-                l_cell = ws.cell(row=row_idx, column=12, value=xlsx_safe(r.get("remark", "")))
+                l_cell = ws.cell(row=row_idx, column=13, value=xlsx_safe(r.get("remark", "")))
                 l_cell.alignment = LEFT
                 l_cell.font      = Font(size=10)
                 l_cell.border    = _border()
 
                 # 回報事項
-                m_cell = ws.cell(row=row_idx, column=13, value=xlsx_safe(r.get("report", "")))
+                m_cell = ws.cell(row=row_idx, column=14, value=xlsx_safe(r.get("report", "")))
                 m_cell.alignment = LEFT
                 m_cell.font      = Font(size=10, color="D46B08") if r.get("report") else Font(size=10)
                 m_cell.border    = _border(r="medium")
@@ -2046,6 +2140,9 @@ def export_work_journal_excel(
                 kc = ws.cell(row=row_idx, column=11, value=_num_out(day_min))
                 kc.font      = Font(bold=True, size=10, color="1B3A5C")
                 kc.alignment = CENTER
+                oc = ws.cell(row=row_idx, column=12, value=_num_out(day_ov) or "")
+                oc.font      = Font(bold=True, size=10, color="D46B08")
+                oc.alignment = CENTER
                 day_subtotal_cells.append(f"K{row_idx}")
                 ws.row_dimensions[row_idx].height = 20
                 row_idx += 1
@@ -2063,9 +2160,12 @@ def export_work_journal_excel(
             cell.alignment = CENTER
             cell.font      = Font(size=10)
 
-        # 工時欄合計：多日＝各日小計相加，單日＝資料列加總（兩者都等於 total_min）
+        # 工時欄合計：多日＝各日小計相加，單日＝資料列加總（兩者都等於 total_min，已扣重疊工時）
         kt = ws.cell(row=total_row, column=11, value=_num_out(total_min))
         kt.font = Font(bold=True, size=10, color="1B3A5C")
+
+        ot = ws.cell(row=total_row, column=12, value=_num_out(total_ov) or "")
+        ot.font = Font(bold=True, size=10, color="D46B08")
 
         # 工作天數：多日＝當日小計列的個數（＝有紀錄的天數）；單日＝有任何一筆工作事項即 1
         if day_subtotal_cells:
@@ -2077,19 +2177,20 @@ def export_work_journal_excel(
         _avg = _round_half_up(total_min / _days) if _days else 0
         summary_rows.append((pname or "未指定", total_min, _days))
 
-        # 合計工時欄（L:M 合併）：「18個工作天(平均144min/天)，合計工時：2596 min」
+        # 合計工時欄（M:N 合併）：「18個工作天(平均144min/天)，合計工時：2596 min」
         # 2026-10-05 起寫成純文字（原為公式，受保護的檢視下顯示空白）
         tc = ws.cell(
-            row=total_row, column=12,
+            row=total_row, column=13,
             value=(
                 f"{_days}個工作天(平均{_num_out(_avg)}min/天)，"
                 f"合計工時：{_num_out(total_min)} min"
+                + (f"（工時 {_num_out(total_min + total_ov)} − 重疊 {_num_out(total_ov)}）" if total_ov else "")
             ),
         )
         tc.font      = Font(bold=True, size=10, color="1B3A5C")
         tc.alignment = RIGHT
-        ws.merge_cells(f"L{total_row}:M{total_row}")
-        ws.row_dimensions[total_row].height = 22
+        ws.merge_cells(f"M{total_row}:N{total_row}")
+        ws.row_dimensions[total_row].height = 34 if total_ov else 22
         row_idx += 1
 
         # ── Footer: 主管覆核 / 值班人員簽名 / 備註 ───────────────────────────────
@@ -2125,7 +2226,7 @@ def export_work_journal_excel(
         ws.cell(row=row_idx, column=9, value="備註").font      = Font(bold=True, size=10, color="FFFFFF")
         ws.cell(row=row_idx, column=9).alignment = CENTER
         ws.cell(row=row_idx, column=9).fill      = PatternFill("solid", fgColor="1B3A5C")
-        ws.merge_cells(f"I{row_idx}:M{row_idx + 2}")
+        ws.merge_cells(f"I{row_idx}:N{row_idx + 2}")
 
     # ── 彙總 Sheet（放最前面）：每人一列，工時引用各人 Sheet 的合計格 ─────────────
     ws_sum = wb.create_sheet(title="彙總", index=0)
@@ -2136,7 +2237,7 @@ def export_work_journal_excel(
     t = ws_sum.cell(row=1, column=1, value=f"{yyyymm_txt} 工作日誌工時彙總")
     t.font = Font(bold=True, size=14)
     ws_sum.merge_cells("A1:D1")
-    ws_sum.cell(row=2, column=1, value=f"日期：{date_display}").font = META_FONT
+    ws_sum.cell(row=2, column=1, value=f"日期：{date_display}　（工時已扣除重疊工時）").font = META_FONT
     ws_sum.merge_cells("A2:D2")
     for ci, label in enumerate(("人員", "工時(min)", "工作天", "平均 min/天"), 1):
         hc = ws_sum.cell(row=4, column=ci, value=label)

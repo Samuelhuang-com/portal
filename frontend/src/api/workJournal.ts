@@ -65,6 +65,8 @@ export interface JournalRow {
   start_dt?:    string          // 'YYYY/MM/DD HH:MM' 或 ''（2026-10-02 新增，跨日判斷用）
   end_dt?:      string          // 'YYYY/MM/DD HH:MM' 或 ''（2026-10-02 新增，跨日判斷用）
   work_min:     number | null   // 工時（分鐘），null = 無資料
+  overlap_min?:  number         // 與同一人當日較長工作重疊的分鐘數（只標示；匯出 Excel 小計才扣除）
+  overlap_with?: { seq: number; task: string }[]  // 與哪些項次重疊
   remark:       string          // 備註
   report:       string          // 回報事項
   ragic_id:     string          // 原始記錄 Ragic ID
