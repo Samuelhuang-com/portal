@@ -1909,6 +1909,9 @@ def calib_table(period: str = Query(...), db: Session = Depends(get_db)):
 
     # ③ 飯店使用度數（第二段）：同 Excel 欄序
     thai_raw = v("cal2.thai_raw")
+    # 加總（校正後）＝ M＋N＋4AHR＋4HARF 的校正值；任一缺值則為 None（顯示缺讀值）
+    _cal_parts = [sv("M37"), sv("N37"), sv("K37"), sv("L37")]
+    sum2_cal = None if any(x is None for x in _cal_parts) else sum(_cal_parts)
     resid_raw = minus(v("usage.ACB3"), thai_raw)
     resid_cal = minus(v("cal1.ACB3"), v("cal2.thai"))
     b2 = grid("飯店使用度數（第二段校正）", [
@@ -1923,7 +1926,7 @@ def calib_table(period: str = Query(...), db: Session = Depends(get_db)):
         ("4HARF", "4HARF 戶外花園", v("usage.4HARF"), sv("L37")),
         ("M", "飯店－泰市場 使用度數", resid_raw, sv("M37")),
         ("N", "泰市場使用度數", thai_raw, sv("N37")),
-        ("sum", "加總（ACB3＋4AHR＋4HARF）", v("cal2.base"), v("cal2.base")),
+        ("sum", "加總（ACB3＋4AHR＋4HARF）", v("cal2.base"), sum2_cal),
         ("ACB3度數", "ACB3 度數", v("usage.ACB3"), v("cal1.ACB3"), "valueOnly"),
         ("diff", "差異", v("cal2.diff"), None, "valueOnly")],
         v("cal2.base"), "泰市場六錶、4AHR、4HARF 已是校正後（方案 A），原值＝校正後")
