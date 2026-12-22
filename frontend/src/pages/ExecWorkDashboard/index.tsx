@@ -79,6 +79,8 @@ import {
 } from '@/api/otherTasks'
 import { fetchLastUpdated, type LastUpdatedResult } from '@/api/ragic'
 import StaffPathTab from './StaffPathTab'
+// 排班執行表：與戰情 KPI 共用同一元件與後端服務（2026-12-22），此處 apiBase="exec-work-dashboard"
+import WorkTableTab from '@/pages/WarRoom/WorkTableTab'
 import { fetchStaffPathAccess } from '@/api/staffPath'
 
 import type { Dayjs } from 'dayjs'
@@ -2380,6 +2382,12 @@ export default function ExecWorkDashboardPage() {
                 title="統計基準說明"
               />
             ),
+          },
+          // 排班執行表（2026-12-22 新增；與戰情 KPI 同一元件，權限沿用本頁 exec_work_dashboard_view）
+          {
+            key: 'work-table',
+            label: '排班執行表',
+            children: <WorkTableTab apiBase="exec-work-dashboard" />,
           },
         ]}
       />

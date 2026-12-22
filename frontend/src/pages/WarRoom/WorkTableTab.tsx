@@ -11,6 +11,10 @@
  *
  * 2026-12-21 二版（Samuel）：子項編號用各模組自己的「項目(子)」；點日期格開工作日誌同款明細 Drawer
  * （JournalRowDrawer，標題列保留 Ragic 連結）；「模組」欄前加五大類圖示；本 TAB 可單獨全螢幕。
+ *
+ * ★ 共用聲明（2026-12-22 Samuel 裁示）：本元件同時供「戰情 KPI」（apiBase="war-room"，預設）與
+ *   「集團決策 Dashboard」（ExecWorkDashboard/index.tsx，apiBase="exec-work-dashboard"）使用。
+ *   兩邊同一份程式、同一份後端服務，改一處兩邊同步；兩邊各自只差權限與 API 前綴。
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Button, Card, ConfigProvider, DatePicker, Empty, Input, Progress, Segmented, Select, Space, Spin, Table, Tag, Tooltip, Typography, message } from 'antd'
@@ -25,7 +29,7 @@ import { CATEGORY_COLOR, type JournalRow } from '@/api/workJournal'
 
 import {
   downloadWarRoomWorkTable, fetchWarRoomWorkTable, fetchWarRoomWorkTableCell,
-  type WtCell, type WtGroup, type WtPerson, type WtRow, type WtStatus, type WtWorkTable,
+  type WtApiBase, type WtCell, type WtGroup, type WtPerson, type WtRow, type WtStatus, type WtWorkTable,
 } from '@/api/warRoom'
 
 const { Text } = Typography
@@ -169,7 +173,11 @@ function ItemCell({ cell }: { cell?: WtCell }) {
   )
 }
 
-export default function WorkTableTab({ getContainer: parentContainer }: { getContainer?: () => HTMLElement } = {}) {
+export default function WorkTableTab({ getContainer: parentContainer, apiBase = 'war-room' }: {
+  getContainer?: () => HTMLElement
+  /** 呼叫哪一組 API：戰情 KPI 'war-room'（預設）／集團決策 Dashboard 'exec-work-dashboard' */
+  apiBase?: WtApiBase
+} = {}) {
   const [month, setMonth] = useState<Dayjs>(dayjs())
   const [data, setData] = useState<WtWorkTable | null>(null)
   const [loading, setLoading] = useState(false)
@@ -213,7 +221,7 @@ export default function WorkTableTab({ getContainer: parentContainer }: { getCon
     setCellLoading(true)
     try {
       // 後端依來源直接組工作日誌同格式的列（週期保養有維修記錄時日期不同，也找得到）
-      const found = await fetchWarRoomWorkTableCell(r.source, month.date(day).format('YYYY-MM-DD'), cell.ids ?? [])
+      const found = await fetchWarRoomWorkTableCell(r.source, month.date(day).format('YYYY-MM-DD'), cell.ids ?? [], apiBase)
       if (!found.length) {
         message.info('這一格的原始紀錄已不存在（可能已在 Ragic 刪除），請按「重新整理」')
         return
@@ -229,18 +237,18 @@ export default function WorkTableTab({ getContainer: parentContainer }: { getCon
   const load = useCallback((refresh = false) => {
     setLoading(true)
     setError(null)
-    fetchWarRoomWorkTable(month.format('YYYY-MM'), refresh)
+    fetchWarRoomWorkTable(month.format('YYYY-MM'), refresh, apiBase)
       .then(setData)
       .catch(e => setError(e?.response?.data?.detail || '載入失敗'))
       .finally(() => setLoading(false))
-  }, [month])
+  }, [month, apiBase])
 
   useEffect(() => { load(false) }, [load])
 
   const onExport = async () => {
     setExporting(true)
     try {
-      await downloadWarRoomWorkTable(month.format('YYYY-MM'))
+      await downloadWarRoomWorkTable(month.format('YYYY-MM'), apiBase)
     } catch {
       message.error('匯出失敗')
     } finally {

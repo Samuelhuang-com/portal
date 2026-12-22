@@ -2,8 +2,14 @@
 戰情 KPI —「排班執行表」TAB（2026-12-21 新增，Samuel 裁示）
 
 中文名稱：排班執行表　英文名稱：Work Table（war-room / work-table）
-前端：frontend/src/pages/WarRoom/WorkTableTab.tsx
-後端：backend/app/routers/war_room.py  GET /war-room/work-table、GET /war-room/work-table/export
+
+★ 共用聲明（2026-12-22 Samuel 裁示）：本服務同時供「戰情 KPI」與「集團決策 Dashboard」使用，
+  兩邊的排班執行表 TAB 必須同步。改這裡的計算、快取或 Excel，兩邊會同時生效，請一起測試。
+  - 戰情 KPI：backend/app/routers/war_room.py  GET /war-room/work-table、/work-table/cell、/work-table/export
+  - 集團決策 Dashboard：backend/app/routers/exec_work_table.py  GET /exec-work-dashboard/work-table、…/cell、…/export
+  - 兩邊共用同一份 5 分鐘快取（get_work_table_cached）。
+前端：frontend/src/pages/WarRoom/WorkTableTab.tsx（同一元件，由 apiBase 決定呼叫哪組 API；
+      集團決策 Dashboard 的 ExecWorkDashboard/index.tsx 以 apiBase="exec-work-dashboard" 引用）
 對應 Excel：Samuel 提供的「商場工作.xlsx」（A 場域、B 模組、C/D 項目(母)/母項、E/F 項目(子)/子項、
            G 班表人員、H 起為當月 1 日～月底）
 
@@ -39,6 +45,7 @@ from __future__ import annotations
 import calendar
 import io
 import re
+import time
 from collections import defaultdict
 from datetime import date as _date
 from typing import Any, Callable, Optional
@@ -55,6 +62,24 @@ from app.models.periodic_maintenance import PeriodicMaintenanceBatch, PeriodicMa
 from app.models.pm_plan import PmPlanItem
 from app.models.schedule import Schedule, ScheduleDetail, ShiftType, VENUE_FLAG as HOTEL_FLAG
 from app.routers import work_journal as wj
+
+# ── 共用快取（戰情 KPI 與集團決策 Dashboard 共用同一份）──────────────────────────
+WT_CACHE_TTL = 300   # 秒；整月逐日掃描較慢，5 分鐘內重複開啟直接用快取（「重新整理」帶 refresh=True）
+_wt_cache: dict[str, tuple[float, dict[str, Any]]] = {}
+
+
+def get_work_table_cached(db: Session, y: int, m: int, today: _date, now_str: str,
+                          refresh: bool = False) -> dict[str, Any]:
+    """整月排班執行表（含快取）。now_str＝資料時間字串（由呼叫端以台北時間組）。"""
+    key = f"{y:04d}-{m:02d}:{today.isoformat()}"
+    now_ts = time.monotonic()
+    hit = _wt_cache.get(key)
+    if hit and not refresh and now_ts - hit[0] < WT_CACHE_TTL:
+        return hit[1]
+    payload = compute_work_table(db, y, m, today)
+    payload["generated_at"] = now_str
+    _wt_cache[key] = (now_ts, payload)
+    return payload
 
 WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"]
 UNASSIGNED = "未指定"

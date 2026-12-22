@@ -472,22 +472,28 @@ export interface WtWorkTable {
   generated_at?: string
 }
 
-export async function fetchWarRoomWorkTable(month: string, refresh = false): Promise<WtWorkTable> {
-  return (await apiClient.get<WtWorkTable>('/war-room/work-table', {
+/**
+ * 排班執行表的 API 基底：戰情 KPI（/war-room）與集團決策 Dashboard（/exec-work-dashboard）
+ * 兩組端點行為相同、共用同一份後端服務，只差權限。預設 'war-room'。
+ */
+export type WtApiBase = 'war-room' | 'exec-work-dashboard'
+
+export async function fetchWarRoomWorkTable(month: string, refresh = false, base: WtApiBase = 'war-room'): Promise<WtWorkTable> {
+  return (await apiClient.get<WtWorkTable>(`/${base}/work-table`, {
     params: refresh ? { month, refresh: true } : { month },
     timeout: 300000,
   })).data
 }
 
 /** 排班執行表日期格明細：工作日誌同格式的列（給 JournalRowDrawer） */
-export async function fetchWarRoomWorkTableCell(source: string, date: string, ids: string[]): Promise<JournalRow[]> {
-  return (await apiClient.get<{ rows: JournalRow[] }>('/war-room/work-table/cell', {
+export async function fetchWarRoomWorkTableCell(source: string, date: string, ids: string[], base: WtApiBase = 'war-room'): Promise<JournalRow[]> {
+  return (await apiClient.get<{ rows: JournalRow[] }>(`/${base}/work-table/cell`, {
     params: { source, date, ids: ids.join(',') },
   })).data.rows
 }
 
-export async function downloadWarRoomWorkTable(month: string): Promise<void> {
-  const res = await apiClient.get<Blob>('/war-room/work-table/export', {
+export async function downloadWarRoomWorkTable(month: string, base: WtApiBase = 'war-room'): Promise<void> {
+  const res = await apiClient.get<Blob>(`/${base}/work-table/export`, {
     params: { month }, responseType: 'blob', timeout: 300000,
   })
   const url = URL.createObjectURL(res.data)

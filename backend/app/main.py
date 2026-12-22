@@ -114,6 +114,7 @@ from app.routers import (
     work_journal,
     work_journal_path,
     war_room,
+    exec_work_table,
     nichiyo_purchase_report,
     nichiyo_claim_report,
     taichung_purchase_report,
@@ -2379,6 +2380,13 @@ app.include_router(
     war_room.router,
     prefix=f"{API_PREFIX}/war-room",
     tags=["戰情 KPI"],
+)
+
+# ── 集團決策 Dashboard：排班執行表 TAB（與戰情 KPI 共用服務與快取；權限 exec_work_dashboard_view）──
+app.include_router(
+    exec_work_table.router,
+    prefix=f"{API_PREFIX}/exec-work-dashboard",
+    tags=["集團決策 Dashboard"],
 )
 
 # ── 新增：日曜核准請購單月報表 ──────────────────────────────────────────────────

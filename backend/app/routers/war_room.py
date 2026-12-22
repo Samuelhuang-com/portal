@@ -634,23 +634,11 @@ def get_work_overview(
 
 
 # ── 排班執行表（2026-12-21，services/war_room_work_table.py）──────────────────
-WT_CACHE_TTL = 300   # 秒；整月逐日掃描較慢，5 分鐘內重複開啟直接用快取（前端「重新整理」會帶 refresh=1）
-_wt_cache: dict[str, tuple[float, dict[str, Any]]] = {}
-
-
 def _wt_data(db: Session, month: Optional[str], refresh: bool) -> dict[str, Any]:
-    from app.services.war_room_work_table import compute_work_table
+    # 快取與計算在服務層，與集團決策 Dashboard 共用同一份（見 services/war_room_work_table.py）
+    from app.services.war_room_work_table import get_work_table_cached
     y, m = _wo_month(month)
-    today = twnow().date()
-    key = f"{y:04d}-{m:02d}:{today.isoformat()}"
-    now_ts = time.monotonic()
-    hit = _wt_cache.get(key)
-    if hit and not refresh and now_ts - hit[0] < WT_CACHE_TTL:
-        return hit[1]
-    payload = compute_work_table(db, y, m, today)
-    payload["generated_at"] = twnow().strftime("%Y-%m-%d %H:%M")
-    _wt_cache[key] = (now_ts, payload)
-    return payload
+    return get_work_table_cached(db, y, m, twnow().date(), twnow().strftime("%Y-%m-%d %H:%M"), refresh)
 
 
 @router.get("/work-table", summary="戰情 KPI — 排班執行表（班表＋子項×日，一個月）",
