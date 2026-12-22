@@ -102,17 +102,16 @@ function selectedCardNames(selected: string[], groups: WtGroup[]): string[] {
     if (!present.length || !present.every(g => selected.includes(g.key))) continue
     const merge = c.keys.length > 1 ? CARD_MERGE.find(m => m.keys.includes(c.keys[0])) : undefined
     const label = c.label ?? merge?.label ?? present[0].label
-    const venues = [...new Set(present.map(g => g.venue))].join('＋')
-    names.push(`${venues}｜${label}`)
+    names.push(label)
   }
   return names
 }
 
-/** 子項標題的篩選說明：（商場｜每日巡檢｜已篩選：每日巡檢、整棟巡檢）；沒有對應卡片時只顯示「已篩選：…」 */
+/** 子項標題的篩選說明：（每日巡檢｜已篩選：商場 + 全棟）；卡片名稱＋篩選到的場域；沒有對應卡片時只顯示「已篩選：場域」 */
 function filterTitle(selected: string[], groups: WtGroup[]): string {
-  const cards = selectedCardNames(selected, groups)
-  const labels = groups.filter(g => selected.includes(g.key)).map(g => g.label).join('、')
-  return `（${cards.length ? cards.join('、') + '｜' : ''}已篩選：${labels}）`
+  const cards = [...new Set(selectedCardNames(selected, groups))]
+  const venues = [...new Set(groups.filter(g => selected.includes(g.key)).map(g => g.venue).filter(Boolean))].join(' + ')
+  return `（${cards.length ? cards.join('、') + '｜' : ''}已篩選：${venues}）`
 }
 
 /** 沒有資料的版面位置：淡灰虛線框（保持上下對齊，不補位） */
