@@ -1,19 +1,25 @@
 /**
- * 「編輯頁簽」對話框（共用，2026-12-22 由戰情 KPI 的 TabSettingsModal 抽出；新增「調整順序」）
+ * 「編輯頁簽」對話框（共用，2026-12-22 由戰情 KPI 的 TabSettingsModal 抽出；順序以滑鼠拖曳調整）
  *
  * ★ 共用聲明：戰情 KPI 與集團決策 Dashboard 共用本元件，改一處兩邊同步。
  *
- * 每個頁簽三項設定：① 順序（上移／下移，或「恢復預設順序」）② 頁簽名稱（留空＝預設名稱）③ 顯示／隱藏。
- * 儲存由呼叫端提供 onSave（各模組各自的 API 與權限）。
+ * 每個頁簽三項設定：① 順序（整列拖曳，把手為 HolderOutlined）② 頁簽名稱（留空＝預設名稱）③ 顯示／隱藏。
+ * 拖曳使用專案既有的 @dnd-kit（與 Settings/MenuConfig 同一套寫法）。儲存由呼叫端提供 onSave。
  */
 import React, { useEffect, useState } from 'react'
-import { Button, Input, Modal, Space, Switch, Table, Typography, message } from 'antd'
-import { ArrowDownOutlined, ArrowUpOutlined } from '@ant-design/icons'
+import { Button, Input, Modal, Space, Switch, Typography, message } from 'antd'
+import { HolderOutlined } from '@ant-design/icons'
+import {
+  DndContext, closestCenter, PointerSensor, useSensor, useSensors, type DragEndEvent,
+} from '@dnd-kit/core'
+import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 
 import { orderAll, type TabConfig, type TabConfigBody, type TabDef } from './tabConfig'
 
 const { Text } = Typography
 const LABEL_MAX = 30
+const GRID = '28px 140px 1fr 70px'
 
 interface Props {
   open: boolean
@@ -29,6 +35,60 @@ interface Props {
   getContainer?: () => HTMLElement
 }
 
+interface RowProps {
+  t: TabDef
+  label: string
+  shown: boolean
+  onLabel: (v: string) => void
+  onShow: (v: boolean) => void
+}
+
+/** 單列：整列可拖曳；名稱輸入與顯示開關攔截指標事件，避免編輯時誤觸拖曳 */
+function SortableTabRow({ t, label, shown, onLabel, onShow }: RowProps) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver } = useSortable({ id: t.key })
+  const highlight = isOver && !isDragging
+  return (
+    <div
+      ref={setNodeRef}
+      {...attributes}
+      {...listeners}
+      style={{
+        transform: CSS.Transform.toString(transform),
+        transition,
+        display: 'grid',
+        gridTemplateColumns: GRID,
+        alignItems: 'center',
+        gap: 8,
+        padding: '6px 8px',
+        marginBottom: 4,
+        borderRadius: 6,
+        background: highlight ? '#eff6ff' : '#fff',
+        border: `1px solid ${highlight ? '#4BA8E8' : '#e5e7eb'}`,
+        boxShadow: highlight ? '0 0 0 2px #4BA8E833' : undefined,
+        opacity: isDragging ? 0.5 : 1,
+        cursor: 'grab',
+        touchAction: 'none',
+        userSelect: 'none',
+      }}
+    >
+      <HolderOutlined style={{ color: '#9ca3af', fontSize: 16 }} />
+      <Text>{t.defaultLabel}</Text>
+      <div onPointerDown={e => e.stopPropagation()} style={{ cursor: 'auto' }}>
+        <Input
+          size="small"
+          maxLength={LABEL_MAX}
+          placeholder={t.defaultLabel}
+          value={label}
+          onChange={e => onLabel(e.target.value)}
+        />
+      </div>
+      <div onPointerDown={e => e.stopPropagation()} style={{ textAlign: 'center', cursor: 'auto' }}>
+        <Switch size="small" checked={shown} onChange={onShow} />
+      </div>
+    </div>
+  )
+}
+
 export default function TabSettingsModal({
   open, onClose, title = '編輯頁簽', defs, defaultHidden, config, onSave, onSaved, getContainer,
 }: Props) {
@@ -36,6 +96,9 @@ export default function TabSettingsModal({
   const [hidden, setHidden] = useState<string[]>([])
   const [order, setOrder] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
+
+  // 滑鼠移動 6px 才開始拖曳，單純點擊不會誤觸
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
 
   // 每次開啟時以目前的設定重新載入草稿
   useEffect(() => {
@@ -53,14 +116,11 @@ export default function TabSettingsModal({
   const toggle = (key: string, show: boolean) =>
     setHidden(h => (show ? h.filter(k => k !== key) : [...new Set([...h, key])]))
 
-  const move = (key: string, dir: -1 | 1) => setOrder(o => {
-    const i = o.indexOf(key)
-    const j = i + dir
-    if (i < 0 || j < 0 || j >= o.length) return o
-    const next = [...o]
-    ;[next[i], next[j]] = [next[j], next[i]]
-    return next
-  })
+  const handleDragEnd = (e: DragEndEvent) => {
+    const { active, over } = e
+    if (!over || active.id === over.id) return
+    setOrder(o => arrayMove(o, o.indexOf(String(active.id)), o.indexOf(String(over.id))))
+  }
 
   const resetOrder = () => setOrder(defs.map(d => d.key))
 
@@ -106,57 +166,31 @@ export default function TabSettingsModal({
     >
       <Space style={{ width: '100%', justifyContent: 'space-between' }}>
         <Text type="secondary" style={{ fontSize: 12 }}>
-          順序：用上移／下移調整，儲存後頁籤列依此排列。名稱留空＝使用預設名稱。關閉「顯示」的頁簽會隱藏（不刪除功能，之後可重新開啟）。至少要保留一個頁簽。
+          拖曳左側把手調整順序，儲存後頁籤列依此排列。名稱留空＝使用預設名稱。關閉「顯示」的頁簽會隱藏（不刪除功能，之後可重新開啟）。至少要保留一個頁簽。
         </Text>
         <Button size="small" onClick={resetOrder}>恢復預設順序</Button>
       </Space>
-      <Table<TabDef>
-        style={{ marginTop: 10 }}
-        size="small"
-        pagination={false}
-        rowKey="key"
-        dataSource={rows}
-        columns={[
-          {
-            title: '順序',
-            key: 'order',
-            width: 96,
-            align: 'center' as const,
-            render: (_: unknown, t: TabDef) => {
-              const i = order.indexOf(t.key)
-              return (
-                <Space size={4}>
-                  <Button size="small" icon={<ArrowUpOutlined />} disabled={i <= 0} onClick={() => move(t.key, -1)} aria-label="上移" />
-                  <Button size="small" icon={<ArrowDownOutlined />} disabled={i < 0 || i >= order.length - 1} onClick={() => move(t.key, 1)} aria-label="下移" />
-                </Space>
-              )
-            },
-          },
-          { title: '預設名稱', dataIndex: 'defaultLabel', width: 150 },
-          {
-            title: '頁簽名稱',
-            key: 'label',
-            render: (_: unknown, t: TabDef) => (
-              <Input
-                size="small"
-                maxLength={LABEL_MAX}
-                placeholder={t.defaultLabel}
-                value={labels[t.key] ?? ''}
-                onChange={e => setLabels(l => ({ ...l, [t.key]: e.target.value }))}
-              />
-            ),
-          },
-          {
-            title: '顯示',
-            key: 'show',
-            width: 90,
-            align: 'center' as const,
-            render: (_: unknown, t: TabDef) => (
-              <Switch size="small" checked={!hidden.includes(t.key)} onChange={v => toggle(t.key, v)} />
-            ),
-          },
-        ]}
-      />
+
+      <div style={{ display: 'grid', gridTemplateColumns: GRID, gap: 8, padding: '0 8px', marginTop: 10, fontSize: 12, color: '#6b7280' }}>
+        <span />
+        <span>預設名稱</span>
+        <span>頁簽名稱</span>
+        <span style={{ textAlign: 'center' }}>顯示</span>
+      </div>
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+        <SortableContext items={order} strategy={verticalListSortingStrategy}>
+          {rows.map(t => (
+            <SortableTabRow
+              key={t.key}
+              t={t}
+              label={labels[t.key] ?? ''}
+              shown={!hidden.includes(t.key)}
+              onLabel={v => setLabels(l => ({ ...l, [t.key]: v }))}
+              onShow={v => toggle(t.key, v)}
+            />
+          ))}
+        </SortableContext>
+      </DndContext>
     </Modal>
   )
 }
