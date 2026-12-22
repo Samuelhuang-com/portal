@@ -20,7 +20,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Button, Card, Collapse, ConfigProvider, DatePicker, Empty, Input, Progress, Segmented, Select, Space, Spin, Table, Tag, Tooltip, Typography, message } from 'antd'
 import {
   DownloadOutlined, DownOutlined, FullscreenExitOutlined, FullscreenOutlined, MinusSquareOutlined, PlusSquareOutlined, ReloadOutlined, RightOutlined,
-  SafetyCertificateOutlined, SettingOutlined, SolutionOutlined, ThunderboltOutlined, ToolOutlined,
+  QuestionCircleOutlined, SafetyCertificateOutlined, SettingOutlined, SolutionOutlined, ThunderboltOutlined, ToolOutlined,
 } from '@ant-design/icons'
 import dayjs, { type Dayjs } from 'dayjs'
 
@@ -121,19 +121,34 @@ function EmptySlot() {
 }
 
 /** 把多個模組小計加總成一張（完成率＝合計已完成÷合計工項） */
+/** 完成率公式說明（卡片「?」與 Excel 模組小計共用，後端 RATE_FORMULA_NOTES 同步） */
+const RATE_FORMULA_TEXT: Record<'planned' | 'days' | 'items', string> = {
+  planned: '完成率＝實際執行數 ÷ 預排數。預排數＝有主管排定人員的工項；實際執行數＝預排工項中已完成者。IHG 無排定人員，不計入。',
+  days: '完成率＝實際執行天數 ÷ 區間天數（逐巡檢項目計）。區間＝本月 1 日至今天（過去月份為整月），每天都應巡檢；同日多場次算 1 天。',
+  items: '完成率＝已完成件數 ÷ 案件數（整月，以最新狀態為準）。',
+}
+
 function mergeGroups(gs: WtGroup[], label: string): WtGroup {
   const sum = (f: (g: WtGroup) => number) => gs.reduce((a, g) => a + f(g), 0)
   const items = sum(g => g.items)
   const done = sum(g => g.done)
   const withPlan = gs.filter(g => g.planned !== null)
+  const basis: 'planned' | 'days' | 'items' = gs.every(g => g.rate_basis === gs[0].rate_basis) ? (gs[0].rate_basis ?? 'items') : 'items'
+  const execPlanned = sum(g => g.exec_planned ?? 0)
+  const plannedTotal = withPlan.reduce((a, g) => a + (g.planned ?? 0), 0)
+  const rate = basis === 'planned'
+    ? (plannedTotal ? Math.round(execPlanned / plannedTotal * 1000) / 10 : 0)
+    : (items ? Math.round(done / items * 1000) / 10 : 0)
   return {
     key: gs.map(g => g.key).join('+'), venue: '', label, category: gs[0].category,
     unit: new Set(gs.map(g => g.unit)).size === 1 ? gs[0].unit : '項',   // 單位混合（如 項＋間）顯示「項」
     rows: sum(g => g.rows), items, done, open: sum(g => g.open), overdue: sum(g => g.overdue), abnormal: sum(g => g.abnormal),
-    planned: withPlan.length ? withPlan.reduce((a, g) => a + (g.planned ?? 0), 0) : null,
+    planned: withPlan.length ? plannedTotal : null,
+    exec_planned: basis === 'planned' ? execPlanned : null,
+    rate_basis: basis,
     mismatch: withPlan.reduce((a, g) => a + (g.mismatch ?? 0), 0),
     unscheduled: sum(g => g.unscheduled),
-    rate: items ? Math.round(done / items * 1000) / 10 : 0,
+    rate,
     work_min: sum(g => g.work_min),
     sessions: gs.some(g => g.sessions != null) ? sum(g => g.sessions ?? 0) : undefined,
   }
@@ -182,7 +197,11 @@ function GroupSummaryCard({ g, venues, active, onClick, plannedNote, large, fill
         {(venues ?? [g.venue]).filter(Boolean).map(v => (
           <Tag key={v} color={v === '飯店' ? 'blue' : v === '全棟' ? 'purple' : 'orange'} style={{ marginInlineEnd: 4, fontSize: 11, lineHeight: '16px', padding: '0 4px' }}>{v.slice(0, 1)}</Tag>
         ))}
-        <Text strong ellipsis style={{ fontSize: fsTitle }}>{g.label}</Text>
+        <Text strong ellipsis style={{ fontSize: fsTitle, flex: 1, minWidth: 0 }}>{g.label}</Text>
+        <Tooltip title={RATE_FORMULA_TEXT[g.rate_basis ?? 'items']}>
+          <QuestionCircleOutlined onClick={e => e.stopPropagation()}
+            style={{ color: '#9ca3af', fontSize: large ? 16 : 13, flexShrink: 0, cursor: 'help' }} />
+        </Tooltip>
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: fsRow }}>
         <span style={{ whiteSpace: 'nowrap' }}>{g.sessions != null ? '應巡' : '工項/案件數'} <b style={{ fontSize: fsNum }}>{fmt(g.items)}</b> {g.unit}</span>
@@ -194,6 +213,7 @@ function GroupSummaryCard({ g, venues, active, onClick, plannedNote, large, fill
         <Tooltip title={plannedNote ?? (g.planned === null ? '此模組沒有排定人員欄位' : '有主管排定人員的工項數')}>
           <span>預排 <b style={{ color: '#374151' }}>{g.planned === null ? '—' : fmt(g.planned)}</b></span>
         </Tooltip>
+        {g.rate_basis === 'planned' && <span>實際執行 <b style={{ color: '#10b981' }}>{fmt(g.exec_planned ?? 0)}</b></span>}
         {g.overdue > 0 && <span style={{ color: '#dc2626' }}>逾期 <b>{fmt(g.overdue)}</b></span>}
         {g.abnormal > 0 && <span style={{ color: '#b91c1c' }}>異常 <b>{fmt(g.abnormal)}</b></span>}
         {!!g.mismatch && (

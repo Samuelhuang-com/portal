@@ -475,6 +475,8 @@ export interface WtGroup {
   rate: number; work_min: number
   not_this_month?: number
   sessions?: number   // 巡檢模組：實際場次數（同日多場分開計）；非巡檢模組不帶
+  exec_planned?: number | null   // 例行維護：預排工項中已完成數
+  rate_basis?: 'planned' | 'days' | 'items'   // 完成率基準（見 WorkTableTab 的 RATE_FORMULA_TEXT）
 }
 
 export interface WtWorkTable {
