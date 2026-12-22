@@ -794,14 +794,21 @@ def build_work_table_xlsx(data: dict[str, Any]) -> bytes:
             if i >= 4 and isinstance(v, (int, float)):
                 c.number_format = "#,##0.0" if isinstance(v, float) else "#,##0"
         r2 += 1
-    # 合併小計列（2026-12-22）：商場週期保養＋全棟例行維護，數字為兩者相加，與網頁合併卡一致
-    mg = [summary[k] for k in ("mall_pm", "full_bldg_pm") if k in summary]
-    if len(mg) == 2:
+    # 合併小計列（2026-12-22）：與網頁 CARD_MERGE 一致，數字為成員相加
+    #   例行維護＝商場週期保養＋全棟例行維護；每日巡檢＝商場每日巡檢＋整棟巡檢
+    merged_sets = [
+        (("mall_pm", "full_bldg_pm"), "例行維護（商場週期保養＋全棟例行維護）"),
+        (("mall_fi", "full_bi"), "每日巡檢（每日巡檢＋整棟巡檢）"),
+    ]
+    for keys, label in merged_sets:
+        mg = [summary[k] for k in keys if k in summary]
+        if len(mg) != 2:
+            continue
         m_items = sum(g["items"] for g in mg)
         m_done = sum(g["done"] for g in mg)
         m_plan = [g["planned"] for g in mg if g.get("planned") is not None]
         m_mis = [g["mismatch"] for g in mg if g.get("mismatch") is not None]
-        vals = ["商場＋全棟", "例行維護（商場週期保養＋全棟例行維護）", mg[0].get("category", ""), m_items, mg[0].get("unit", ""),
+        vals = ["商場＋全棟", label, mg[0].get("category", ""), m_items, mg[0].get("unit", ""),
                 m_done, sum(m_plan) if m_plan else "—", round(m_done / m_items * 100, 1) if m_items else 0,
                 sum(g["overdue"] for g in mg), sum(g["open"] for g in mg),
                 sum(m_mis) if m_mis else "—", sum(g["work_min"] for g in mg),
