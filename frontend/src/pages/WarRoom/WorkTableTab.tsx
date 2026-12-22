@@ -84,12 +84,34 @@ const SUMMARY_CELLS: { row: 1 | 2; col: number; keys: string[]; label?: string }
   { row: 1, col: 3, keys: ['mall_fi', 'full_bi'] },                         // 每日巡檢
   { row: 1, col: 4, keys: ['luqun'] },                                      // 現場報修
   { row: 1, col: 5, keys: ['mall_assign', 'mall_urgent'], label: '上級交辦／緊急' },
-  { row: 2, col: 2, keys: ['hotel_pm', 'ihg'], label: '週期保養' },          // IHG 併入（不計預排）
+  { row: 2, col: 2, keys: ['hotel_pm', 'ihg'], label: '例行維護' },          // IHG 併入（不計預排）
   { row: 2, col: 3, keys: ['hotel_di'] },                                   // 每日巡檢
   { row: 2, col: 4, keys: ['dazhi'], label: '現場報修' },
   { row: 2, col: 5, keys: ['hotel_assign', 'hotel_urgent'], label: '上級交辦／緊急' },
 ]
 const SUMMARY_COLS = 'repeat(4, 1fr)'   // 4 欄 × 2 列滿版（已移除合計卡）
+
+/** 被選中的小計卡名稱（含場域，如「商場｜每日巡檢」）：卡內所有模組都在篩選內才算選中；多張以「、」串接 */
+function selectedCardNames(selected: string[], groups: WtGroup[]): string[] {
+  const byKey = new Map(groups.map(g => [g.key, g] as const))
+  const names: string[] = []
+  for (const c of SUMMARY_CELLS) {
+    const present = c.keys.map(k => byKey.get(k)).filter((g): g is WtGroup => !!g)
+    if (!present.length || !present.every(g => selected.includes(g.key))) continue
+    const merge = c.keys.length > 1 ? CARD_MERGE.find(m => m.keys.includes(c.keys[0])) : undefined
+    const label = c.label ?? merge?.label ?? present[0].label
+    const venues = [...new Set(present.map(g => g.venue))].join('＋')
+    names.push(`${venues}｜${label}`)
+  }
+  return names
+}
+
+/** 子項標題的篩選說明：（商場｜每日巡檢｜已篩選：每日巡檢、整棟巡檢）；沒有對應卡片時只顯示「已篩選：…」 */
+function filterTitle(selected: string[], groups: WtGroup[]): string {
+  const cards = selectedCardNames(selected, groups)
+  const labels = groups.filter(g => selected.includes(g.key)).map(g => g.label).join('、')
+  return `（${cards.length ? cards.join('、') + '｜' : ''}已篩選：${labels}）`
+}
 
 /** 沒有資料的版面位置：淡灰虛線框（保持上下對齊，不補位） */
 function EmptySlot() {
@@ -701,8 +723,7 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
 
         <div ref={itemsRef} style={{ scrollMarginTop: 8 }}>
           <Card size="small"
-                title={`工作子項 × 日（${rows.length} 列）${groups.length
-                  ? `（已篩選：${(data?.groups ?? []).filter(g => groups.includes(g.key)).map(g => g.label).join('、')}）` : ''}`}
+                title={`工作子項 × 日（${rows.length} 列）${groups.length ? filterTitle(groups, data?.groups ?? []) : ''}`}
                 extra={
                   <Space size={6}>
                     {groupKeys.length > 0 && <Button size="small" onClick={() => setExpanded(new Set(groupKeys))}>全部展開</Button>}

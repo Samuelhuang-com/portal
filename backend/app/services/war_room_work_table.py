@@ -924,7 +924,7 @@ def build_work_table_xlsx(data: dict[str, Any]) -> bytes:
         (("mall_fi", "full_bi"), "每日巡檢（每日巡檢＋整棟巡檢）"),
         (("mall_assign", "mall_urgent"), "上級交辦／緊急（商場上級交辦＋緊急事件）"),
         (("hotel_assign", "hotel_urgent"), "上級交辦／緊急（飯店上級交辦＋緊急事件）"),
-        (("hotel_pm", "ihg"), "週期保養（飯店週期保養＋IHG客房保養，IHG 不計預排）"),
+        (("hotel_pm", "ihg"), "例行維護（飯店週期保養＋IHG客房保養）"),
     ]
     for keys, label in merged_sets:
         mg = [summary[k] for k in keys if k in summary]
