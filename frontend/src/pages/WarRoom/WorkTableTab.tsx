@@ -64,8 +64,10 @@ type TRow = WtRow & {
 const STATUS_RANK: Record<WtStatus, number> = { done: 0, open: 1, overdue: 2, abnormal: 3 }
 
 /** 項目父列的日期格：完成數/子項數，底色為當天子項最差狀態 */
-function GroupDayCell({ agg }: { agg?: { done: number; total: number; status: WtStatus } }) {
-  if (!agg) return null
+function GroupDayCell({ agg, missing }: { agg?: { done: number; total: number; status: WtStatus }; missing?: boolean }) {
+  if (!agg) return missing
+    ? <Tooltip title="區間內這天沒有巡檢場次（缺漏）"><div style={{ border: '1px dashed #dc2626', background: '#fef2f2', borderRadius: 3, minHeight: 19 }} /></Tooltip>
+    : null
   const st = STATUS_STYLE[agg.status]
   return (
     <Tooltip title={`${agg.done}/${agg.total} 完成（最差：${st.label}）；點子項可看明細`}>
@@ -133,6 +135,7 @@ function mergeGroups(gs: WtGroup[], label: string): WtGroup {
     unscheduled: sum(g => g.unscheduled),
     rate: items ? Math.round(done / items * 1000) / 10 : 0,
     work_min: sum(g => g.work_min),
+    sessions: gs.some(g => g.sessions != null) ? sum(g => g.sessions ?? 0) : undefined,
   }
 }
 
@@ -182,7 +185,7 @@ function GroupSummaryCard({ g, venues, active, onClick, plannedNote, large, fill
         <Text strong ellipsis style={{ fontSize: fsTitle }}>{g.label}</Text>
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: fsRow }}>
-        <span style={{ whiteSpace: 'nowrap' }}>工項/案件數 <b style={{ fontSize: fsNum }}>{fmt(g.items)}</b> {g.unit}</span>
+        <span style={{ whiteSpace: 'nowrap' }}>{g.sessions != null ? '應巡' : '工項/案件數'} <b style={{ fontSize: fsNum }}>{fmt(g.items)}</b> {g.unit}</span>
         <span style={{ whiteSpace: 'nowrap' }}>已完成 <b style={{ fontSize: fsNum, color: '#10b981' }}>{fmt(g.done)}</b></span>
       </div>
       <Progress percent={g.rate} size="small" strokeColor={rateColor} strokeWidth={large ? 12 : undefined}
@@ -198,6 +201,7 @@ function GroupSummaryCard({ g, venues, active, onClick, plannedNote, large, fill
             <span style={{ color: '#b45309' }}>排≠執 <b>{fmt(g.mismatch)}</b></span>
           </Tooltip>
         )}
+        {g.sessions != null && <Tooltip title="實際巡檢場次（同日多場分開計；完成率以執行天數計）"><span>巡檢場次 <b style={{ color: '#374151' }}>{fmt(g.sessions)}</b></span></Tooltip>}
         <Tooltip title="工作日誌工時加總（分鐘）"><span>工時 <b style={{ color: '#374151' }}>{fmt(g.work_min)}</b> 分</span></Tooltip>
       </div>
     </div>
@@ -608,6 +612,13 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
                   </span>
                 </Tooltip>
                 <Tag style={{ marginInlineStart: 0, fontSize: 10, lineHeight: '14px', paddingInline: 4, flexShrink: 0 }}>{r.groupCount} 子項</Tag>
+                {r.tab_interval != null && (
+                  <Tooltip title="區間內實際執行天數 ÷ 區間天數（當月＝1 日到今天）；缺漏日標淡紅虛框">
+                    <Tag color={r.tab_interval && (r.tab_exec_days ?? 0) / r.tab_interval >= 0.8 ? 'green' : 'orange'} style={{ marginInlineStart: 0, fontSize: 10, lineHeight: '14px', paddingInline: 4, flexShrink: 0 }}>
+                      執行 {r.tab_exec_days ?? 0}／{r.tab_interval} 天（{r.tab_interval ? Math.round((r.tab_exec_days ?? 0) / r.tab_interval * 100) : 0}%）
+                    </Tag>
+                  </Tooltip>
+                )}
               </span>
             )
           } },
@@ -623,7 +634,7 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
           style: { padding: 2, background: d.is_today ? '#eff6ff' : d.is_weekend ? '#f9fafb' : undefined },
           onClick: () => { if (r.cells[String(d.day)]) openCell(r, d.day) },
         }),
-        render: (_: unknown, r: TRow) => (r.isGroup ? <GroupDayCell agg={r.aggByDay?.[String(d.day)]} /> : <ItemCell cell={r.cells[String(d.day)]} />),
+        render: (_: unknown, r: TRow) => (r.isGroup ? <GroupDayCell agg={r.aggByDay?.[String(d.day)]} missing={!!r.tab_missing_days?.includes(d.day)} /> : <ItemCell cell={r.cells[String(d.day)]} />),
       }],
     })),
   ], [days, month, staffByFlag, staffFlags, expanded, kw, groupKeys, nameOpen, allExpanded])

@@ -462,6 +462,9 @@ export interface WtRow {
   planned_only?: string[]
   journal_no?:   string
   cells:         Record<string, WtCell>
+  tab_interval?:    number     // 巡檢 TAB：區間天數（應巡次數）
+  tab_exec_days?:   number     // 巡檢 TAB：區間內實際執行天數（同日多場只算 1 天）
+  tab_missing_days?: number[]  // 巡檢 TAB：區間內沒有場次的日期
 }
 
 /** 模組整月小計：巡檢以「次」計，其餘以子項／案件計；planned／mismatch 為 null＝該模組沒有排定欄 */
@@ -471,6 +474,7 @@ export interface WtGroup {
   planned: number | null; mismatch: number | null; unscheduled: number
   rate: number; work_min: number
   not_this_month?: number
+  sessions?: number   // 巡檢模組：實際場次數（同日多場分開計）；非巡檢模組不帶
 }
 
 export interface WtWorkTable {

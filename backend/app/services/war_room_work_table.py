@@ -156,7 +156,7 @@ _JOURNAL_FETCHERS: list[Callable[[Session, int, int, int], list[dict]]] = [
 # 整棟巡檢（full_bi）與商場每日巡檢（mall_fi）共用 _tab_item_rows；兩者只差資料來源與狀態判定。
 # TAB 順序與各模組 TAB 一致；彙總 TAB 只產生畫面列，不計入場次小計（避免與子 TAB 重複計算）。
 _FULL_BI_TABS: list[tuple[str, tuple[str, ...], bool]] = [
-    ("RF冷卻水塔、上水塔",                  ("rf_5",),                                True),
+    ("RF冷卻水塔、上水塔",                  ("rf_5",),                                False),
     ("B4F 整棟彙總",                        ("b4f_9", "b4f_10", "b4f_11", "b4f_12"),  True),
     ("B4F 冰水主機、冰水泵、冷卻水泵",       ("b4f_9",),                               False),
     ("B4F 連續壁",                          ("b4f_10",),                              False),
@@ -257,7 +257,8 @@ _hd_classify = _note_classifier(hotel_item_status)
 
 def _tab_item_rows(db: Session, y: int, m: int, group: str, tabs: list[tuple[str, tuple[str, ...], bool]],
                    fetch_batches: Callable[..., dict[str, Any]], fetch_items: Callable[..., list[Any]],
-                   classify: Callable[[str, Any], Optional[tuple[str, str]]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+                   classify: Callable[[str, Any], Optional[tuple[str, str]]], interval: int,
+                   ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[int, dict[str, Any]]]:
     """巡檢模組整月共用：回傳 (子項列, 場次列)。
 
     場次＝一筆 batch（同日多場分開計，與 dashboard month_count 同口徑）；場次列供小計計數。
@@ -268,6 +269,7 @@ def _tab_item_rows(db: Session, y: int, m: int, group: str, tabs: list[tuple[str
     seq_min: dict[str, int] = {}
     tab_of: dict[str, int] = {}
     sessions: list[dict[str, Any]] = []
+    tab_days: dict[int, set[int]] = {}   # TAB 序號 → 有場次的日期（同日多場只算 1 天）
     for ti, (label, sheet_keys, is_summary) in enumerate(tabs, 1):
         for sk in sheet_keys:
             batches = fetch_batches(db, sk, ym)
@@ -275,6 +277,7 @@ def _tab_item_rows(db: Session, y: int, m: int, group: str, tabs: list[tuple[str
                 continue
             sess = {bid: {"summary": is_summary, "done": True, "abnormal": False,
                           "day": int(b.inspection_date.split("/")[-1])} for bid, b in batches.items()}
+            tab_days.setdefault(ti, set()).update(s["day"] for s in sess.values())
             for it in fetch_items(db, sk, list(batches)):
                 b = batches.get(it.batch_ragic_id)
                 if b is None:
@@ -305,31 +308,52 @@ def _tab_item_rows(db: Session, y: int, m: int, group: str, tabs: list[tuple[str
         row = rows[key]
         k_in_tab[tab_of[key]] += 1
         row["child_no"] = f"{tab_of[key]}.{k_in_tab[tab_of[key]]}"
+        days_ = tab_days.get(tab_of[key], set())
+        row["tab_interval"] = interval                                         # 區間天數（應巡）
+        row["tab_exec_days"] = len(days_)                                      # 實際執行天數
+        row["tab_missing_days"] = [d for d in range(1, interval + 1) if d not in days_]   # 區間內無場次的日期
         row["_sort"] = (_GROUP_ORDER[group], tab_of[key], k_in_tab[tab_of[key]])
-    return list(rows.values()), sessions
+    tab_stats = {ti: {"days": tab_days.get(ti, set()), "summary": sm} for ti, (_, _, sm) in enumerate(tabs, 1)}
+    return list(rows.values()), sessions, tab_stats
 
 
-def _full_bi_rows(db: Session, y: int, m: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    return _tab_item_rows(db, y, m, "full_bi", _FULL_BI_TABS, _fb_batches, _fb_items, _fb_classify)
+def _full_bi_rows(db: Session, y: int, m: int, interval: int):
+    return _tab_item_rows(db, y, m, "full_bi", _FULL_BI_TABS, _fb_batches, _fb_items, _fb_classify, interval)
 
 
-def _mall_fi_rows(db: Session, y: int, m: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    return _tab_item_rows(db, y, m, "mall_fi", _MALL_FI_TABS, _mf_batches, _mf_items, _mf_classify)
+def _mall_fi_rows(db: Session, y: int, m: int, interval: int):
+    return _tab_item_rows(db, y, m, "mall_fi", _MALL_FI_TABS, _mf_batches, _mf_items, _mf_classify, interval)
 
 
-def _hotel_di_rows(db: Session, y: int, m: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    return _tab_item_rows(db, y, m, "hotel_di", _HOTEL_DI_TABS, _hd_batches, _hd_items, _hd_classify)
+def _hotel_di_rows(db: Session, y: int, m: int, interval: int):
+    return _tab_item_rows(db, y, m, "hotel_di", _HOTEL_DI_TABS, _hd_batches, _hd_items, _hd_classify, interval)
 
 
-def _tab_summary(sessions: list[dict[str, Any]]) -> dict[str, Any]:
-    """巡檢模組小計：以場次計（彙總 TAB 不計）。異常＝場次內有異常子項。"""
+def _interval_days(y: int, m: int, today: _date) -> int:
+    """區間天數（應巡）：當月＝1 日到今天（含今天）；過去月份＝整月；未來月份＝0。每天都算應巡，不排除週末假日。"""
+    if (y, m) == (today.year, today.month):
+        return today.day
+    if (y, m) < (today.year, today.month):
+        return calendar.monthrange(y, m)[1]
+    return 0
+
+
+def _tab_summary(tabs: list[tuple[str, tuple[str, ...], bool]], sessions: list[dict[str, Any]],
+                 tab_stats: dict[int, dict[str, Any]], interval: int) -> dict[str, Any]:
+    """巡檢模組小計（口徑：實際執行天數 ÷ 區間天數，以「項目（TAB）」為單位）。
+
+    應巡＝非彙總 TAB 數 × 區間天數；已完成＝各 TAB 實際執行天數加總（同日多場只算 1 天）；
+    完成率＝已完成÷應巡；場次＝實際場次數；異常＝場次內有異常子項的場次數。彙總 TAB 不計。
+    """
+    members = [ti for ti, (_, _, sm) in enumerate(tabs, 1) if not sm]
+    expected = len(members) * interval
+    done = sum(len({d for d in tab_stats[ti]["days"] if d <= interval}) for ti in members)
     cnt = [s for s in sessions if not s["summary"]]
-    items = len(cnt)
-    done = sum(1 for s in cnt if s["done"])
     abnormal = sum(1 for s in cnt if s["abnormal"])
     return {
-        "items": items, "done": done, "open": items - done, "overdue": 0, "abnormal": abnormal,
-        "rate": round(done / items * 100, 1) if items else 0.0,
+        "items": expected, "done": done, "open": expected - done, "overdue": 0, "abnormal": abnormal,
+        "sessions": len(cnt),
+        "rate": round(done / expected * 100, 1) if expected else 0.0,
     }
 
 
@@ -708,9 +732,10 @@ def compute_work_table(db: Session, y: int, m: int, today: _date) -> dict[str, A
         rows += _pm_rows(db, g, y, m, today, skipped)
     cdb = wj._QueryCacheSession(db)   # 整月逐日掃描共用：各表只查一次
     rows += _journal_rows(cdb, y, m)
-    fb_rows, fb_sessions = _full_bi_rows(cdb, y, m)
-    mf_rows, mf_sessions = _mall_fi_rows(cdb, y, m)
-    hd_rows, hd_sessions = _hotel_di_rows(cdb, y, m)
+    interval = _interval_days(y, m, today)
+    fb_rows, fb_sessions, fb_stats = _full_bi_rows(cdb, y, m, interval)
+    mf_rows, mf_sessions, mf_stats = _mall_fi_rows(cdb, y, m, interval)
+    hd_rows, hd_sessions, hd_stats = _hotel_di_rows(cdb, y, m, interval)
     rows += fb_rows + mf_rows + hd_rows
     rows.sort(key=lambda r: (_GROUP_ORDER[r["group"]], r.pop("_sort", ())))
 
@@ -783,11 +808,11 @@ def compute_work_table(db: Session, y: int, m: int, today: _date) -> dict[str, A
               for g in GROUPS]
     for gs in groups:
         if gs["key"] == "full_bi":
-            gs.update(_tab_summary(fb_sessions))   # 整棟巡檢：場次口徑
+            gs.update(_tab_summary(_FULL_BI_TABS, fb_sessions, fb_stats, interval))   # 整棟巡檢：場次口徑
         elif gs["key"] == "mall_fi":
-            gs.update(_tab_summary(mf_sessions))   # 商場每日巡檢：場次口徑
+            gs.update(_tab_summary(_MALL_FI_TABS, mf_sessions, mf_stats, interval))   # 商場每日巡檢：場次口徑
         elif gs["key"] == "hotel_di":
-            gs.update(_tab_summary(hd_sessions))   # 飯店每日巡檢：場次口徑
+            gs.update(_tab_summary(_HOTEL_DI_TABS, hd_sessions, hd_stats, interval))   # 飯店每日巡檢：場次口徑
 
     for r in rows:
         r["cells"] = {str(d): c for d, c in sorted(r["cells"].items())}
