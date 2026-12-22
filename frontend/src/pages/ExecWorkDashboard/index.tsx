@@ -33,7 +33,7 @@ import {
   DollarOutlined, RiseOutlined, WarningOutlined, BankOutlined,
   ArrowUpOutlined, ArrowDownOutlined, InfoCircleOutlined,
   FileExcelOutlined, UserOutlined, LinkOutlined,
-  MinusCircleOutlined, FileUnknownOutlined, UserDeleteOutlined,
+  MinusCircleOutlined, FileUnknownOutlined, UserDeleteOutlined, SettingOutlined,
 } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
@@ -82,6 +82,11 @@ import StaffPathTab from './StaffPathTab'
 // 排班執行表：與戰情 KPI 共用同一元件與後端服務（2026-12-22），此處 apiBase="exec-work-dashboard"
 import WorkTableTab from '@/pages/WarRoom/WorkTableTab'
 import { fetchStaffPathAccess } from '@/api/staffPath'
+import { fetchExecWorkTabConfig, saveExecWorkTabConfig } from '@/api/warRoom'
+import TabSettingsModal from '@/components/TabSettings/TabSettingsModal'
+import { arrangeItems, type TabConfig } from '@/components/TabSettings/tabConfig'
+import { useAuthStore } from '@/stores/authStore'
+import { EXEC_TAB_DEFS } from './tabDefs'
 
 import type { Dayjs } from 'dayjs'
 dayjs.extend(relativeTime)
@@ -1317,6 +1322,20 @@ export default function ExecWorkDashboardPage() {
   const [staffPathAllowed, setStaffPathAllowed] = useState(false)
   useEffect(() => { fetchStaffPathAccess().then(setStaffPathAllowed) }, [])
 
+  // 頁簽設定（名稱／顯示／順序）：讀取＝本頁權限；「編輯頁簽」只給系統管理員（後端 PUT 另檢查）
+  const [execConfig, setExecConfig] = useState<TabConfig | null>(null)
+  const [tabEditOpen, setTabEditOpen] = useState(false)
+  const isAdmin = useAuthStore(s => !!s.user?.roles?.includes('system_admin'))
+  useEffect(() => { fetchExecWorkTabConfig().then(setExecConfig).catch(() => setExecConfig(null)) }, [])
+  // 目前頁簽被隱藏時，改選第一個可見頁簽
+  useEffect(() => {
+    const vis = arrangeItems(
+      EXEC_TAB_DEFS.filter(t => t.key !== 'staff-path' || staffPathAllowed).map(t => ({ key: t.key, label: t.defaultLabel })),
+      execConfig, [],
+    )
+    if (vis.length && !vis.some(i => i.key === activeTab)) setActiveTab(vis[0].key)
+  }, [execConfig, staffPathAllowed, activeTab])
+
   const ALL_DAILY_KEYS    = ['hotel-daily', 'mall-daily']
   const ALL_ANALYSIS_KEYS = ['exec-daily', 'exec-monthly', 'exec-person-daily', 'exec-burden', 'unit-comparison', 'category-matrix', 'alerts']
   const [dailyKeys,    setDailyKeys]    = useState<string[]>([])
@@ -1500,6 +1519,7 @@ export default function ExecWorkDashboardPage() {
                   : '—'}
               </Text>
             </Tooltip>
+            {isAdmin && <Button size="small" icon={<SettingOutlined />} onClick={() => setTabEditOpen(true)}>編輯頁簽</Button>}
             <Button size="small" icon={<ReloadOutlined />} onClick={loadAll} loading={loading}>
               重新整理
             </Button>
@@ -1523,7 +1543,7 @@ export default function ExecWorkDashboardPage() {
         activeKey={activeTab}
         onChange={setActiveTab}
         style={{ marginTop: 4 }}
-        items={[
+        items={arrangeItems([
           {
             key: 'overview',
             label: '集團工務概覽',
@@ -2389,7 +2409,16 @@ export default function ExecWorkDashboardPage() {
             label: '排班執行表',
             children: <WorkTableTab apiBase="exec-work-dashboard" />,
           },
-        ]}
+        ], execConfig, [])}
+      />
+      <TabSettingsModal
+        open={tabEditOpen}
+        onClose={() => setTabEditOpen(false)}
+        defs={EXEC_TAB_DEFS.filter(t => t.key !== 'staff-path' || staffPathAllowed).map(t => ({ key: t.key, defaultLabel: t.defaultLabel }))}
+        defaultHidden={[]}
+        config={execConfig}
+        onSave={saveExecWorkTabConfig}
+        onSaved={setExecConfig}
       />
     </div>
   )

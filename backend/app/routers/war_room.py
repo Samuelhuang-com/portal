@@ -1040,26 +1040,12 @@ TAB_LABEL_MAX = 30
 
 
 def _load_tab_config(db: Session) -> dict[str, Any]:
-    row = db.get(SystemSetting, TAB_CONFIG_KEY)
-    if row is None or not row.value:
-        return {"labels": {}, "hidden": list(TAB_DEFAULT_HIDDEN), "updated_at": None, "updated_by": None}
-    try:
-        data = json.loads(row.value)
-    except Exception:
-        data = {}
-    labels = data.get("labels") or {}
-    updated_at = getattr(row, "updated_at", None)
-    return {
-        "labels": {k: v for k, v in labels.items() if k in TAB_KEYS and isinstance(v, str)},
-        "hidden": [k for k in (data.get("hidden") or []) if k in TAB_KEYS],
-        "updated_at": updated_at.isoformat() if updated_at else None,
-        "updated_by": row.updated_by,
-    }
+    # 讀寫邏輯在共用服務 services/tab_config.py（與集團決策 Dashboard 共用）
+    from app.services.tab_config import load_tab_config
+    return load_tab_config(db, TAB_CONFIG_KEY, TAB_KEYS, TAB_DEFAULT_HIDDEN)
 
 
-class TabConfigBody(BaseModel):
-    labels: dict[str, Optional[str]] = {}
-    hidden: list[str] = []
+from app.services.tab_config import TabConfigBody  # noqa: E402  共用（含 order 欄位）
 
 
 @router.get("/tab-config", summary="戰情 KPI — 頁簽顯示與名稱設定",
@@ -1075,22 +1061,6 @@ def put_tab_config(
     user: User = Depends(require_war_room),
     db: Session = Depends(get_db),
 ):
-    labels: dict[str, str] = {}
-    for k, v in body.labels.items():
-        if k not in TAB_KEYS:
-            continue
-        val = (v or "").strip()[:TAB_LABEL_MAX]
-        if val:
-            labels[k] = val
-    hidden = sorted({k for k in body.hidden if k in TAB_KEYS})
-    if set(TAB_KEYS) <= set(hidden):
-        raise HTTPException(status_code=422, detail="至少需要保留一個頁簽")
-    txt = json.dumps({"labels": labels, "hidden": hidden}, ensure_ascii=False)
+    from app.services.tab_config import save_tab_config
     who = getattr(user, "email", "") or "user"
-    row = db.get(SystemSetting, TAB_CONFIG_KEY)
-    if row:
-        row.value, row.updated_by = txt, who
-    else:
-        db.add(SystemSetting(key=TAB_CONFIG_KEY, value=txt, updated_by=who))
-    db.commit()
-    return _load_tab_config(db)
+    return save_tab_config(db, TAB_CONFIG_KEY, body, TAB_KEYS, who)

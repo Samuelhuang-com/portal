@@ -22,7 +22,7 @@ import { AutoComplete, Button, Card, Col, ConfigProvider, Empty, Result, Row, Se
 import { FullscreenExitOutlined, FullscreenOutlined, SettingOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 
-import { fetchWarRoomAccess, fetchWarRoomPoints, fetchWarRoomTabConfig, type WrPoint, type WrTabConfig } from '@/api/warRoom'
+import { fetchWarRoomAccess, fetchWarRoomPoints, fetchWarRoomTabConfig, saveWarRoomTabConfig, type WrPoint, type WrTabConfig } from '@/api/warRoom'
 import { useAuthStore } from '@/stores/authStore'
 import { fetchStaffPathAccess } from '@/api/staffPath'
 import StaffPathTab from '@/pages/ExecWorkDashboard/StaffPathTab'
@@ -36,7 +36,8 @@ import ControlCenterTab from './ControlCenterTab'
 import PersonJournalTab from './PersonJournalTab'
 import { AssetHistoryPanel, RepairDrawer, type AssetTarget } from './AssetHistory'
 import type { WrRepair } from '@/api/warRoom'
-import TabSettingsModal from './TabSettingsModal'
+import TabSettingsModal from '@/components/TabSettings/TabSettingsModal'
+import { resolveTabs } from '@/components/TabSettings/tabConfig'
 import { WR_DEFAULT_HIDDEN, WR_TAB_DEFS } from './tabDefs'
 
 const { Title, Text } = Typography
@@ -145,9 +146,9 @@ export default function WarRoomPage() {
     fetchWarRoomTabConfig().then(setConfig).catch(() => setConfig(null))
   }, [])
 
-  // 頁簽：依設定隱藏／改名；載入前或失敗時採預設隱藏清單
-  const hidden = new Set(config?.hidden ?? WR_DEFAULT_HIDDEN)
-  const visibleTabs = WR_TAB_DEFS.filter(t => (t.key !== 'staff' || staffAllowed) && !hidden.has(t.key))
+  // 頁簽：依設定排序、隱藏、改名；載入前或失敗時採預設順序與預設隱藏清單（共用 components/TabSettings）
+  const tabDefs = WR_TAB_DEFS.filter(t => t.key !== 'staff' || staffAllowed)
+  const visibleTabs = resolveTabs(tabDefs, config, WR_DEFAULT_HIDDEN).filter(t => !t.hidden)
   const activeKey = visibleTabs.some(t => t.key === tab) ? tab : (visibleTabs[0]?.key ?? '')
 
   // 全螢幕（整個模組；彈出層掛在容器內，見人員動態 TAB 的同一做法）
@@ -194,7 +195,7 @@ export default function WarRoomPage() {
               onChange={setTab}
               items={visibleTabs.map(t => ({
                 key: t.key,
-                label: config?.labels[t.key] || t.defaultLabel,
+                label: t.label,
                 children: renderTab(t.key, activeKey, getContainer),
               }))}
             />
@@ -204,8 +205,10 @@ export default function WarRoomPage() {
           <TabSettingsModal
             open={editOpen}
             onClose={() => setEditOpen(false)}
+            defs={tabDefs}
+            defaultHidden={[...WR_DEFAULT_HIDDEN]}
             config={config}
-            staffAllowed={staffAllowed}
+            onSave={saveWarRoomTabConfig}
             onSaved={setConfig}
             getContainer={getContainer}
           />

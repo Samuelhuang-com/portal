@@ -19,13 +19,37 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.time import twnow
-from app.dependencies import get_current_user, require_permission
+from app.dependencies import get_current_user, is_system_admin, require_permission
+from app.models.user import User
 from app.routers.war_room import _parse_date, _wo_month   # 與戰情 KPI 同一套月份／日期解析
+from app.services.tab_config import TabConfigBody, load_tab_config, save_tab_config
 
 # 沿用集團決策 Dashboard 的頁面權限（與 routers/work_journal_path.py 的 PERM 相同）
 PERM = "exec_work_dashboard_view"
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
+
+# ── 頁簽設定（2026-12-22）：與戰情 KPI 同一套共用服務（services/tab_config.py），以模組 key 區分 ──
+EXEC_TAB_CONFIG_KEY = "exec_work_dashboard.tab_config"
+EXEC_TAB_KEYS = ("overview", "journal", "staff-path", "work-table", "methodology")
+EXEC_TAB_DEFAULT_HIDDEN: tuple[str, ...] = ()
+
+
+@router.get("/tab-config", summary="集團決策 Dashboard — 頁簽名稱／顯示／順序設定",
+            dependencies=[Depends(require_permission(PERM))])
+def get_exec_tab_config(db: Session = Depends(get_db)):
+    return load_tab_config(db, EXEC_TAB_CONFIG_KEY, EXEC_TAB_KEYS, EXEC_TAB_DEFAULT_HIDDEN)
+
+
+@router.put("/tab-config", summary="集團決策 Dashboard — 儲存頁簽設定（僅系統管理員）",
+            dependencies=[Depends(require_permission(PERM)), Depends(is_system_admin)])
+def put_exec_tab_config(
+    body: TabConfigBody,
+    user: User = Depends(require_permission(PERM)),
+    db: Session = Depends(get_db),
+):
+    who = getattr(user, "email", "") or "user"
+    return save_tab_config(db, EXEC_TAB_CONFIG_KEY, body, EXEC_TAB_KEYS, who)
 
 
 @router.get("/work-table", summary="集團決策 Dashboard — 排班執行表（班表＋子項×日，一個月）",

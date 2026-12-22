@@ -334,6 +334,7 @@ export async function fetchWarRoomPersonJournal(dateFrom: string, dateTo: string
 export interface WrTabConfig {
   labels:     Record<string, string>   // 只含有自訂名稱的頁簽
   hidden:     string[]
+  order:      string[]                 // 已存的頁簽順序（2026-12-22 新增）
   updated_at: string | null
   updated_by: string | null
 }
@@ -342,8 +343,17 @@ export async function fetchWarRoomTabConfig(): Promise<WrTabConfig> {
   return (await apiClient.get<WrTabConfig>('/war-room/tab-config')).data
 }
 
-export async function saveWarRoomTabConfig(body: { labels: Record<string, string | null>; hidden: string[] }): Promise<WrTabConfig> {
+export async function saveWarRoomTabConfig(body: { labels: Record<string, string | null>; hidden: string[]; order: string[] }): Promise<WrTabConfig> {
   return (await apiClient.put<WrTabConfig>('/war-room/tab-config', body)).data
+}
+
+// 集團決策 Dashboard 的頁簽設定（同一套後端服務，以模組 key 區分；讀取＝頁面權限，儲存＝系統管理員）
+export async function fetchExecWorkTabConfig(): Promise<WrTabConfig> {
+  return (await apiClient.get<WrTabConfig>('/exec-work-dashboard/tab-config')).data
+}
+
+export async function saveExecWorkTabConfig(body: { labels: Record<string, string | null>; hidden: string[]; order: string[] }): Promise<WrTabConfig> {
+  return (await apiClient.put<WrTabConfig>('/exec-work-dashboard/tab-config', body)).data
 }
 
 // ── 工作總覽（2026-11-24；規劃 claude/plan_war_room_work_overview.md）──────────
