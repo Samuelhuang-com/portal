@@ -19,7 +19,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Button, Card, Collapse, ConfigProvider, DatePicker, Empty, Input, Progress, Segmented, Select, Space, Spin, Table, Tag, Tooltip, Typography, message } from 'antd'
 import {
-  DownloadOutlined, DownOutlined, FullscreenExitOutlined, FullscreenOutlined, ReloadOutlined, RightOutlined,
+  DownloadOutlined, DownOutlined, FullscreenExitOutlined, FullscreenOutlined, MinusSquareOutlined, PlusSquareOutlined, ReloadOutlined, RightOutlined,
   SafetyCertificateOutlined, SettingOutlined, SolutionOutlined, ThunderboltOutlined, ToolOutlined,
 } from '@ant-design/icons'
 import dayjs, { type Dayjs } from 'dayjs'
@@ -234,6 +234,7 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
   const [keyword, setKeyword] = useState('')
   const [pick, setPick] = useState<CellPick | null>(null)
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())   // 收合的項目父列 key；預設全部展開
+  const [nameOpen, setNameOpen] = useState<Set<string>>(new Set())    // 項目名稱已展開全文的父列 key；預設 2 行
   const [cellLoading, setCellLoading] = useState(false)
   const itemsRef = useRef<HTMLDivElement>(null)
 
@@ -358,6 +359,8 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
     return { flatRows: flat, groupKeys: [...byKey.keys()] }
   }, [rows, collapsed, kw])
 
+  const allCollapsed = groupKeys.length > 0 && groupKeys.every(k => collapsed.has(k))
+
   const toggleGroup = (k: string) => setCollapsed(s => {
     const n = new Set(s)
     if (n.has(k)) n.delete(k)
@@ -479,26 +482,52 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
       key: 'left-grp',
       children: [
         { title: '場域', dataIndex: 'venue', key: 'venue', fixed: 'left' as const, width: 52 },
-        { title: '項目', key: 'parent', fixed: 'left' as const, width: 150,
+        { title: (
+            <Space size={4} wrap={false}>
+              <span>項目</span>
+              {groupKeys.length > 0 && (
+                <Tooltip title={allCollapsed ? '全部展開' : '全部收合'}>
+                  <Button size="small" type="text" style={{ padding: '0 4px', color: '#1B3A5C' }}
+                          icon={allCollapsed ? <PlusSquareOutlined /> : <MinusSquareOutlined />}
+                          aria-label={allCollapsed ? '全部展開' : '全部收合'}
+                          onClick={e => { e.stopPropagation(); setCollapsed(allCollapsed ? new Set() : new Set(groupKeys)) }} />
+                </Tooltip>
+              )}
+            </Space>
+          ), key: 'parent', fixed: 'left' as const, width: 220,
           render: (_: unknown, r: TRow) => {
-            // 項目（父列）：點擊收合／展開；子列此欄留空，子項在「子項」欄
+            // 項目（父列）：點列收合／展開；名稱預設 2 行，點名稱展開全文；子列此欄留空，子項在「子項」欄
             if (!r.isGroup) return null
             const isOpen = !kw && !collapsed.has(r.key)
+            const full = nameOpen.has(r.key)
             return (
               <span onClick={() => toggleGroup(r.key)} title={isOpen ? '點擊收合' : '點擊展開'}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4, maxWidth: '100%', cursor: kw ? 'default' : 'pointer' }}>
-                {isOpen ? <DownOutlined style={{ fontSize: 10, color: '#6b7280' }} /> : <RightOutlined style={{ fontSize: 10, color: '#6b7280' }} />}
+                    style={{ display: 'flex', alignItems: 'flex-start', gap: 4, width: '100%', cursor: kw ? 'default' : 'pointer' }}>
+                <span style={{ paddingTop: 3, flexShrink: 0 }}>
+                  {isOpen ? <DownOutlined style={{ fontSize: 10, color: '#6b7280' }} /> : <RightOutlined style={{ fontSize: 10, color: '#6b7280' }} />}
+                </span>
                 {CATEGORY_ICON[r.category] && (
                   <Tooltip title={`${r.category}｜${r.module}`}>
-                    <span style={{ color: CATEGORY_COLOR[r.category as keyof typeof CATEGORY_COLOR], fontSize: 14, flexShrink: 0 }}>
+                    <span style={{ color: CATEGORY_COLOR[r.category as keyof typeof CATEGORY_COLOR], fontSize: 14, flexShrink: 0, paddingTop: 1 }}>
                       {CATEGORY_ICON[r.category]}
                     </span>
                   </Tooltip>
                 )}
-                <Text strong style={{ fontSize: 12 }} ellipsis={{ tooltip: `${r.parent_no} ${r.parent_name}`.trim() }}>
-                  {r.parent_no && <Text type="secondary" style={{ fontSize: 12 }}>{r.parent_no} </Text>}{r.parent_name}
-                </Text>
-                <Tag style={{ marginInlineStart: 2, fontSize: 10, lineHeight: '14px', paddingInline: 4, flexShrink: 0 }}>{r.groupCount} 子項</Tag>
+                <Tooltip title={`${r.parent_no} ${r.parent_name}`.trim()}>
+                  <span
+                    onClick={e => {
+                      e.stopPropagation()
+                      setNameOpen(s => { const n = new Set(s); if (n.has(r.key)) n.delete(r.key); else n.add(r.key); return n })
+                    }}
+                    title={full ? '點擊收合名稱' : '點擊展開全文'}
+                    style={{
+                      flex: 1, minWidth: 0, fontSize: 12, fontWeight: 600, lineHeight: '17px', wordBreak: 'break-all',
+                      ...(full ? {} : { display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as const, overflow: 'hidden' }),
+                    }}>
+                    {r.parent_no && <span style={{ color: '#6b7280', fontWeight: 400 }}>{r.parent_no} </span>}{r.parent_name}
+                  </span>
+                </Tooltip>
+                <Tag style={{ marginInlineStart: 0, fontSize: 10, lineHeight: '14px', paddingInline: 4, flexShrink: 0 }}>{r.groupCount} 子項</Tag>
               </span>
             )
           } },
@@ -531,10 +560,10 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
         render: (_: unknown, r: TRow) => (r.isGroup ? <GroupDayCell agg={r.aggByDay?.[String(d.day)]} /> : <ItemCell cell={r.cells[String(d.day)]} />),
       }],
     })),
-  ], [days, month, dayStaff, collapsed, kw])
+  ], [days, month, dayStaff, collapsed, kw, groupKeys, nameOpen, allCollapsed])
 
   const rosterWidth = 150 + days.length * DAY_W_ROSTER + 88 + 90 + 88 + 96 + 90
-  const itemWidth = 422 + days.length * DAY_W_ITEM   // 模組欄已隱藏：left 三欄 52+150+220
+  const itemWidth = 492 + days.length * DAY_W_ITEM   // 模組欄已隱藏：left 三欄 52+220+220
   const tableY = isFs ? 'calc(100vh - 360px)' : 640
 
   const pickCell = pick ? pick.row.cells[String(pick.day)] : undefined
