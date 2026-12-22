@@ -484,7 +484,7 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
         { title: '場域', dataIndex: 'venue', key: 'venue', fixed: 'left' as const, width: 52 },
         { title: (
             <Space size={4} wrap={false}>
-              <span>項目</span>
+              <span>項目／子項</span>
               {groupKeys.length > 0 && (
                 <Tooltip title={allCollapsed ? '全部展開' : '全部收合'}>
                   <Button size="small" type="text" style={{ padding: '0 4px', color: '#1B3A5C' }}
@@ -494,10 +494,36 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
                 </Tooltip>
               )}
             </Space>
-          ), key: 'parent', fixed: 'left' as const, width: 220,
+          ), key: 'parent', fixed: 'left' as const, width: 320,
           render: (_: unknown, r: TRow) => {
-            // 項目（父列）：點列收合／展開；名稱預設 2 行，點名稱展開全文；子列此欄留空，子項在「子項」欄
-            if (!r.isGroup) return null
+            // 子列：子項縮排顯示在項目之下（展開才看得到）
+            if (!r.isGroup) {
+              // 有母項的子列縮排、不顯示類別圖示；沒有母項的平鋪列（巡檢、交辦、緊急）顯示類別圖示
+              const flat = !r.parent_name
+              const label = <>{r.child_no && <Text type="secondary" style={{ fontSize: 12 }}>{r.child_no} </Text>}{r.child_name}</>
+              const full = `${r.child_no} ${r.child_name}`.trim()
+              return (
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 4, paddingLeft: flat ? 0 : 24, fontSize: 12, lineHeight: '16px' }}>
+                  {flat && CATEGORY_ICON[r.category] && (
+                    <Tooltip title={`${r.category}｜${r.module}`}>
+                      <span style={{ color: CATEGORY_COLOR[r.category as keyof typeof CATEGORY_COLOR], fontSize: 14, flexShrink: 0, paddingTop: 1 }}>
+                        {CATEGORY_ICON[r.category]}
+                      </span>
+                    </Tooltip>
+                  )}
+                  <Tooltip title={full}>
+                    <div style={{ flex: 1, minWidth: 0, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as const, overflow: 'hidden' }}>
+                      {r.ragic_url ? <a href={r.ragic_url} target="_blank" rel="noreferrer">{label}</a> : label}
+                      {r.unscheduled && <Tag color="default" style={{ marginInlineStart: 4, fontSize: 10, paddingInline: 3 }}>未排定日期</Tag>}
+                      {r.unscheduled && r.planned_only && r.planned_only.length > 0 && (
+                        <div><Text type="secondary" style={{ fontSize: 11 }}>排：{r.planned_only.join('、')}</Text></div>
+                      )}
+                    </div>
+                  </Tooltip>
+                </div>
+              )
+            }
+            // 項目（父列）：點列收合／展開；名稱預設 2 行，點名稱展開全文
             const isOpen = !kw && !collapsed.has(r.key)
             const full = nameOpen.has(r.key)
             return (
@@ -531,20 +557,6 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
               </span>
             )
           } },
-        { title: '子項', key: 'child', fixed: 'left' as const, width: 220,
-          render: (_: unknown, r: TRow) => {
-            if (r.isGroup) return null
-            const label = <>{r.child_no && <Text type="secondary" style={{ fontSize: 12 }}>{r.child_no} </Text>}{r.child_name}</>
-            return (
-              <div style={{ fontSize: 12, lineHeight: '16px' }}>
-                {r.ragic_url ? <a href={r.ragic_url} target="_blank" rel="noreferrer">{label}</a> : label}
-                {r.unscheduled && <Tag color="default" style={{ marginInlineStart: 4, fontSize: 10, paddingInline: 3 }}>未排定日期</Tag>}
-                {r.unscheduled && r.planned_only && r.planned_only.length > 0 && (
-                  <div><Text type="secondary" style={{ fontSize: 11 }}>排：{r.planned_only.join('、')}</Text></div>
-                )}
-              </div>
-            )
-          } },
       ],
     },
     ...days.map(d => ({
@@ -563,7 +575,7 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
   ], [days, month, dayStaff, collapsed, kw, groupKeys, nameOpen, allCollapsed])
 
   const rosterWidth = 150 + days.length * DAY_W_ROSTER + 88 + 90 + 88 + 96 + 90
-  const itemWidth = 492 + days.length * DAY_W_ITEM   // 模組欄已隱藏：left 三欄 52+220+220
+  const itemWidth = 372 + days.length * DAY_W_ITEM   // 模組欄與子項欄已隱藏／併入項目：left 兩欄 52+320
   const tableY = isFs ? 'calc(100vh - 360px)' : 640
 
   const pickCell = pick ? pick.row.cells[String(pick.day)] : undefined
