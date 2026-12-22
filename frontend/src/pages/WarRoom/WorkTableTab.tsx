@@ -107,11 +107,25 @@ function selectedCardNames(selected: string[], groups: WtGroup[]): string[] {
   return names
 }
 
-/** 子項標題的篩選說明：（每日巡檢｜已篩選：商場 + 全棟）；卡片名稱＋篩選到的場域；沒有對應卡片時只顯示「已篩選：場域」 */
+/** 場域顯示順序 */
+const VENUE_ORDER = ['商場', '全棟', '飯店']
+
+/** 子項標題的篩選說明：（每日巡檢｜已篩選：商場 + 全棟）。
+ *  卡名：選中的組合剛好等於某些卡 → 卡名；否則（用模組下拉篩選）→ 模組名稱；場域：所選模組的聯集，依 VENUE_ORDER。沒有篩選時不顯示。 */
 function filterTitle(selected: string[], groups: WtGroup[]): string {
+  if (!selected.length) return ''
+  const chosen = groups.filter(g => selected.includes(g.key))
   const cards = [...new Set(selectedCardNames(selected, groups))]
-  const venues = [...new Set(groups.filter(g => selected.includes(g.key)).map(g => g.venue).filter(Boolean))].join(' + ')
-  return `（${cards.length ? cards.join('、') + '｜' : ''}已篩選：${venues}）`
+  const cardKeys = new Set<string>()
+  for (const c of SUMMARY_CELLS) {
+    const present = c.keys.map(k => groups.find(g => g.key === k)).filter((g): g is WtGroup => !!g)
+    if (present.length && present.every(g => selected.includes(g.key))) present.forEach(g => cardKeys.add(g.key))
+  }
+  const exact = cards.length > 0 && cardKeys.size === selected.length
+  const names = exact ? cards : [...new Set(chosen.map(g => g.label))]
+  const venues = VENUE_ORDER.filter(v => chosen.some(g => g.venue === v))
+    .concat([...new Set(chosen.map(g => g.venue))].filter(v => v && !VENUE_ORDER.includes(v)))
+  return `（${names.join('、')}｜已篩選：${venues.join(' + ')}）`
 }
 
 /** 沒有資料的版面位置：淡灰虛線框（保持上下對齊，不補位） */
