@@ -43,7 +43,29 @@ const VENUE_TAG: Record<string, string> = { 飯: 'blue', 商: 'orange' }
 const DAY_W_ROSTER = 46
 const DAY_W_ITEM = 96
 
-type VenueFilter = '全部' | '飯店' | '商場'
+type VenueFilter = '全部' | '飯店' | '商場' | '全棟'
+
+/** 模組小計卡合併設定：同一張卡、數字相加；點卡＝篩選 keys 內全部模組（前端層合併，後端 groups 不合併） */
+const CARD_MERGE: { keys: string[]; label: string }[] = [
+  { keys: ['mall_pm', 'full_bldg_pm'], label: '商場週期保養＋全棟例行維護' },
+]
+
+/** 把多個模組小計加總成一張（完成率＝合計已完成÷合計工項） */
+function mergeGroups(gs: WtGroup[], label: string): WtGroup {
+  const sum = (f: (g: WtGroup) => number) => gs.reduce((a, g) => a + f(g), 0)
+  const items = sum(g => g.items)
+  const done = sum(g => g.done)
+  const withPlan = gs.filter(g => g.planned !== null)
+  return {
+    key: gs.map(g => g.key).join('+'), venue: '', label, category: gs[0].category, unit: gs[0].unit,
+    rows: sum(g => g.rows), items, done, open: sum(g => g.open), overdue: sum(g => g.overdue),
+    planned: withPlan.length ? withPlan.reduce((a, g) => a + (g.planned ?? 0), 0) : null,
+    mismatch: withPlan.reduce((a, g) => a + (g.mismatch ?? 0), 0),
+    unscheduled: sum(g => g.unscheduled),
+    rate: items ? Math.round(done / items * 1000) / 10 : 0,
+    work_min: sum(g => g.work_min),
+  }
+}
 
 /** 工作日誌五大類圖示（「模組」欄前，顏色同工作日誌 CATEGORY_COLOR） */
 const CATEGORY_ICON: Record<string, React.ReactNode> = {
@@ -62,7 +84,7 @@ const twoLine = (a: string, b?: string) => (
 )
 
 /** 模組整月小計卡（口徑參考 mall/overview 工作類別卡）；點卡片＝只看該模組；Ctrl/Shift＋點＝多選 */
-function GroupSummaryCard({ g, active, onClick }: { g: WtGroup; active: boolean; onClick?: (e: React.MouseEvent) => void }) {
+function GroupSummaryCard({ g, venues, active, onClick }: { g: WtGroup; venues?: string[]; active: boolean; onClick?: (e: React.MouseEvent) => void }) {
   const color = CATEGORY_COLOR[g.category as keyof typeof CATEGORY_COLOR] ?? '#1B3A5C'
   const rateColor = g.rate >= 80 ? '#10b981' : g.rate >= 50 ? '#f59e0b' : '#ef4444'
   // 未選中一律灰色外框，只保留上方 3px 類別色條；選中才用類別色整圈框＋淡色外框陰影
@@ -77,7 +99,9 @@ function GroupSummaryCard({ g, active, onClick }: { g: WtGroup; active: boolean;
          }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 4, minHeight: 22 }}>
         {g.category && <CategoryIcon category={g.category} />}
-        {g.venue && <Tag color={g.venue === '飯店' ? 'blue' : 'orange'} style={{ marginInlineEnd: 4, fontSize: 11, lineHeight: '16px', padding: '0 4px' }}>{g.venue.slice(0, 1)}</Tag>}
+        {(venues ?? [g.venue]).filter(Boolean).map(v => (
+          <Tag key={v} color={v === '飯店' ? 'blue' : v === '全棟' ? 'purple' : 'orange'} style={{ marginInlineEnd: 4, fontSize: 11, lineHeight: '16px', padding: '0 4px' }}>{v.slice(0, 1)}</Tag>
+        ))}
         <Text strong ellipsis style={{ fontSize: 13 }}>{g.label}</Text>
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
@@ -191,11 +215,13 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
   const itemsRef = useRef<HTMLDivElement>(null)
 
   // 點模組小計卡：一般點擊只看該模組（再點同一張取消）；Ctrl/Shift＋點＝多選切換；點後捲到下方子項表
-  const pickGroup = (key: string, e: React.MouseEvent) => {
+  // keys 為一張卡包含的模組（合併卡為多個）；選中＝全部 keys 都在 groups 內
+  const pickGroup = (keys: string[], e: React.MouseEvent) => {
+    const all = keys.every(k => groups.includes(k))
     if (e.ctrlKey || e.metaKey || e.shiftKey) {
-      setGroups(groups.includes(key) ? groups.filter(k => k !== key) : [...groups, key])
+      setGroups(all ? groups.filter(k => !keys.includes(k)) : [...new Set([...groups, ...keys])])
     } else {
-      setGroups(groups.length === 1 && groups[0] === key ? [] : [key])
+      setGroups(all && groups.length === keys.length ? [] : keys)
     }
     itemsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
@@ -284,6 +310,27 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
   // 模組小計：依場域篩選，只列本月有工作的模組；第一張為合計
   const summaryGroups = useMemo(() => (data?.groups ?? []).filter(g =>
     g.items > 0 && (venue === '全部' || g.venue === venue)), [data, venue])
+  // 小計卡：依 CARD_MERGE 把指定模組合併成一張（只在兩者都在目前場域篩選內時合併）
+  const summaryCards = useMemo(() => {
+    const byKey = new Map(summaryGroups.map(g => [g.key, g] as const))
+    const used = new Set<string>()
+    const out: { keys: string[]; g: WtGroup; venues: string[] }[] = []
+    for (const g of summaryGroups) {
+      if (used.has(g.key)) continue
+      const m = CARD_MERGE.find(c => c.keys.includes(g.key))
+      const present = m ? m.keys.filter(k => byKey.has(k)) : []
+      if (m && present.length > 1) {
+        present.forEach(k => used.add(k))
+        const members = present.map(k => byKey.get(k)!)
+        out.push({ keys: present, g: mergeGroups(members, m.label), venues: [...new Set(members.map(x => x.venue))] })
+      } else {
+        used.add(g.key)
+        out.push({ keys: [g.key], g, venues: [g.venue] })
+      }
+    }
+    return out
+  }, [summaryGroups])
+
   const summaryTotal = useMemo<WtGroup>(() => {
     const sum = (f: (g: WtGroup) => number) => summaryGroups.reduce((a, g) => a + f(g), 0)
     const items = sum(g => g.items)
@@ -333,47 +380,89 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
       render: (v: number) => fmt(v) },
   ], [days])
 
+  // 本日排班人員：每天班表中 working 班別的人（依場域篩選；同一人同日只列一次）
+  const dayStaff = useMemo(() => {
+    const m: Record<number, { name: string; tip: string }[]> = {}
+    for (const p of data?.roster ?? []) {
+      for (const [dk, cell] of Object.entries(p.cells)) {
+        for (const s of cell.shifts) {
+          if (!s.working || (venueFlag && s.venue !== venueFlag)) continue
+          const d = Number(dk)
+          const list = m[d] ?? (m[d] = [])
+          if (list.some(x => x.name === p.name)) continue
+          list.push({ name: p.name, tip: `${p.name}　${s.venue}${s.code}${s.start ? `　${s.start}-${s.end}` : ''}` })
+        }
+      }
+    }
+    return m
+  }, [data, venueFlag])
+
+  const dayStaffTitle = (day: number) => {
+    const list = dayStaff[day] ?? []
+    return (
+      <Tooltip title={list.length ? <span style={{ whiteSpace: 'pre-line' }}>{list.map(x => x.tip).join('\n')}</span> : '本日無排班'}>
+        <div style={{ fontSize: 10, lineHeight: '13px', color: '#374151', textAlign: 'center', maxHeight: 84, overflow: 'hidden', wordBreak: 'break-all' }}>
+          <div style={{ color: '#1B3A5C', fontWeight: 600 }}>{list.length} 人</div>
+          {list.length ? list.map(x => x.name).join('、') : '—'}
+        </div>
+      </Tooltip>
+    )
+  }
+
+  // 模組欄已隱藏：類別圖示移到母項欄前，Tooltip 顯示「類別｜模組名稱」
   const itemColumns = useMemo(() => [
-    { title: '場域', dataIndex: 'venue', key: 'venue', fixed: 'left' as const, width: 52 },
-    { title: '模組', dataIndex: 'module', key: 'module', fixed: 'left' as const, width: 130,
-      render: (v: string, r: WtRow) => (
-        <span style={{ display: 'inline-flex', alignItems: 'center' }}>
-          <CategoryIcon category={r.category} />
-          <Text style={{ fontSize: 12 }}>{v}</Text>
-        </span>
-      ) },
-    { title: '母項', key: 'parent', fixed: 'left' as const, width: 150,
-      render: (_: unknown, r: WtRow) => (
-        <Text style={{ fontSize: 12 }} ellipsis={{ tooltip: `${r.parent_no} ${r.parent_name}`.trim() }}>
-          {r.parent_no && <Text type="secondary" style={{ fontSize: 12 }}>{r.parent_no} </Text>}{r.parent_name}
-        </Text>
-      ) },
-    { title: '子項', key: 'child', fixed: 'left' as const, width: 220,
-      render: (_: unknown, r: WtRow) => {
-        const label = <>{r.child_no && <Text type="secondary" style={{ fontSize: 12 }}>{r.child_no} </Text>}{r.child_name}</>
-        return (
-          <div style={{ fontSize: 12, lineHeight: '16px' }}>
-            {r.ragic_url ? <a href={r.ragic_url} target="_blank" rel="noreferrer">{label}</a> : label}
-            {r.unscheduled && <Tag color="default" style={{ marginInlineStart: 4, fontSize: 10, paddingInline: 3 }}>未排定日期</Tag>}
-            {r.unscheduled && r.planned_only && r.planned_only.length > 0 && (
-              <div><Text type="secondary" style={{ fontSize: 11 }}>排：{r.planned_only.join('、')}</Text></div>
-            )}
-          </div>
-        )
-      } },
+    {
+      title: '本日排班人員',
+      key: 'left-grp',
+      children: [
+        { title: '場域', dataIndex: 'venue', key: 'venue', fixed: 'left' as const, width: 52 },
+        { title: '母項', key: 'parent', fixed: 'left' as const, width: 150,
+          render: (_: unknown, r: WtRow) => (
+            <span style={{ display: 'inline-flex', alignItems: 'center', maxWidth: '100%' }}>
+              {CATEGORY_ICON[r.category] && (
+                <Tooltip title={`${r.category}｜${r.module}`}>
+                  <span style={{ color: CATEGORY_COLOR[r.category as keyof typeof CATEGORY_COLOR], fontSize: 14, marginInlineEnd: 4, flexShrink: 0 }}>
+                    {CATEGORY_ICON[r.category]}
+                  </span>
+                </Tooltip>
+              )}
+              <Text style={{ fontSize: 12 }} ellipsis={{ tooltip: `${r.parent_no} ${r.parent_name}`.trim() }}>
+                {r.parent_no && <Text type="secondary" style={{ fontSize: 12 }}>{r.parent_no} </Text>}{r.parent_name}
+              </Text>
+            </span>
+          ) },
+        { title: '子項', key: 'child', fixed: 'left' as const, width: 220,
+          render: (_: unknown, r: WtRow) => {
+            const label = <>{r.child_no && <Text type="secondary" style={{ fontSize: 12 }}>{r.child_no} </Text>}{r.child_name}</>
+            return (
+              <div style={{ fontSize: 12, lineHeight: '16px' }}>
+                {r.ragic_url ? <a href={r.ragic_url} target="_blank" rel="noreferrer">{label}</a> : label}
+                {r.unscheduled && <Tag color="default" style={{ marginInlineStart: 4, fontSize: 10, paddingInline: 3 }}>未排定日期</Tag>}
+                {r.unscheduled && r.planned_only && r.planned_only.length > 0 && (
+                  <div><Text type="secondary" style={{ fontSize: 11 }}>排：{r.planned_only.join('、')}</Text></div>
+                )}
+              </div>
+            )
+          } },
+      ],
+    },
     ...days.map(d => ({
-      title: <div style={{ textAlign: 'center', lineHeight: '14px', color: d.is_weekend ? '#dc2626' : undefined }}>{d.day}<br /><span style={{ fontSize: 11 }}>{d.weekday}</span></div>,
-      key: `d${d.day}`, width: DAY_W_ITEM,
-      onCell: (r: WtRow) => ({
-        style: { padding: 2, background: d.is_today ? '#eff6ff' : d.is_weekend ? '#f9fafb' : undefined },
-        onClick: () => { if (r.cells[String(d.day)]) openCell(r, d.day) },
-      }),
-      render: (_: unknown, r: WtRow) => <ItemCell cell={r.cells[String(d.day)]} />,
+      title: dayStaffTitle(d.day),
+      key: `g${d.day}`,
+      children: [{
+        title: <div style={{ textAlign: 'center', lineHeight: '14px', color: d.is_weekend ? '#dc2626' : undefined }}>{d.day}<br /><span style={{ fontSize: 11 }}>{d.weekday}</span></div>,
+        key: `d${d.day}`, width: DAY_W_ITEM,
+        onCell: (r: WtRow) => ({
+          style: { padding: 2, background: d.is_today ? '#eff6ff' : d.is_weekend ? '#f9fafb' : undefined },
+          onClick: () => { if (r.cells[String(d.day)]) openCell(r, d.day) },
+        }),
+        render: (_: unknown, r: WtRow) => <ItemCell cell={r.cells[String(d.day)]} />,
+      }],
     })),
-  ], [days, month])
+  ], [days, month, dayStaff])
 
   const rosterWidth = 150 + days.length * DAY_W_ROSTER + 88 + 90 + 88 + 96 + 90
-  const itemWidth = 552 + days.length * DAY_W_ITEM
+  const itemWidth = 422 + days.length * DAY_W_ITEM   // 模組欄已隱藏：left 三欄 52+150+220
   const tableY = isFs ? 'calc(100vh - 360px)' : 640
 
   const pickCell = pick ? pick.row.cells[String(pick.day)] : undefined
@@ -404,7 +493,7 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
         <Space wrap size={12} style={{ width: '100%', justifyContent: 'space-between' }}>
           <Space wrap size={8}>
             <DatePicker picker="month" allowClear={false} value={month} onChange={v => v && setMonth(v)} />
-            <Segmented<VenueFilter> options={['全部', '飯店', '商場']} value={venue} onChange={setVenue} />
+            <Segmented<VenueFilter> options={['全部', '飯店', '商場', '全棟']} value={venue} onChange={setVenue} />
             <Select
               mode="multiple" allowClear placeholder="全部模組" style={{ width: 200 }}
               maxTagCount={0} maxTagPlaceholder={(omitted) => `已選 ${omitted.length} 個模組`}
@@ -466,9 +555,9 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
                 extra={<Text type="secondary" style={{ fontSize: 12 }}>點卡片＝只看該模組；Ctrl/Shift＋點＝多選；再點一次取消</Text>}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 8 }}>
               <GroupSummaryCard g={summaryTotal} active={!groups.length} onClick={() => setGroups([])} />
-              {summaryGroups.map(g => (
-                <GroupSummaryCard key={g.key} g={g} active={groups.includes(g.key)}
-                  onClick={e => pickGroup(g.key, e)} />
+              {summaryCards.map(c => (
+                <GroupSummaryCard key={c.g.key} g={c.g} venues={c.venues} active={c.keys.every(k => groups.includes(k))}
+                  onClick={e => pickGroup(c.keys, e)} />
               ))}
             </div>
           </Card>

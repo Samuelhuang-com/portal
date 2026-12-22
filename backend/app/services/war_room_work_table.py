@@ -87,7 +87,7 @@ UNASSIGNED = "未指定"
 # 模組分組（順序＝畫面與 Excel 的列順序；商場在前，與 Samuel 的 Excel 一致）
 GROUPS: list[dict[str, str]] = [
     {"key": "mall_pm",      "venue": "商場", "label": "商場週期保養"},
-    {"key": "full_bldg_pm", "venue": "商場", "label": "全棟例行維護"},
+    {"key": "full_bldg_pm", "venue": "全棟", "label": "全棟例行維護"},   # 場域硬性規定：全棟（2026-12-22）
     {"key": "mall_fi",      "venue": "商場", "label": "每日巡檢"},
     {"key": "full_bi",      "venue": "商場", "label": "整棟巡檢"},
     {"key": "luqun",        "venue": "商場", "label": "現場報修"},
@@ -791,6 +791,26 @@ def build_work_table_xlsx(data: dict[str, Any]) -> bytes:
         for i, v in enumerate(vals, 1):
             c = ws2.cell(row=r2, column=i, value=v)
             c.border = border
+            if i >= 4 and isinstance(v, (int, float)):
+                c.number_format = "#,##0.0" if isinstance(v, float) else "#,##0"
+        r2 += 1
+    # 合併小計列（2026-12-22）：商場週期保養＋全棟例行維護，數字為兩者相加，與網頁合併卡一致
+    mg = [summary[k] for k in ("mall_pm", "full_bldg_pm") if k in summary]
+    if len(mg) == 2:
+        m_items = sum(g["items"] for g in mg)
+        m_done = sum(g["done"] for g in mg)
+        m_plan = [g["planned"] for g in mg if g.get("planned") is not None]
+        m_mis = [g["mismatch"] for g in mg if g.get("mismatch") is not None]
+        vals = ["商場＋全棟", "商場週期保養＋全棟例行維護", mg[0].get("category", ""), m_items, mg[0].get("unit", ""),
+                m_done, sum(m_plan) if m_plan else "—", round(m_done / m_items * 100, 1) if m_items else 0,
+                sum(g["overdue"] for g in mg), sum(g["open"] for g in mg),
+                sum(m_mis) if m_mis else "—", sum(g["work_min"] for g in mg),
+                round(sum(g["work_min"] for g in mg) / 60, 1)]
+        for i, v in enumerate(vals, 1):
+            c = ws2.cell(row=r2, column=i, value=v)
+            c.border = border
+            c.font = Font(bold=True)
+            c.fill = PatternFill("solid", fgColor="EEF2FF")
             if i >= 4 and isinstance(v, (int, float)):
                 c.number_format = "#,##0.0" if isinstance(v, float) else "#,##0"
         r2 += 1
