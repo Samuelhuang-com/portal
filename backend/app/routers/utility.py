@@ -1855,6 +1855,11 @@ def calib_table(period: str = Query(...), db: Session = Depends(get_db)):
     period = _period(period)
     nodes = S.run_calc(db, period)
     v = lambda k: None if nodes.get(k) is None else nodes[k].value  # noqa: E731
+    # 數值以「電錶記錄及費用計算」（_meter_sheet_data／utility_sheet.render）為準；校正表只讀該表的格子
+    _sheets = _meter_sheet_data(db, period)["sheets"]
+    sa = _sheets[US.SHEET_A]
+    sv = lambda cell: (sa.get(cell) or {}).get("v")  # noqa: E731
+    neg = lambda x: None if x is None else -x  # noqa: E731
 
     def minus(a, b):
         return None if a is None or b is None else a - b
@@ -1898,7 +1903,7 @@ def calib_table(period: str = Query(...), db: Session = Depends(get_db)):
         ("ACB1", "商場錶 ACB1", v("usage.ACB1"), v("cal1.ACB1")),
         ("CAM", "總空調 CAM", v("usage.CAM"), v("cal1.CAM")),
         ("ACB3", "飯店錶 ACB3", v("usage.ACB3"), v("cal1.ACB3")),
-        ("sum", "加總", sum1_raw, v("cal1.sum")),
+        ("sum", "加總", sum1_raw, sv("G29")),
         ("MOF", "MOF（台電）", v("bill.mof_kwh"), None, "valueOnly"),
         ("diff", "差異（MOF－加總）", v("cal1.diff"), None, "valueOnly")], sum1_raw)
 
@@ -1908,16 +1913,16 @@ def calib_table(period: str = Query(...), db: Session = Depends(get_db)):
     resid_cal = minus(v("cal1.ACB3"), v("cal2.thai"))
     b2 = grid("飯店使用度數（第二段校正）", [
         ("ACB3", "飯店大表 ACB3", v("usage.ACB3"), v("cal1.ACB3")),
-        ("4HEPA", "4HEPA 內外場", v("usage.4HEPA"), v("usage.4HEPA")),
-        ("4HEPB", "4HEPB 外場", v("usage.4HEPB"), v("usage.4HEPB")),
-        ("4HERD", "4HERD 廚房內場", v("usage.4HERD"), v("usage.4HERD")),
-        ("4HERE", "4HERE 廚房內外場", v("usage.4HERE"), v("usage.4HERE")),
-        ("B1HELD", "B1HELD 點心房", v("usage.B1HELD"), v("usage.B1HELD")),
-        ("THAI-EXT", "泰市場另接 THAI-EXT", v("usage.THAI-EXT"), v("usage.THAI-EXT")),
-        ("4AHR", "4AHR 玖尹宴會廳", v("usage.4AHR"), v("usage.4AHR")),
-        ("4HARF", "4HARF 戶外花園", v("usage.4HARF"), v("usage.4HARF")),
-        ("M", "飯店－泰市場 使用度數", resid_raw, resid_cal),
-        ("N", "泰市場使用度數", thai_raw, v("cal2.thai")),
+        ("4HEPA", "4HEPA 內外場", v("usage.4HEPA"), sv("E37")),
+        ("4HEPB", "4HEPB 外場", v("usage.4HEPB"), sv("F37")),
+        ("4HERD", "4HERD 廚房內場", v("usage.4HERD"), sv("G37")),
+        ("4HERE", "4HERE 廚房內外場", v("usage.4HERE"), sv("H37")),
+        ("B1HELD", "B1HELD 點心房", v("usage.B1HELD"), sv("I37")),
+        ("THAI-EXT", "泰市場另接 THAI-EXT", v("usage.THAI-EXT"), sv("J37")),
+        ("4AHR", "4AHR 玖尹宴會廳", v("usage.4AHR"), sv("K37")),
+        ("4HARF", "4HARF 戶外花園", v("usage.4HARF"), sv("L37")),
+        ("M", "飯店－泰市場 使用度數", resid_raw, sv("M37")),
+        ("N", "泰市場使用度數", thai_raw, sv("N37")),
         ("sum", "加總（ACB3＋4AHR＋4HARF）", v("cal2.base"), v("cal2.base")),
         ("ACB3度數", "ACB3 度數", v("usage.ACB3"), v("cal1.ACB3"), "valueOnly"),
         ("diff", "差異", v("cal2.diff"), None, "valueOnly")],
@@ -1938,7 +1943,7 @@ def calib_table(period: str = Query(...), db: Session = Depends(get_db)):
         ("ACMP2", "飯店空調 ACMP2", acmp2_raw, acmp2_cal),
         ("T10", "泰市場 ×10%", raw10, v("cal3.ACMP2_THAI")),
         ("H90", "飯店 ×90%", raw90, v("cal3.ACMP2_HOTEL")),
-        ("sum", "加總", sum3_raw, v("cal3.sum")),
+        ("sum", "加總", sum3_raw, sv("J44")),
         ("CAM", "CAM 度數", v("usage.CAM"), v("cal1.CAM"), "valueOnly"),
         ("diff", "差異（CAM－加總）", v("cal3.diff"), None, "valueOnly")], sum3_raw)
 
@@ -1954,17 +1959,17 @@ def calib_table(period: str = Query(...), db: Session = Depends(get_db)):
         ("ACMP1", "ACMP1", v("usage.ACMP1"), v("cal3.ACMP1"), "valueOnly"),
         ("01L01", "01L01", v("usage.01L01"), v("cal3.01L01"), "valueOnly"),
         ("03L01", "03L01", v("usage.03L01"), v("cal3.03L01"), "valueOnly"),
-        ("thai", "泰市場使用度數", thai_raw, v("cal2.thai"), "valueOnly"),
+        ("thai", "泰市場使用度數", thai_raw, sv("I49"), "valueOnly"),
         ("T10", "泰市場空調 ACMP2×10%", raw10, v("cal3.ACMP2_THAI"), "valueOnly"),
-        ("sum", "商場總度數", mall_raw, v("f3.mall"), "valueOnly"),
+        ("sum", "商場總度數", mall_raw, sv("K49"), "valueOnly"),
         ("op1", "+", None, None, "valueOnly"),
         ("ACB3_h", "ACB3 度數", v("usage.ACB3"), v("cal1.ACB3"), "valueOnly"),
         ("pub_h", "公共用電（飯店 65%）", pub65, pub65, "valueOnly"),
-        ("thai_h", "泰市場度數扣除", None if thai_raw is None else -thai_raw, None if v("cal2.thai") is None else -v("cal2.thai"), "valueOnly"),
+        ("thai_h", "泰市場度數扣除", None if thai_raw is None else -thai_raw, neg(sv("O49")), "valueOnly"),
         ("H90", "飯店空調 ACMP2×90%", raw90, v("cal3.ACMP2_HOTEL"), "valueOnly"),
-        ("sum_h", "飯店總度數", hotel_raw, v("f3.hotel"), "valueOnly"),
+        ("sum_h", "飯店總度數", hotel_raw, sv("Q49"), "valueOnly"),
         ("op2", "=", None, None, "valueOnly"),
-        ("bill", "電費單度數", None, v("bill.kwh"), "valueOnly")], None)
+        ("bill", "電費單度數", None, sv("S49"), "valueOnly")], None)
 
     return {"period": period, "screens": [
         {"title": "① 全棟電錶＋全棟水錶", "sections": [elec, water]},
