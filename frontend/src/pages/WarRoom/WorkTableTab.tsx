@@ -719,7 +719,7 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
         {summaryGroups.length > 0 && (
           <Card size="small" style={{ marginBottom: 12 }}
                 title={`模組小計（${month.format('YYYY 年 M 月')}整月）`}
-                extra={<Text type="secondary" style={{ fontSize: 12 }}>點卡片＝只看該模組；Ctrl/Shift＋點＝多選；再點一次取消</Text>}>
+                extra={<Text type="secondary" style={{ fontSize: 12 }}>點卡片＝只看該模組；Ctrl＋點＝多選；再點一次取消</Text>}>
             {/* 4 欄 × 2 列；row 1 商場＋全棟、row 2 飯店；場域篩選時只顯示對應列 */}
             {(() => {
               const byKey = new Map(summaryGroups.map(g => [g.key, g] as const))
