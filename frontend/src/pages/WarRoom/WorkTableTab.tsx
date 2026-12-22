@@ -297,11 +297,11 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
   const [cellLoading, setCellLoading] = useState(false)
   const itemsRef = useRef<HTMLDivElement>(null)
 
-  // 點模組小計卡：一般點擊只看該模組（再點同一張取消）；Ctrl/Shift＋點＝多選切換；點後不捲動，維持原位置
+  // 點模組小計卡：一般點擊只看該模組（再點同一張取消）；Ctrl（Mac 為 Cmd）＋點＝多選切換；點後不捲動，維持原位置
   // keys 為一張卡包含的模組（合併卡為多個）；選中＝全部 keys 都在 groups 內
   const pickGroup = (keys: string[], e: React.MouseEvent) => {
     const all = keys.every(k => groups.includes(k))
-    if (e.ctrlKey || e.metaKey || e.shiftKey) {
+    if (e.ctrlKey || e.metaKey) {
       setGroups(all ? groups.filter(k => !keys.includes(k)) : [...new Set([...groups, ...keys])])
     } else {
       setGroups(all && groups.length === keys.length ? [] : keys)
