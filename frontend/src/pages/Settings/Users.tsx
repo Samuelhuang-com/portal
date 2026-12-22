@@ -5,7 +5,7 @@ import {
 } from 'antd';
 import {
   PlusOutlined, EditOutlined, DeleteOutlined, SearchOutlined, ReloadOutlined,
-  KeyOutlined,
+  KeyOutlined, FileSearchOutlined,
 } from '@ant-design/icons';
 import { usersApi, type CreateUserPayload, type UpdateUserPayload } from '../../api/users';
 import { tenantsApi } from '../../api/tenants';
@@ -14,6 +14,7 @@ import type { User, Tenant } from '../../types';
 import { ROLE_LABELS } from '../../types';
 import { useAuthStore } from '../../stores/authStore';
 import { fetchRoles, type RoleData } from '@/api/roles';
+import UserDiagnosisDrawer from './UserDiagnosisDrawer';
 
 const { Title, Text } = Typography;
 
@@ -54,6 +55,8 @@ const UserManagement: React.FC = () => {
   // ── 管理員直接設定密碼 Modal（不經 OTP，2026-11-10）──────────────────────
   const [pwdTarget,     setPwdTarget]     = useState<User | null>(null);
   const [pwdSubmitting, setPwdSubmitting] = useState(false);
+  // 權限診斷（唯讀，僅系統管理員）
+  const [diagUserId, setDiagUserId] = useState<string | null>(null);
   const [pwdForm]                         = Form.useForm();
 
   const fetchUsers = useCallback(async () => {
@@ -295,6 +298,11 @@ const UserManagement: React.FC = () => {
         </Tooltip>
       ) : (
         <Space>
+          {isSuperAdmin && (
+            <Tooltip title="權限診斷">
+              <Button type="text" size="small" icon={<FileSearchOutlined />} onClick={() => setDiagUserId(u.id)} />
+            </Tooltip>
+          )}
           <Tooltip title="編輯">
             <Button type="text" size="small" icon={<EditOutlined />} onClick={() => openEdit(u)} />
           </Tooltip>
@@ -368,6 +376,8 @@ const UserManagement: React.FC = () => {
           size="middle"
         />
       </Card>
+
+      <UserDiagnosisDrawer userId={diagUserId} onClose={() => setDiagUserId(null)} />
 
       {/* Create / Edit Modal */}
       <Modal

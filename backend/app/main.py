@@ -106,6 +106,7 @@ from app.routers import (
     security_patrol,
     security_dashboard,
     tenants,
+    user_diagnosis,
     users,
     work_category_analysis,
     mall_overview,
@@ -2081,6 +2082,7 @@ API_PREFIX = "/api/v1"
 from app.routers import weather  # noqa: E402
 app.include_router(auth.router, prefix=f"{API_PREFIX}/auth", tags=["認證"])
 app.include_router(users.router, prefix=f"{API_PREFIX}/users", tags=["使用者"])
+app.include_router(user_diagnosis.router, prefix=f"{API_PREFIX}/user-diagnosis", tags=["使用者"])
 app.include_router(tenants.router, prefix=f"{API_PREFIX}/tenants", tags=["據點"])
 app.include_router(ragic.router, prefix=f"{API_PREFIX}/ragic", tags=["Ragic"])
 # 2026-07-22 新增：公開版本資訊端點，供正式區/測試區比對 git commit（唯一無需登入的端點，見 version.py 檔頭說明）
