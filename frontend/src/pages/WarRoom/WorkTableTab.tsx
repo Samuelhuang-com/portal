@@ -296,7 +296,7 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
   const [cellLoading, setCellLoading] = useState(false)
   const itemsRef = useRef<HTMLDivElement>(null)
 
-  // 點模組小計卡：一般點擊只看該模組（再點同一張取消）；Ctrl/Shift＋點＝多選切換；點後捲到下方子項表
+  // 點模組小計卡：一般點擊只看該模組（再點同一張取消）；Ctrl/Shift＋點＝多選切換；點後不捲動，維持原位置
   // keys 為一張卡包含的模組（合併卡為多個）；選中＝全部 keys 都在 groups 內
   const pickGroup = (keys: string[], e: React.MouseEvent) => {
     const all = keys.every(k => groups.includes(k))
@@ -305,7 +305,6 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
     } else {
       setGroups(all && groups.length === keys.length ? [] : keys)
     }
-    itemsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
   // 本 TAB 全螢幕（Drawer／彈出層掛在全螢幕元素內才看得到）
@@ -470,29 +469,60 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
   ], [days])
 
   // 本日排班人員：每天班表中 working 班別的人（依場域篩選；同一人同日只列一次）
-  const dayStaff = useMemo(() => {
-    const m: Record<number, { name: string; tip: string }[]> = {}
+  // 本日排班人員：依班別所屬班表（shift.venue：飯／商）分開計算，不看人員的 venues 清單
+  type StaffFlag = '飯' | '商'
+  const staffByFlag = useMemo(() => {
+    const m: Record<StaffFlag, Record<number, { name: string; tip: string }[]>> = { 飯: {}, 商: {} }
     for (const p of data?.roster ?? []) {
       for (const [dk, cell] of Object.entries(p.cells)) {
         for (const s of cell.shifts) {
-          if (!s.working || (venueFlag && s.venue !== venueFlag)) continue
+          if (!s.working) continue
+          if (s.venue !== '飯' && s.venue !== '商') continue
+          const f = s.venue as StaffFlag
           const d = Number(dk)
-          const list = m[d] ?? (m[d] = [])
+          const list = m[f][d] ?? (m[f][d] = [])
           if (list.some(x => x.name === p.name)) continue
           list.push({ name: p.name, tip: `${p.name}　${s.venue}${s.code}${s.start ? `　${s.start}-${s.end}` : ''}` })
         }
       }
     }
     return m
-  }, [data, venueFlag])
+  }, [data])
+
+  // 要顯示哪些班表：場域選飯店／商場→該班表；全部＋有選卡→依所選模組的場域；全部＋沒選卡→兩段
+  const staffFlags = useMemo<StaffFlag[]>(() => {
+    if (venue === '飯店') return ['飯']
+    if (venue === '商場') return ['商']
+    if (groups.length) {
+      const vs = (data?.groups ?? []).filter(g => groups.includes(g.key)).map(g => g.venue)
+      const f: StaffFlag[] = []
+      if (vs.includes('飯店')) f.push('飯')
+      if (vs.some(v => v !== '飯店')) f.push('商')
+      return f.length ? f : ['飯', '商']
+    }
+    return ['飯', '商']
+  }, [venue, groups, data])
 
   const dayStaffTitle = (day: number) => {
-    const list = dayStaff[day] ?? []
+    const split = staffFlags.length > 1
+    const tipText = staffFlags
+      .map(f => (staffByFlag[f][day] ?? []).map(x => (split ? `[${f}] ` : '') + x.tip).join('\n'))
+      .filter(Boolean).join('\n')
     return (
-      <Tooltip title={list.length ? <span style={{ whiteSpace: 'pre-line' }}>{list.map(x => x.tip).join('\n')}</span> : '本日無排班'}>
+      <Tooltip title={tipText ? <span style={{ whiteSpace: 'pre-line' }}>{tipText}</span> : '本日無排班'}>
         <div style={{ fontSize: 10, lineHeight: '13px', color: '#374151', textAlign: 'center', maxHeight: 84, overflow: 'hidden', wordBreak: 'break-all' }}>
-          <div style={{ color: '#1B3A5C', fontWeight: 600 }}>{list.length} 人</div>
-          {list.length ? list.map(x => x.name).join('、') : '—'}
+          {staffFlags.map(f => {
+            const list = staffByFlag[f][day] ?? []
+            return (
+              <div key={f} style={{ marginBottom: split ? 2 : 0 }}>
+                <div style={{ color: '#1B3A5C', fontWeight: 600 }}>
+                  {split && <Tag color={f === '飯' ? 'blue' : 'orange'} style={{ marginInlineEnd: 3, fontSize: 10, lineHeight: '14px', padding: '0 3px' }}>{f}</Tag>}
+                  {list.length} 人
+                </div>
+                {list.length ? list.map(x => x.name).join('、') : '—'}
+              </div>
+            )
+          })}
         </div>
       </Tooltip>
     )
@@ -595,7 +625,7 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
         render: (_: unknown, r: TRow) => (r.isGroup ? <GroupDayCell agg={r.aggByDay?.[String(d.day)]} /> : <ItemCell cell={r.cells[String(d.day)]} />),
       }],
     })),
-  ], [days, month, dayStaff, expanded, kw, groupKeys, nameOpen, allExpanded])
+  ], [days, month, staffByFlag, staffFlags, expanded, kw, groupKeys, nameOpen, allExpanded])
 
   const rosterWidth = 150 + days.length * DAY_W_ROSTER + 88 + 90 + 88 + 96 + 90
   const itemWidth = 372 + days.length * DAY_W_ITEM   // 模組欄與子項欄已隱藏／併入項目：left 兩欄 52+320
