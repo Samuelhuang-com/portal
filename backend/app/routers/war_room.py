@@ -57,7 +57,7 @@ from app.models.luqun_repair import LuqunRepairCase
 from app.models.floor_map import FloorMapPoint
 from app.models.ihg_room_maintenance import IHGRoomMaintenanceMaster, IHGRoomMaintenanceDetail
 from app.routers.ihg_room_maintenance import CANONICAL_ROOM_SET, _calc_record_status
-from app.routers.work_journal import _ragic_url, _SOURCE_PATH, _build_daily
+from app.routers.work_journal import _QueryCacheSession, _ragic_url, _SOURCE_PATH, _build_daily
 from app.routers.work_journal_path import get_staff_path_day
 from app.services import dazhi_repair_service as dazhi_svc
 from app.services import luqun_repair_service as luqun_svc
@@ -368,9 +368,10 @@ def get_person_journal(
     days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
     persons: dict[str, dict[str, Any]] = {}
     with_data: set[str] = set()
+    cdb = _QueryCacheSession(db)   # 區間內各表只查一次
     for d in days:
         key = d.isoformat()
-        daily = _build_daily(db, d.year, d.month, d.day, person_scope="named", venue="all")
+        daily = _build_daily(cdb, d.year, d.month, d.day, person_scope="named", venue="all")
         for pd in daily["persons"]:
             name = pd["person"]
             if name == "未指定":
@@ -503,11 +504,12 @@ def _wo_compute(db: Session, y: int, m: int, today: _date) -> dict[str, Any]:
     last = _date(y, m, calendar.monthrange(y, m)[1])
     per_person: dict[str, dict[str, Any]] = {}
     items: dict[tuple, dict[str, Any]] = {}
+    cdb = _QueryCacheSession(db)   # 整月掃描、近 7 日、未來 7 日共用：各表只查一次
 
     # 1) 整月一次掃描：工時、人員、項目（完成狀況）
     d = first
     while d <= last:
-        daily = _build_daily(db, d.year, d.month, d.day, person_scope="all", venue="all")
+        daily = _build_daily(cdb, d.year, d.month, d.day, person_scope="all", venue="all")
         _wo_day_items(daily, d, items, per_person, today)
         d += timedelta(days=1)
 
@@ -545,7 +547,7 @@ def _wo_compute(db: Session, y: int, m: int, today: _date) -> dict[str, Any]:
                   "logged": sum(r["logged"] for r in rings)})
 
     # 3) 近 7 日趨勢
-    trend = _wo_trend(db, y, m, today, month_items)
+    trend = _wo_trend(cdb, y, m, today, month_items)
 
     # 4) 最近完成（依日期倒序）
     completed = [it for it in month_items if it["status"] == "已完成" and it["date"] <= today_s]
@@ -556,7 +558,7 @@ def _wo_compute(db: Session, y: int, m: int, today: _date) -> dict[str, Any]:
     window_items: dict[tuple, dict[str, Any]] = {}
     for i in range(WO_WINDOW_DAYS + 1):
         wd = today + timedelta(days=i)
-        daily = _build_daily(db, wd.year, wd.month, wd.day, person_scope="all", venue="all")
+        daily = _build_daily(cdb, wd.year, wd.month, wd.day, person_scope="all", venue="all")
         _wo_day_items(daily, wd, window_items, None, today)
     window_open = [it for it in window_items.values()
                    if it["source"] in WO_PM_SOURCES and it["status"] == "未完成"]

@@ -5,6 +5,7 @@
  * ⚠️ 路徑是「依時間串起工作日誌的工作地點」推定而來，不是定位軌跡。
  */
 import apiClient from '@/api/client'
+import { getWithRetry } from '@/api/retry'
 import type { JournalRow, JournalVenue } from '@/api/workJournal'
 
 export type PathConfidence = 'room' | 'point' | 'floor' | 'multi' | 'unknown'
@@ -127,7 +128,7 @@ export interface HotelFloorPlan {
 /** 目前帳號能否看人員動線（白名單在後端 .env STAFF_PATH_ALLOWED_EMAILS；系統管理員也受限） */
 export async function fetchStaffPathAccess(): Promise<boolean> {
   try {
-    const res = await apiClient.get<{ allowed: boolean }>('/work-journal/path/access')
+    const res = await getWithRetry<{ allowed: boolean }>('/work-journal/path/access')
     return !!res.data?.allowed
   } catch {
     return false

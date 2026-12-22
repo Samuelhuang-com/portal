@@ -92,10 +92,10 @@ export default function MobileLayout() {
       })
     }).catch(() => {
       // /me 失敗時也必須把 permissions 從 undefined 改成 []，
-      // 否則 PermissionGuard 會永遠等下去（同桌面版的處理）。
+      // 否則 PermissionGuard 會永遠等下去（同桌面版的處理；system_admin 例外）。
       const current = useAuthStore.getState().user
-      if (current && current.permissions === undefined) {
-        setUser({ ...current, permissions: [] })
+      if (current && current.permissions === undefined && !current.roles?.includes('system_admin')) {
+        setUser({ ...current, permissions: [], permissions_failed: true })
       }
     })
   // eslint-disable-next-line react-hooks/exhaustive-deps

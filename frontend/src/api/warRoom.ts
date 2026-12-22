@@ -2,6 +2,7 @@
  * 戰情 KPI API 封裝 — 對應後端 /api/v1/war-room/*（routers/war_room.py）
  */
 import apiClient from '@/api/client'
+import { getWithRetry } from '@/api/retry'
 import type { JournalRow } from '@/api/workJournal'
 import type { HotelFloorPlan } from '@/api/staffPath'
 
@@ -132,7 +133,7 @@ export interface WrRoomDetail {
 
 export async function fetchWarRoomAccess(): Promise<boolean> {
   try {
-    const res = await apiClient.get<{ allowed: boolean }>('/war-room/access')
+    const res = await getWithRetry<{ allowed: boolean }>('/war-room/access')
     return !!res.data?.allowed
   } catch {
     return false

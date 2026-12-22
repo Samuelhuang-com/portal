@@ -483,14 +483,15 @@ def compute_work_table(db: Session, y: int, m: int, today: _date) -> dict[str, A
     skipped: dict[str, int] = {}
     for g in ("mall_pm", "full_bldg_pm", "hotel_pm"):
         rows += _pm_rows(db, g, y, m, today, skipped)
-    rows += _journal_rows(db, y, m)
+    cdb = wj._QueryCacheSession(db)   # 整月逐日掃描共用：各表只查一次
+    rows += _journal_rows(cdb, y, m)
     rows.sort(key=lambda r: (_GROUP_ORDER[r["group"]], r.pop("_sort", ())))
 
     # 每人每天的工時（分鐘）：取工作日誌（_build_daily）各列 work_min 加總，只計具名人員
     daily_min: dict[tuple[str, int], int] = defaultdict(int)
     group_min: dict[str, int] = defaultdict(int)   # 各模組整月工時（同一份工作日誌）
     for d in range(1, ndays + 1):
-        for pdata in wj._build_daily(db, y, m, d, person_scope="named")["persons"]:
+        for pdata in wj._build_daily(cdb, y, m, d, person_scope="named")["persons"]:
             for r in pdata["rows"]:
                 mins = r.get("work_min") or 0
                 daily_min[(pdata["person"], d)] += mins
@@ -848,11 +849,12 @@ def _pm_fallback_row(db: Session, source: str, ragic_id: str) -> Optional[dict[s
 
 def cell_journal_rows(db: Session, source: str, day: _date, ids: list[str]) -> list[dict[str, Any]]:
     fetch = _CELL_FETCHERS[source]
+    cdb = wj._QueryCacheSession(db)   # 可能要掃整個月，各表只查一次
     want = [i for i in ids if i]
     found: dict[str, dict[str, Any]] = {}
 
     def scan(d: int) -> None:
-        for r in fetch(db, day.year, day.month, d):
+        for r in fetch(cdb, day.year, day.month, d):
             rid = r.get("ragic_id") or ""
             if rid in want and rid not in found:
                 found[rid] = r

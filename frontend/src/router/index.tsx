@@ -427,6 +427,16 @@ function PermissionGuard({
     return null  // MainLayout 的 Skeleton 佔位，等 /me 回應後再判斷
   }
 
+  // /me 逾時或斷線：不是沒有權限，提示重新整理
+  if (user?.permissions_failed) {
+    return (
+      <div style={{ textAlign: 'center', paddingTop: '25vh', color: '#64748b' }}>
+        <div style={{ fontSize: 18, fontWeight: 600, color: '#1B3A5C', marginBottom: 8 }}>權限資料載入失敗</div>
+        <div>伺服器忙碌或連線中斷，請稍候再重新整理頁面。</div>
+      </div>
+    )
+  }
+
   if (!(anyOf && anyOf.length ? anyOf.some((k) => hasPermission(k)) : hasPermission(permissionKey))) {
     return (
       <div

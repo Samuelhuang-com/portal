@@ -13,6 +13,8 @@ export interface AuthUser {
   roles: string[]
   // 使用者所有 permission_key 清單；system_admin 為 ["*"]（萬用符）
   permissions?: string[]
+  // /me 重試後仍失敗（逾時、斷線）：permissions 是空的，但不代表沒有權限
+  permissions_failed?: boolean
   is_active?: boolean
   must_change_password?: boolean
 }

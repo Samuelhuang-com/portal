@@ -1060,9 +1060,10 @@ export default function MainLayout() {
         // 重要：/me 失敗時也必須把 permissions 從 undefined 改為 []，
         // 否則 PermissionGuard 的 `permissions === undefined` 判斷永遠為 true，
         // 頁面會永久空白（不顯示 403，也不顯示內容）。
+        // system_admin 例外：身分已在 JWT 的 roles，維持 undefined 即可照常使用；清成 [] 反而會被擋。
         const currentUser = useAuthStore.getState().user
-        if (currentUser && currentUser.permissions === undefined) {
-          setUser({ ...currentUser, permissions: [] })
+        if (currentUser && currentUser.permissions === undefined && !currentUser.roles?.includes('system_admin')) {
+          setUser({ ...currentUser, permissions: [], permissions_failed: true })
         }
       })
     }

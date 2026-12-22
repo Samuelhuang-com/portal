@@ -1,4 +1,5 @@
 import client from './client';
+import { getWithRetry } from './retry';
 import type { User } from '../types';
 
 export interface LoginResponse {
@@ -12,7 +13,7 @@ export const authApi = {
   login: (identifier: string, password: string) =>
     client.post<LoginResponse>('/auth/login', { identifier, password }),
   me: () =>
-    client.get<User>('/auth/me'),
+    getWithRetry<User>('/auth/me'),
   logout: () =>
     client.post('/auth/logout'),
   /** 一般改密碼（需舊密碼） */

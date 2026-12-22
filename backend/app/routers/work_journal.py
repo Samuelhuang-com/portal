@@ -18,7 +18,9 @@ Prefix: /api/v1/work-journal
 
 import io
 import re
+import time
 import calendar
+import threading
 from datetime import date as _date, timedelta, datetime
 from collections import defaultdict
 from typing import Optional
@@ -492,6 +494,89 @@ def _make_row(
     }
 
 
+# ── 多日查詢加速 helper（2026-12-22）─────────────────────────────────────────
+# 整月／區間端點會逐日呼叫 _build_daily。傳入 _QueryCacheSession 時，下列 helper
+# 只在第一天查資料庫並依日期分好，其餘日期直接取用；傳入一般 Session（單日查詢）
+# 時行為與原本相同。日期歸戶規則不變。
+
+def _memo(db, key, build):
+    """db 為 _QueryCacheSession 時，同一請求內 key 只 build 一次；否則每次重算。"""
+    memo = getattr(db, "journal_memo", None) if isinstance(db, _QueryCacheSession) else None
+    if memo is None:
+        return build()
+    if key not in memo:
+        memo[key] = build()
+    return memo[key]
+
+
+def _rows_on_date(db, model, col, year: int, month: int, day: int) -> list:
+    """日期欄為 'YYYY/MM/DD' 字串的表：取某一天的列。多日查詢時整月只查一次。"""
+    date_str = _date_str(year, month, day)
+    if not isinstance(db, _QueryCacheSession):
+        return db.query(model).filter(col == date_str).all()
+
+    def _build():
+        days = [_date_str(year, month, d) for d in range(1, calendar.monthrange(year, month)[1] + 1)]
+        by_day: dict[str, list] = defaultdict(list)
+        for row in db.query(model).filter(col.in_(days)).all():
+            by_day[getattr(row, col.key)].append(row)
+        return by_day
+
+    return _memo(db, ("rows", model, year, month), _build).get(date_str, [])
+
+
+def _cases_on_date(db, case_query, rec_model, head_attr: str, target: _date) -> list[tuple]:
+    """報修／交辦工單：取 target 當日的 [(工單, 全部子表列, 有開始時間的子表列)]。
+    子表有「時間開始」→ 出現在各子表列的日期；否則看工單頭 head_attr 的日期。"""
+    def _build():
+        rec_map: dict[str, list] = defaultdict(list)
+        for r in db.query(rec_model).all():
+            rec_map[r.parent_ragic_id].append(r)
+        for recs in rec_map.values():
+            recs.sort(key=lambda r: (r.start_at is None, r.start_at or datetime.min))
+        by_day: dict[_date, list[tuple]] = defaultdict(list)
+        for c in case_query():
+            case_recs = rec_map.get(c.ragic_id, [])
+            dated = [r for r in case_recs if r.start_at is not None]
+            head = getattr(c, head_attr)
+            days = {r.start_at.date() for r in dated} if dated else ({head.date()} if head else set())
+            for d in days:
+                by_day[d].append((c, case_recs, dated))
+        return by_day
+
+    return _memo(db, ("cases", rec_model), _build).get(target, [])
+
+
+def _pm_items_on_date(db, batch_model, item_model, wl_model, year: int, month: int, day: int) -> tuple[dict, list[tuple]]:
+    """商場／全棟週期保養：取某日的 (batch_map, [(項目, 全部維修記錄, 有開始時間的維修記錄)])。
+    有維修記錄 → 依「時間開始」實際日期；否則依排定日期（MM/DD）。"""
+    def _build():
+        batches = db.query(batch_model).filter(batch_model.period_month == f"{year}/{month:02d}").all()
+        batch_map = {b.ragic_id: b for b in batches}
+        by_day: dict = defaultdict(list)
+        if not batch_map:
+            return batch_map, by_day
+        items = db.query(item_model).filter(item_model.batch_ragic_id.in_(set(batch_map))).all()
+        wl_map: dict[str, list] = defaultdict(list)
+        if items:
+            for wl in db.query(wl_model).filter(wl_model.item_ragic_id.in_({i.ragic_id for i in items})).all():
+                wl_map[wl.item_ragic_id].append(wl)
+            for wls in wl_map.values():
+                wls.sort(key=lambda w: w.seq_no)
+        for item in items:
+            item_wls = wl_map.get(item.ragic_id, [])
+            starts = [(wl, _parse_pm_datetime(wl.start_time)) for wl in item_wls]
+            dated = [wl for wl, dt in starts if dt]
+            keys = {dt.strftime("%Y/%m/%d") for _, dt in starts if dt} if dated \
+                else {f"{year}/{item.scheduled_date}"}
+            for k in keys:
+                by_day[k].append((item, item_wls, dated))
+        return batch_map, by_day
+
+    batch_map, by_day = _memo(db, ("pm", item_model, year, month), _build)
+    return batch_map, by_day.get(_date_str(year, month, day), [])
+
+
 # ── 10 個模組 helper ──────────────────────────────────────────────────────────
 
 def _fetch_dazhi(db: Session, year: int, month: int, day: int) -> list[dict]:
@@ -502,21 +587,12 @@ def _fetch_dazhi(db: Session, year: int, month: int, day: int) -> list[dict]:
     rows = []
     target = _date(year, month, day)
 
-    # 預載子表（維修記錄）並按工單分組
-    rec_map: dict[str, list] = defaultdict(list)
-    for r in db.query(DazhiRepairRecord).all():
-        rec_map[r.parent_ragic_id].append(r)
-    for recs in rec_map.values():
-        recs.sort(key=lambda r: (r.start_at is None, r.start_at or datetime.min))
+    def _cases():
+        # 排除 Ragic 端已刪除；2026-08-27：取消／作廢用 is_excluded_flag，與報修統計同一套排除規則
+        q = db.query(DazhiRepairCase).filter(DazhiRepairCase.is_ragic_deleted.isnot(True))
+        return [c for c in q.all() if not c.is_excluded_flag]
 
-    for c in db.query(DazhiRepairCase).filter(DazhiRepairCase.is_ragic_deleted.isnot(True)).all():  # 排除 Ragic 端已刪除
-        # 2026-08-27：原本只硬比對「取消」，漏掉「作廢」（且作廢寫在 record_status）。
-        # 改用 is_excluded_flag，與報修統計同一套排除規則。
-        if c.is_excluded_flag:
-            continue
-        case_recs  = rec_map.get(c.ragic_id, [])
-        dated_recs = [r for r in case_recs if r.start_at is not None]
-
+    for c, case_recs, dated_recs in _cases_on_date(db, _cases, DazhiRepairRecord, "occurred_at", target):
         # 有 Detail → 子表歸戶；無（或子表全無時間開始）→ 原邏輯
         if dated_recs:
             groups = _group_detail_rows(dated_recs, target, (c.responsible_unit or "").strip())
@@ -592,20 +668,12 @@ def _fetch_luqun(db: Session, year: int, month: int, day: int) -> list[dict]:
     rows = []
     target = _date(year, month, day)
 
-    # 預載子表（維修記錄）並按工單分組
-    rec_map: dict[str, list] = defaultdict(list)
-    for r in db.query(LuqunRepairRecord).all():
-        rec_map[r.parent_ragic_id].append(r)
-    for recs in rec_map.values():
-        recs.sort(key=lambda r: (r.start_at is None, r.start_at or datetime.min))
+    def _cases():
+        # 排除 Ragic 端已刪除；2026-08-27：取消／作廢用 is_excluded_flag，與報修統計同一套排除規則
+        q = db.query(LuqunRepairCase).filter(LuqunRepairCase.is_ragic_deleted.isnot(True))
+        return [c for c in q.all() if not c.is_excluded_flag]
 
-    for c in db.query(LuqunRepairCase).filter(LuqunRepairCase.is_ragic_deleted.isnot(True)).all():  # 排除 Ragic 端已刪除
-        # 2026-08-27：同上，改用 is_excluded_flag
-        if c.is_excluded_flag:
-            continue
-        case_recs  = rec_map.get(c.ragic_id, [])
-        dated_recs = [r for r in case_recs if r.start_at is not None]
-
+    for c, case_recs, dated_recs in _cases_on_date(db, _cases, LuqunRepairRecord, "occurred_at", target):
         if dated_recs:
             groups = _group_detail_rows(dated_recs, target, (c.responsible_unit or "").strip())
             if not groups:
@@ -679,32 +747,36 @@ def _fetch_hotel_pm(db: Session, year: int, month: int, day: int) -> list[dict]:
     period_month = f"{year}/{month:02d}"
     sched_day    = f"{month:02d}/{day:02d}"
 
-    batches = (
-        db.query(PeriodicMaintenanceBatch)
-        .filter(PeriodicMaintenanceBatch.period_month == period_month)
-        .all()
-    )
-    if not batches:
-        return rows
-    batch_map = {b.ragic_id: b for b in batches}
-    batch_ids = set(batch_map.keys())
-
-    items = (
-        db.query(PeriodicMaintenanceItem)
-        .filter(
-            PeriodicMaintenanceItem.batch_ragic_id.in_(batch_ids),
-            PeriodicMaintenanceItem.scheduled_date == sched_day,
+    def _build():
+        batches = (
+            db.query(PeriodicMaintenanceBatch)
+            .filter(PeriodicMaintenanceBatch.period_month == period_month)
+            .all()
         )
-        .all()
-    )
-    # 維修記錄子表（Sheet 11 巢狀「維修記錄」）→ Drawer 的「維修記錄明細」表
-    wl_map: dict[str, list] = defaultdict(list)
-    for wl in db.query(PeriodicMaintenanceItemWorklog).filter(
-        PeriodicMaintenanceItemWorklog.item_ragic_id.in_([i.ragic_id for i in items])
-    ).all():
-        wl_map[wl.item_ragic_id].append(wl)
-    for wls in wl_map.values():
-        wls.sort(key=lambda w: w.seq_no or 0)
+        batch_map = {b.ragic_id: b for b in batches}
+        by_sched: dict[str, list] = defaultdict(list)
+        wl_map: dict[str, list] = defaultdict(list)
+        if not batch_map:
+            return batch_map, by_sched, wl_map
+        q = db.query(PeriodicMaintenanceItem).filter(
+            PeriodicMaintenanceItem.batch_ragic_id.in_(set(batch_map)))
+        if not isinstance(db, _QueryCacheSession):
+            q = q.filter(PeriodicMaintenanceItem.scheduled_date == sched_day)   # 單日查詢只取當日
+        items = q.all()
+        for item in items:
+            by_sched[item.scheduled_date].append(item)
+        # 維修記錄子表（Sheet 11 巢狀「維修記錄」）→ Drawer 的「維修記錄明細」表
+        if items:
+            for wl in db.query(PeriodicMaintenanceItemWorklog).filter(
+                PeriodicMaintenanceItemWorklog.item_ragic_id.in_([i.ragic_id for i in items])
+            ).all():
+                wl_map[wl.item_ragic_id].append(wl)
+            for wls in wl_map.values():
+                wls.sort(key=lambda w: w.seq_no or 0)
+        return batch_map, by_sched, wl_map
+
+    batch_map, by_sched, wl_map = _memo(db, ("hotel_pm", period_month), _build)
+    items = by_sched.get(sched_day, [])
 
     for item in items:
         batch = batch_map.get(item.batch_ragic_id)
@@ -754,12 +826,7 @@ def _fetch_hotel_pm(db: Session, year: int, month: int, day: int) -> list[dict]:
 def _fetch_ihg(db: Session, year: int, month: int, day: int) -> list[dict]:
     """IHG客房保養：maint_date YYYY/MM/DD"""
     rows = []
-    date_prefix = _date_str(year, month, day)
-    for rec in (
-        db.query(IHGRoomMaintenanceMaster)
-        .filter(IHGRoomMaintenanceMaster.maint_date == date_prefix)
-        .all()
-    ):
+    for rec in _rows_on_date(db, IHGRoomMaintenanceMaster, IHGRoomMaintenanceMaster.maint_date, year, month, day):
         person = (rec.assignee_name or "").strip() or "未指定"
         task   = f"IHG客房保養 {rec.room_no}".strip()
         # 工時：優先用 DB 欄位 work_minutes；fallback raw_json 解析
@@ -814,12 +881,7 @@ def _fetch_ihg(db: Session, year: int, month: int, day: int) -> list[dict]:
 def _fetch_hotel_di(db: Session, year: int, month: int, day: int) -> list[dict]:
     """飯店每日巡檢：hotel_di_inspection_batch"""
     rows = []
-    date_str = _date_str(year, month, day)
-    for b in (
-        db.query(HotelDIBatch)
-        .filter(HotelDIBatch.inspection_date == date_str)
-        .all()
-    ):
+    for b in _rows_on_date(db, HotelDIBatch, HotelDIBatch.inspection_date, year, month, day):
         person = (b.inspector_name or "").strip() or "未指定"
         task   = f"{b.sheet_name} 巡檢" if b.sheet_name else "飯店每日巡檢"
         wm     = _parse_wm(b.work_hours)
@@ -853,42 +915,13 @@ def _fetch_mall_pm(db: Session, year: int, month: int, day: int) -> list[dict]:
     """
     rows = []
     target = _date(year, month, day)
-    period_month = f"{year}/{month:02d}"
     sched_day    = f"{month:02d}/{day:02d}"
 
-    batches = (
-        db.query(MallPeriodicMaintenanceBatch)
-        .filter(MallPeriodicMaintenanceBatch.period_month == period_month)
-        .all()
-    )
-    if not batches:
-        return rows
-    batch_map = {b.ragic_id: b for b in batches}
-    batch_ids = set(batch_map.keys())
-
-    # 不再以 scheduled_date 篩選 SQL：需取得整批項目才能判斷是否有子表活動落在 target
-    items = (
-        db.query(MallPeriodicMaintenanceItem)
-        .filter(MallPeriodicMaintenanceItem.batch_ragic_id.in_(batch_ids))
-        .all()
-    )
-    if not items:
-        return rows
-
-    # 預載維修記錄子表（Sheet24 巢狀子表格），依項目分組、按子表項次排序
-    item_ids = {item.ragic_id for item in items}
-    wl_map: dict[str, list] = defaultdict(list)
-    for wl in db.query(MallPMItemWorklog).filter(MallPMItemWorklog.item_ragic_id.in_(item_ids)).all():
-        wl_map[wl.item_ragic_id].append(wl)
-    for wls in wl_map.values():
-        wls.sort(key=lambda w: w.seq_no)
-
-    for item in items:
+    batch_map, items = _pm_items_on_date(db, MallPeriodicMaintenanceBatch, MallPeriodicMaintenanceItem, MallPMItemWorklog, year, month, day)
+    for item, item_wls, dated_wls in items:
         batch = batch_map.get(item.batch_ragic_id)
         task = " ".join(filter(None, [item.task_name, item.location]))
         est  = item.estimated_minutes if item.estimated_minutes else None
-        item_wls    = wl_map.get(item.ragic_id, [])
-        dated_wls   = [wl for wl in item_wls if _parse_pm_datetime(wl.start_time)]
         detail_recs = _pm_detail_records_payload(item_wls)
         exec_names = _pm_exec_names(item.executor_name, item_wls)
 
@@ -955,42 +988,13 @@ def _fetch_full_bldg_pm(db: Session, year: int, month: int, day: int) -> list[di
     """
     rows = []
     target = _date(year, month, day)
-    period_month = f"{year}/{month:02d}"
     sched_day    = f"{month:02d}/{day:02d}"
 
-    batches = (
-        db.query(FullBldgPMBatch)
-        .filter(FullBldgPMBatch.period_month == period_month)
-        .all()
-    )
-    if not batches:
-        return rows
-    batch_map = {b.ragic_id: b for b in batches}
-    batch_ids = set(batch_map.keys())
-
-    # 不再以 scheduled_date 篩選 SQL：需取得整批項目才能判斷是否有子表活動落在 target
-    items = (
-        db.query(FullBldgPMItem)
-        .filter(FullBldgPMItem.batch_ragic_id.in_(batch_ids))
-        .all()
-    )
-    if not items:
-        return rows
-
-    # 預載維修記錄子表（Sheet28 巢狀子表格），依項目分組、按子表項次排序
-    item_ids = {item.ragic_id for item in items}
-    wl_map: dict[str, list] = defaultdict(list)
-    for wl in db.query(FullBldgPMItemWorklog).filter(FullBldgPMItemWorklog.item_ragic_id.in_(item_ids)).all():
-        wl_map[wl.item_ragic_id].append(wl)
-    for wls in wl_map.values():
-        wls.sort(key=lambda w: w.seq_no)
-
-    for item in items:
+    batch_map, items = _pm_items_on_date(db, FullBldgPMBatch, FullBldgPMItem, FullBldgPMItemWorklog, year, month, day)
+    for item, item_wls, dated_wls in items:
         batch = batch_map.get(item.batch_ragic_id)
         task = " ".join(filter(None, [item.task_name, item.location]))
         est  = item.estimated_minutes if item.estimated_minutes else None
-        item_wls    = wl_map.get(item.ragic_id, [])
-        dated_wls   = [wl for wl in item_wls if _parse_pm_datetime(wl.start_time)]
         detail_recs = _pm_detail_records_payload(item_wls)
         exec_names = _pm_exec_names(item.executor_name, item_wls)
 
@@ -1052,12 +1056,7 @@ def _fetch_full_bldg_pm(db: Session, year: int, month: int, day: int) -> list[di
 def _fetch_mall_fi(db: Session, year: int, month: int, day: int) -> list[dict]:
     """商場設施巡檢：mall_fi_inspection_batch"""
     rows = []
-    date_str = _date_str(year, month, day)
-    for b in (
-        db.query(MallFIBatch)
-        .filter(MallFIBatch.inspection_date == date_str)
-        .all()
-    ):
+    for b in _rows_on_date(db, MallFIBatch, MallFIBatch.inspection_date, year, month, day):
         person = (b.inspector_name or "").strip() or "未指定"
         task   = f"{b.sheet_name} 設施巡檢" if b.sheet_name else "商場設施巡檢"
         wm     = _parse_wm(b.work_hours)
@@ -1086,7 +1085,6 @@ def _fetch_mall_fi(db: Session, year: int, month: int, day: int) -> list[dict]:
 def _fetch_full_bi(db: Session, year: int, month: int, day: int) -> list[dict]:
     """整棟巡檢：B1F / B2F / B4F / RF inspection_batch"""
     rows = []
-    date_str = _date_str(year, month, day)
     SHEETS = [
         (B1FInspectionBatch, "B1F 整棟巡檢", "b1f"),
         (B2FInspectionBatch, "B2F 整棟巡檢", "b2f"),
@@ -1094,11 +1092,7 @@ def _fetch_full_bi(db: Session, year: int, month: int, day: int) -> list[dict]:
         (RFInspectionBatch,  "RF 整棟巡檢",  "rf"),
     ]
     for Model, label, bi_key in SHEETS:
-        for b in (
-            db.query(Model)
-            .filter(Model.inspection_date == date_str)
-            .all()
-        ):
+        for b in _rows_on_date(db, Model, Model.inspection_date, year, month, day):
             person = (b.inspector_name or "").strip() or "未指定"
             wm     = _parse_wm(b.work_hours)
             rows.append(_make_row(
@@ -1127,12 +1121,7 @@ def _fetch_full_bi(db: Session, year: int, month: int, day: int) -> list[dict]:
 def _fetch_hotel_mr(db: Session, year: int, month: int, day: int) -> list[dict]:
     """飯店水電錶抄表：hotel_mr_batch（4 張 Sheet，每張獨立一行）"""
     rows = []
-    date_str = _date_str(year, month, day)
-    for b in (
-        db.query(HotelMRBatch)
-        .filter(HotelMRBatch.record_date == date_str)
-        .all()
-    ):
+    for b in _rows_on_date(db, HotelMRBatch, HotelMRBatch.record_date, year, month, day):
         person = (b.recorder_name or "").strip() or "未指定"
         task   = f"{b.sheet_name} 抄表" if b.sheet_name else "水電錶抄表"
         wm     = _parse_wm(b.work_hours)
@@ -1166,17 +1155,8 @@ def _fetch_other_tasks(db: Session, year: int, month: int, day: int) -> list[dic
     rows = []
     target = _date(year, month, day)
 
-    # 預載子表（維修記錄）並按工單分組
-    rec_map: dict[str, list] = defaultdict(list)
-    for r in db.query(OtherTaskRecord).all():
-        rec_map[r.parent_ragic_id].append(r)
-    for recs in rec_map.values():
-        recs.sort(key=lambda r: (r.start_at is None, r.start_at or datetime.min))
-
-    for rec in db.query(OtherTask).all():
-        case_recs  = rec_map.get(rec.ragic_id, [])
-        dated_recs = [r for r in case_recs if r.start_at is not None]
-
+    cases = _cases_on_date(db, lambda: db.query(OtherTask).all(), OtherTaskRecord, "created_at", target)
+    for rec, case_recs, dated_recs in cases:
         # 有子表 → 子表歸戶；無（或子表全無時間開始）→ 原邏輯
         if dated_recs:
             fallback_person = (rec.engineer or "").strip()
@@ -1367,8 +1347,9 @@ def get_work_journal_range(
 
     days = []
     cur  = start
+    cdb  = _QueryCacheSession(db)   # 區間內各表只查一次
     while cur <= end:
-        daily = _build_daily(db, cur.year, cur.month, cur.day, person_scope=person_scope, venue=venue)
+        daily = _build_daily(cdb, cur.year, cur.month, cur.day, person_scope=person_scope, venue=venue)
         if daily["total_rows"] > 0:
             days.append(daily)
         cur += timedelta(days=1)
@@ -1454,12 +1435,20 @@ class _QueryCacheSession:
     def __init__(self, db: Session):
         self._db = db
         self._cache: dict = {}
+        self.journal_memo: dict = {}   # 見 _memo：各來源依日期分好的資料
 
     def __getattr__(self, name):
         return getattr(self._db, name)
 
     def query(self, *entities, **kwargs):
         return _CachedQuery(self._cache, self._db.query(*entities, **kwargs))
+
+
+# 集團決策 Dashboard 一次要全年 12 個月；同參數 60 秒內共用結果，
+# 同時進來的相同請求只算一次（其餘等第一個算完）。
+MATRIX_CACHE_TTL = 60
+_matrix_cache: dict[tuple, tuple[float, dict]] = {}
+_matrix_locks: dict[tuple, threading.Lock] = defaultdict(threading.Lock)
 
 
 @router.get("/matrix", summary="工作日誌 — 指定月份的 類別×日期 與 人員×日期 工時矩陣")
@@ -1485,6 +1474,17 @@ def get_work_journal_matrix(
     `work_min` 為 None（沒有結束時間、算不出工時）的列一律計 0，
     與工作日誌 TAB 每日標頭上那個「N min」的加總方式一致。
     """
+    key = (year, month, person_scope, venue)
+    with _matrix_locks[key]:
+        hit = _matrix_cache.get(key)
+        if hit and time.monotonic() - hit[0] < MATRIX_CACHE_TTL:
+            return hit[1]
+        payload = _compute_matrix(db, year, month, person_scope, venue)
+        _matrix_cache[key] = (time.monotonic(), payload)
+        return payload
+
+
+def _compute_matrix(db: Session, year: int, month: int, person_scope: str, venue: str) -> dict:
     _, days_in_month = calendar.monthrange(year, month)
     days = list(range(1, days_in_month + 1))
     zh = ["一", "二", "三", "四", "五", "六", "日"]
@@ -1670,8 +1670,9 @@ def export_work_journal_excel(
     # ── 收集資料 ───────────────────────────────────────────────────────────────
     days_data = []
     cur = start
+    cdb = _QueryCacheSession(db)   # 區間內各表只查一次
     while cur <= end:
-        daily = _build_daily(db, cur.year, cur.month, cur.day, person_scope=person_scope, venue=venue)
+        daily = _build_daily(cdb, cur.year, cur.month, cur.day, person_scope=person_scope, venue=venue)
         if daily["total_rows"] > 0:
             days_data.append(daily)
         cur += timedelta(days=1)
