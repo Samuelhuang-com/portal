@@ -127,8 +127,9 @@ const twoLine = (a: string, b?: string) => (
 )
 
 /** 模組整月小計卡（口徑參考 mall/overview 工作類別卡）；點卡片＝只看該模組；Ctrl/Shift＋點＝多選 */
-function GroupSummaryCard({ g, venues, active, onClick, plannedNote, large }: {
-  g: WtGroup; venues?: string[]; active: boolean; onClick?: (e: React.MouseEvent) => void; plannedNote?: string; large?: boolean
+function GroupSummaryCard({ g, venues, active, onClick, plannedNote, large, fill }: {
+  g: WtGroup; venues?: string[]; active: boolean; onClick?: (e: React.MouseEvent) => void; plannedNote?: string
+  large?: boolean; fill?: boolean   // fill：撐滿所在格子高度，內容垂直置中
 }) {
   // large：合計卡放大（標題與數字加大）
   const fsTitle = large ? 17 : 13
@@ -145,6 +146,7 @@ function GroupSummaryCard({ g, venues, active, onClick, plannedNote, large }: {
            borderRadius: 8, padding: '8px 10px', background: active ? '#f8fafc' : '#fff',
            cursor: onClick ? 'pointer' : undefined,
            boxShadow: active ? `0 0 0 2px ${color}33` : undefined,
+           ...(fill ? { height: '100%', boxSizing: 'border-box' as const, display: 'flex', flexDirection: 'column' as const, justifyContent: 'center' } : {}),
          }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 4, minHeight: 22 }}>
         {g.category && <CategoryIcon category={g.category} />}
@@ -154,8 +156,8 @@ function GroupSummaryCard({ g, venues, active, onClick, plannedNote, large }: {
         <Text strong ellipsis style={{ fontSize: fsTitle }}>{g.label}</Text>
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: fsRow }}>
-        <span>工項/案件數 <b style={{ fontSize: fsNum }}>{fmt(g.items)}</b> {g.unit}</span>
-        <span>已完成 <b style={{ fontSize: fsNum, color: '#10b981' }}>{fmt(g.done)}</b></span>
+        <span style={{ whiteSpace: 'nowrap' }}>工項/案件數 <b style={{ fontSize: fsNum }}>{fmt(g.items)}</b> {g.unit}</span>
+        <span style={{ whiteSpace: 'nowrap' }}>已完成 <b style={{ fontSize: fsNum, color: '#10b981' }}>{fmt(g.done)}</b></span>
       </div>
       <Progress percent={g.rate} size="small" strokeColor={rateColor} strokeWidth={large ? 12 : undefined}
                 format={p => `${(p ?? 0).toFixed(0)}%`} style={{ margin: '2px 0' }} />
@@ -261,7 +263,7 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
   const [groups, setGroups] = useState<string[]>([])
   const [keyword, setKeyword] = useState('')
   const [pick, setPick] = useState<CellPick | null>(null)
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set())   // 收合的項目父列 key；預設全部展開
+  const [expanded, setExpanded] = useState<Set<string>>(new Set())   // 展開的項目父列 key；預設全部收合（只看到項目列）
   const [nameOpen, setNameOpen] = useState<Set<string>>(new Set())    // 項目名稱已展開全文的父列 key；預設 2 行
   const [cellLoading, setCellLoading] = useState(false)
   const itemsRef = useRef<HTMLDivElement>(null)
@@ -382,14 +384,14 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
         ...e.head, key: e.key, isGroup: true, groupCount: e.children.length, aggByDay,
         child_no: '', child_name: '', ragic_url: '', unscheduled: false, planned_only: [], cells: {},
       })
-      if (kw || !collapsed.has(e.key)) flat.push(...e.children)
+      if (kw || expanded.has(e.key)) flat.push(...e.children)
     }
     return { flatRows: flat, groupKeys: [...byKey.keys()] }
-  }, [rows, collapsed, kw])
+  }, [rows, expanded, kw])
 
-  const allCollapsed = groupKeys.length > 0 && groupKeys.every(k => collapsed.has(k))
+  const allExpanded = groupKeys.length > 0 && groupKeys.every(k => expanded.has(k))
 
-  const toggleGroup = (k: string) => setCollapsed(s => {
+  const toggleGroup = (k: string) => setExpanded(s => {
     const n = new Set(s)
     if (n.has(k)) n.delete(k)
     else n.add(k)
@@ -479,11 +481,11 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
             <Space size={4} wrap={false}>
               <span>項目／子項</span>
               {groupKeys.length > 0 && (
-                <Tooltip title={allCollapsed ? '全部展開' : '全部收合'}>
+                <Tooltip title={allExpanded ? '全部收合' : '全部展開'}>
                   <Button size="small" type="text" style={{ padding: '0 4px', color: '#1B3A5C' }}
-                          icon={allCollapsed ? <PlusSquareOutlined /> : <MinusSquareOutlined />}
-                          aria-label={allCollapsed ? '全部展開' : '全部收合'}
-                          onClick={e => { e.stopPropagation(); setCollapsed(allCollapsed ? new Set() : new Set(groupKeys)) }} />
+                          icon={allExpanded ? <MinusSquareOutlined /> : <PlusSquareOutlined />}
+                          aria-label={allExpanded ? '全部收合' : '全部展開'}
+                          onClick={e => { e.stopPropagation(); setExpanded(allExpanded ? new Set() : new Set(groupKeys)) }} />
                 </Tooltip>
               )}
             </Space>
@@ -517,7 +519,7 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
               )
             }
             // 項目（父列）：點列收合／展開；名稱預設 2 行，點名稱展開全文
-            const isOpen = !kw && !collapsed.has(r.key)
+            const isOpen = kw || expanded.has(r.key)
             const full = nameOpen.has(r.key)
             return (
               <span onClick={() => toggleGroup(r.key)} title={isOpen ? '點擊收合' : '點擊展開'}
@@ -565,7 +567,7 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
         render: (_: unknown, r: TRow) => (r.isGroup ? <GroupDayCell agg={r.aggByDay?.[String(d.day)]} /> : <ItemCell cell={r.cells[String(d.day)]} />),
       }],
     })),
-  ], [days, month, dayStaff, collapsed, kw, groupKeys, nameOpen, allCollapsed])
+  ], [days, month, dayStaff, expanded, kw, groupKeys, nameOpen, allExpanded])
 
   const rosterWidth = 150 + days.length * DAY_W_ROSTER + 88 + 90 + 88 + 96 + 90
   const itemWidth = 372 + days.length * DAY_W_ITEM   // 模組欄與子項欄已隱藏／併入項目：left 兩欄 52+320
@@ -670,10 +672,10 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
                 <div style={{ overflowX: 'auto' }}>
                   {/* 寬度 ≥1100px 滿版；更窄時橫向捲動，不換行亂掉 */}
                   <div style={{ display: 'grid', gridTemplateColumns: SUMMARY_COLS, gap: 8, width: '100%', minWidth: 1100 }}>
-                    <div style={{ gridColumn: 1, gridRow: totalRow }}>
+                    <div style={{ gridColumn: 1, gridRow: totalRow, display: 'flex', flexDirection: 'column' }}>
                       {total && (
                         <GroupSummaryCard g={total} venues={[...new Set(summaryGroups.map(g => g.venue))]}
-                          active={!groups.length} onClick={() => setGroups([])} large />
+                          active={!groups.length} onClick={() => setGroups([])} large fill />
                       )}
                     </div>
                     {SUMMARY_CELLS.filter(c => (c.row === 1 ? showMall : showHotel)).map(c => {
@@ -705,8 +707,8 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
                   ? `（已篩選：${(data?.groups ?? []).filter(g => groups.includes(g.key)).map(g => g.label).join('、')}）` : ''}`}
                 extra={
                   <Space size={6}>
-                    {groupKeys.length > 0 && <Button size="small" onClick={() => setCollapsed(new Set())}>全部展開</Button>}
-                    {groupKeys.length > 0 && <Button size="small" onClick={() => setCollapsed(new Set(groupKeys))}>全部收合</Button>}
+                    {groupKeys.length > 0 && <Button size="small" onClick={() => setExpanded(new Set(groupKeys))}>全部展開</Button>}
+                    {groupKeys.length > 0 && <Button size="small" onClick={() => setExpanded(new Set())}>全部收合</Button>}
                     {groups.length > 0 && <Button size="small" onClick={() => setGroups([])}>清除篩選</Button>}
                   </Space>
                 }>
