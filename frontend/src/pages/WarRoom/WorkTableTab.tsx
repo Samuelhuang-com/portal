@@ -40,11 +40,14 @@ const STATUS_STYLE: Record<WtStatus, { bg: string; border: string; label: string
   overdue: { bg: '#fee2e2', border: '#ef4444', label: '逾期' },
   abnormal: { bg: '#fecaca', border: '#b91c1c', label: '異常' },   // 整棟巡檢子項結果為異常
 }
-const VENUE_TAG: Record<string, string> = { 飯: 'blue', 商: 'orange' }
+const VENUE_TAG: Record<string, string> = { 飯: 'blue', 商: 'orange', 全: 'purple' }
 const DAY_W_ROSTER = 46
 const DAY_W_ITEM = 96
 
-type VenueFilter = '全部' | '飯店' | '商場' | '全棟'
+type VenueFilter = '全部' | '飯店' | '商場'
+/** 場域篩選：「商場」包含場域為全棟的列與卡片（商場＋全棟） */
+const matchVenue = (v: string, f: VenueFilter) =>
+  f === '全部' || (f === '商場' ? v === '商場' || v === '全棟' : v === f)
 
 /** 模組小計卡合併設定：同一張卡、數字相加；點卡＝篩選 keys 內全部模組（前端層合併，後端 groups 不合併） */
 const CARD_MERGE: { keys: string[]; label: string }[] = [
@@ -86,7 +89,7 @@ const SUMMARY_CELLS: { row: 1 | 2; col: number; keys: string[]; label?: string }
   { row: 2, col: 4, keys: ['dazhi'], label: '現場報修' },
   { row: 2, col: 5, keys: ['hotel_assign', 'hotel_urgent'], label: '上級交辦／緊急' },
 ]
-const SUMMARY_COLS = 'minmax(220px, 1.2fr) repeat(4, 1fr)'   // 滿版：合計欄較寬，其餘四欄平均撐滿
+const SUMMARY_COLS = 'repeat(4, 1fr)'   // 4 欄 × 2 列滿版（已移除合計卡）
 
 /** 沒有資料的版面位置：淡灰虛線框（保持上下對齊，不補位） */
 function EmptySlot() {
@@ -347,7 +350,7 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
   ), [data, venueFlag, kw])
 
   const rows = useMemo(() => (data?.rows ?? []).filter(r => {
-    if (venue !== '全部' && r.venue !== venue) return false
+    if (!matchVenue(r.venue, venue)) return false
     if (groups.length && !groups.includes(r.group)) return false
     if (kw) {
       const names = Object.values(r.cells).flatMap(c => [...c.planned, ...c.executors]).concat(r.planned_only ?? [])
@@ -403,12 +406,12 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
 
   // 模組下拉選項：依場域過濾，用 useMemo 穩定參考，避免每次 render 重建
   const groupOptions = useMemo(() => (data?.groups ?? [])
-    .filter(g => venue === '全部' || g.venue === venue)
+    .filter(g => matchVenue(g.venue, venue))
     .map(g => ({ value: g.key, label: `${g.venue}｜${g.label}（${g.rows}）` })), [data, venue])
 
   // 模組小計：依場域篩選，只列本月有工作的模組；第一張為合計
   const summaryGroups = useMemo(() => (data?.groups ?? []).filter(g =>
-    g.items > 0 && (venue === '全部' || g.venue === venue)), [data, venue])
+    g.items > 0 && matchVenue(g.venue, venue)), [data, venue])
 
   const rosterColumns = useMemo(() => [
     {
@@ -604,7 +607,7 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
         <Space wrap size={12} style={{ width: '100%', justifyContent: 'space-between' }}>
           <Space wrap size={8}>
             <DatePicker picker="month" allowClear={false} value={month} onChange={v => v && setMonth(v)} />
-            <Segmented<VenueFilter> options={['全部', '飯店', '商場', '全棟']} value={venue} onChange={setVenue} />
+            <Segmented<VenueFilter> options={['全部', '飯店', '商場']} value={venue} onChange={setVenue} />
             <Select
               mode="multiple" allowClear placeholder="全部模組" style={{ width: 200 }}
               maxTagCount={0} maxTagPlaceholder={(omitted) => `已選 ${omitted.length} 個模組`}
@@ -664,26 +667,18 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
           <Card size="small" style={{ marginBottom: 12 }}
                 title={`模組小計（${month.format('YYYY 年 M 月')}整月）`}
                 extra={<Text type="secondary" style={{ fontSize: 12 }}>點卡片＝只看該模組；Ctrl/Shift＋點＝多選；再點一次取消</Text>}>
-            {/* A 欄合計跨兩列；B～G 欄依類別對齊（row 1 商場＋全棟、row 2 飯店）；場域篩選時只顯示對應列 */}
+            {/* 4 欄 × 2 列；row 1 商場＋全棟、row 2 飯店；場域篩選時只顯示對應列 */}
             {(() => {
               const byKey = new Map(summaryGroups.map(g => [g.key, g] as const))
               const showMall = venue !== '飯店'
               const showHotel = venue === '全部' || venue === '飯店'
-              const totalRow = showMall && showHotel ? '1 / span 2' : showMall ? '1 / span 1' : '2 / span 1'
-              const total = summaryGroups.length ? mergeGroups(summaryGroups, '合計') : null
               return (
                 <div style={{ overflowX: 'auto' }}>
                   {/* 寬度 ≥1100px 滿版；更窄時橫向捲動，不換行亂掉 */}
                   <div style={{ display: 'grid', gridTemplateColumns: SUMMARY_COLS, gap: 8, width: '100%', minWidth: 1100 }}>
-                    <div style={{ gridColumn: 1, gridRow: totalRow, display: 'flex', flexDirection: 'column' }}>
-                      {total && (
-                        <GroupSummaryCard g={total} venues={[...new Set(summaryGroups.map(g => g.venue))]}
-                          active={!groups.length} onClick={() => setGroups([])} large fill />
-                      )}
-                    </div>
                     {SUMMARY_CELLS.filter(c => (c.row === 1 ? showMall : showHotel)).map(c => {
                       const present = c.keys.map(k => byKey.get(k)).filter((g): g is WtGroup => !!g)
-                      const pos = { gridRow: c.row, gridColumn: c.col }
+                      const pos = { gridRow: c.row, gridColumn: c.col - 1 }   // 合計卡已移除，卡片左移一欄
                       if (!present.length) return null   // 沒有資料的位置不保留空框
                       const merge = c.keys.length > 1 ? CARD_MERGE.find(m => m.keys.includes(c.keys[0])) : undefined
                       const label = c.label ?? merge?.label

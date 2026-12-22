@@ -97,7 +97,7 @@ GROUPS: list[dict[str, str]] = [
     {"key": "mall_pm",      "venue": "商場", "label": "商場週期保養"},
     {"key": "full_bldg_pm", "venue": "全棟", "label": "全棟例行維護"},   # 場域硬性規定：全棟（2026-12-22）
     {"key": "mall_fi",      "venue": "商場", "label": "每日巡檢"},
-    {"key": "full_bi",      "venue": "商場", "label": "整棟巡檢"},
+    {"key": "full_bi",      "venue": "全棟", "label": "整棟巡檢"},   # 場域：全棟（同全棟例行維護，2026-12-22）
     {"key": "luqun",        "venue": "商場", "label": "現場報修"},
     {"key": "mall_assign",  "venue": "商場", "label": "上級交辦"},
     {"key": "mall_urgent",  "venue": "商場", "label": "緊急事件"},
