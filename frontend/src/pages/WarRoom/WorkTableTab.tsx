@@ -38,6 +38,7 @@ const STATUS_STYLE: Record<WtStatus, { bg: string; border: string; label: string
   done:    { bg: '#d1fae5', border: '#10b981', label: '已完成' },
   open:    { bg: '#fef3c7', border: '#f59e0b', label: '未完成' },
   overdue: { bg: '#fee2e2', border: '#ef4444', label: '逾期' },
+  abnormal: { bg: '#fecaca', border: '#b91c1c', label: '異常' },   // 整棟巡檢子項結果為異常
 }
 const VENUE_TAG: Record<string, string> = { 飯: 'blue', 商: 'orange' }
 const DAY_W_ROSTER = 46
@@ -57,7 +58,7 @@ type TRow = WtRow & {
   groupCount?: number
   aggByDay?: Record<string, { done: number; total: number; status: WtStatus }>
 }
-const STATUS_RANK: Record<WtStatus, number> = { done: 0, open: 1, overdue: 2 }
+const STATUS_RANK: Record<WtStatus, number> = { done: 0, open: 1, overdue: 2, abnormal: 3 }
 
 /** 項目父列的日期格：完成數/子項數，底色為當天子項最差狀態 */
 function GroupDayCell({ agg }: { agg?: { done: number; total: number; status: WtStatus } }) {
@@ -101,7 +102,7 @@ function mergeGroups(gs: WtGroup[], label: string): WtGroup {
   return {
     key: gs.map(g => g.key).join('+'), venue: '', label, category: gs[0].category,
     unit: new Set(gs.map(g => g.unit)).size === 1 ? gs[0].unit : '項',   // 單位混合（如 項＋間）顯示「項」
-    rows: sum(g => g.rows), items, done, open: sum(g => g.open), overdue: sum(g => g.overdue),
+    rows: sum(g => g.rows), items, done, open: sum(g => g.open), overdue: sum(g => g.overdue), abnormal: sum(g => g.abnormal),
     planned: withPlan.length ? withPlan.reduce((a, g) => a + (g.planned ?? 0), 0) : null,
     mismatch: withPlan.reduce((a, g) => a + (g.mismatch ?? 0), 0),
     unscheduled: sum(g => g.unscheduled),
@@ -166,6 +167,7 @@ function GroupSummaryCard({ g, venues, active, onClick, plannedNote, large, fill
           <span>預排 <b style={{ color: '#374151' }}>{g.planned === null ? '—' : fmt(g.planned)}</b></span>
         </Tooltip>
         {g.overdue > 0 && <span style={{ color: '#dc2626' }}>逾期 <b>{fmt(g.overdue)}</b></span>}
+        {g.abnormal > 0 && <span style={{ color: '#b91c1c' }}>異常 <b>{fmt(g.abnormal)}</b></span>}
         {!!g.mismatch && (
           <Tooltip title="有排定人員，但實際執行人員裡沒有任何一位排定的人">
             <span style={{ color: '#b45309' }}>排≠執 <b>{fmt(g.mismatch)}</b></span>
@@ -244,6 +246,7 @@ function ItemCell({ cell }: { cell?: WtCell }) {
       }}>
         {planned && <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: '#374151' }}>排：{planned}</div>}
         <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: '#111827' }}>執：{execs}</div>
+        {cell.status === 'abnormal' && <div style={{ whiteSpace: 'nowrap', fontWeight: 600, color: '#b91c1c' }}>異常</div>}
       </div>
     </Tooltip>
   )

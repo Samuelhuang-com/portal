@@ -412,7 +412,7 @@ export async function fetchWarRoomWorkOverview(month?: string): Promise<WrWorkOv
 
 
 // ── 排班執行表（2026-12-21）──────────────────────────────────────────────────
-export type WtStatus = 'done' | 'open' | 'overdue'
+export type WtStatus = 'done' | 'open' | 'overdue' | 'abnormal'
 
 export interface WtShift {
   venue:   string   // 飯 / 商
@@ -466,7 +466,7 @@ export interface WtRow {
 /** 模組整月小計：巡檢以「次」計，其餘以子項／案件計；planned／mismatch 為 null＝該模組沒有排定欄 */
 export interface WtGroup {
   key: string; venue: string; label: string; category: string; unit: string
-  rows: number; items: number; done: number; open: number; overdue: number
+  rows: number; items: number; done: number; open: number; overdue: number; abnormal: number
   planned: number | null; mismatch: number | null; unscheduled: number
   rate: number; work_min: number
   not_this_month?: number
