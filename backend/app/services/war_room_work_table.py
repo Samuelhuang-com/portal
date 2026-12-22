@@ -663,7 +663,7 @@ def build_work_table_xlsx(data: dict[str, Any]) -> bytes:
     title(ws_roster, "班表", f"資料時間：{data.get('generated_at', '')}")
 
     def header(r: int, *lasts: str) -> None:
-        heads = ["場域", "模組", "項目(母)", "母項", "項目(子)", "子項", "班表人員"]
+        heads = ["場域", "模組", "項目(母)", "項目", "項目(子)", "子項", "班表人員"]
         for i, h in enumerate(heads, 1):
             c = ws.cell(row=r, column=i, value=h)
             c.fill, c.font, c.alignment, c.border = head_fill, white_b, wrap_c, border

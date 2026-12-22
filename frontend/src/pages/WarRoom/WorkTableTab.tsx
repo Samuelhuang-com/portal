@@ -19,7 +19,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Button, Card, Collapse, ConfigProvider, DatePicker, Empty, Input, Progress, Segmented, Select, Space, Spin, Table, Tag, Tooltip, Typography, message } from 'antd'
 import {
-  DownloadOutlined, FullscreenExitOutlined, FullscreenOutlined, ReloadOutlined,
+  DownloadOutlined, DownOutlined, FullscreenExitOutlined, FullscreenOutlined, ReloadOutlined, RightOutlined,
   SafetyCertificateOutlined, SettingOutlined, SolutionOutlined, ThunderboltOutlined, ToolOutlined,
 } from '@ant-design/icons'
 import dayjs, { type Dayjs } from 'dayjs'
@@ -49,6 +49,28 @@ type VenueFilter = '全部' | '飯店' | '商場' | '全棟'
 const CARD_MERGE: { keys: string[]; label: string }[] = [
   { keys: ['mall_pm', 'full_bldg_pm'], label: '商場週期保養＋全棟例行維護' },
 ]
+
+/** 項目（父列）的子列扁平化後的列：父列 isGroup；aggByDay 為當天子項彙總（完成數/子項數＋最差狀態） */
+type TRow = WtRow & {
+  isGroup?: boolean
+  groupCount?: number
+  aggByDay?: Record<string, { done: number; total: number; status: WtStatus }>
+}
+const STATUS_RANK: Record<WtStatus, number> = { done: 0, open: 1, overdue: 2 }
+
+/** 項目父列的日期格：完成數/子項數，底色為當天子項最差狀態 */
+function GroupDayCell({ agg }: { agg?: { done: number; total: number; status: WtStatus } }) {
+  if (!agg) return null
+  const st = STATUS_STYLE[agg.status]
+  return (
+    <Tooltip title={`${agg.done}/${agg.total} 完成（最差：${st.label}）；點子項可看明細`}>
+      <div style={{ background: st.bg, borderLeft: `3px solid ${st.border}`, borderRadius: 3, padding: '1px 4px',
+                    fontSize: 12, lineHeight: '17px', fontWeight: 600, textAlign: 'center', color: '#111827' }}>
+        {agg.done}/{agg.total}
+      </div>
+    </Tooltip>
+  )
+}
 
 /** 把多個模組小計加總成一張（完成率＝合計已完成÷合計工項） */
 function mergeGroups(gs: WtGroup[], label: string): WtGroup {
@@ -211,6 +233,7 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
   const [groups, setGroups] = useState<string[]>([])
   const [keyword, setKeyword] = useState('')
   const [pick, setPick] = useState<CellPick | null>(null)
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set())   // 收合的項目父列 key；預設全部展開
   const [cellLoading, setCellLoading] = useState(false)
   const itemsRef = useRef<HTMLDivElement>(null)
 
@@ -301,6 +324,46 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
   }), [data, venue, groups, kw])
 
   const days = data?.days ?? []
+
+  // 子項依「項目」分組（group＋母項編號＋母項名稱）；無母項名稱的列維持平鋪。收合狀態；關鍵字命中時全部展開
+  const { flatRows, groupKeys } = useMemo(() => {
+    type Entry = { kind: 'row'; row: WtRow } | { kind: 'group'; key: string; head: WtRow; children: WtRow[] }
+    const entries: Entry[] = []
+    const byKey = new Map<string, Extract<Entry, { kind: 'group' }>>()
+    for (const r of rows) {
+      if (!r.parent_name) { entries.push({ kind: 'row', row: r }); continue }
+      const key = `G|${r.group}|${r.parent_no}|${r.parent_name}`
+      let g = byKey.get(key)
+      if (!g) { g = { kind: 'group', key, head: r, children: [] }; byKey.set(key, g); entries.push(g) }
+      g.children.push(r)
+    }
+    const flat: TRow[] = []
+    for (const e of entries) {
+      if (e.kind === 'row') { flat.push(e.row); continue }
+      const aggByDay: NonNullable<TRow['aggByDay']> = {}
+      for (const c of e.children) {
+        for (const [dk, cell] of Object.entries(c.cells)) {
+          const a = aggByDay[dk] ?? (aggByDay[dk] = { done: 0, total: 0, status: 'done' })
+          a.total += 1
+          if (cell.status === 'done') a.done += 1
+          if (STATUS_RANK[cell.status] > STATUS_RANK[a.status]) a.status = cell.status
+        }
+      }
+      flat.push({
+        ...e.head, key: e.key, isGroup: true, groupCount: e.children.length, aggByDay,
+        child_no: '', child_name: '', ragic_url: '', unscheduled: false, planned_only: [], cells: {},
+      })
+      if (kw || !collapsed.has(e.key)) flat.push(...e.children)
+    }
+    return { flatRows: flat, groupKeys: [...byKey.keys()] }
+  }, [rows, collapsed, kw])
+
+  const toggleGroup = (k: string) => setCollapsed(s => {
+    const n = new Set(s)
+    if (n.has(k)) n.delete(k)
+    else n.add(k)
+    return n
+  })
 
   // 模組下拉選項：依場域過濾，用 useMemo 穩定參考，避免每次 render 重建
   const groupOptions = useMemo(() => (data?.groups ?? [])
@@ -416,23 +479,32 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
       key: 'left-grp',
       children: [
         { title: '場域', dataIndex: 'venue', key: 'venue', fixed: 'left' as const, width: 52 },
-        { title: '母項', key: 'parent', fixed: 'left' as const, width: 150,
-          render: (_: unknown, r: WtRow) => (
-            <span style={{ display: 'inline-flex', alignItems: 'center', maxWidth: '100%' }}>
-              {CATEGORY_ICON[r.category] && (
-                <Tooltip title={`${r.category}｜${r.module}`}>
-                  <span style={{ color: CATEGORY_COLOR[r.category as keyof typeof CATEGORY_COLOR], fontSize: 14, marginInlineEnd: 4, flexShrink: 0 }}>
-                    {CATEGORY_ICON[r.category]}
-                  </span>
-                </Tooltip>
-              )}
-              <Text style={{ fontSize: 12 }} ellipsis={{ tooltip: `${r.parent_no} ${r.parent_name}`.trim() }}>
-                {r.parent_no && <Text type="secondary" style={{ fontSize: 12 }}>{r.parent_no} </Text>}{r.parent_name}
-              </Text>
-            </span>
-          ) },
+        { title: '項目', key: 'parent', fixed: 'left' as const, width: 150,
+          render: (_: unknown, r: TRow) => {
+            // 項目（父列）：點擊收合／展開；子列此欄留空，子項在「子項」欄
+            if (!r.isGroup) return null
+            const isOpen = !kw && !collapsed.has(r.key)
+            return (
+              <span onClick={() => toggleGroup(r.key)} title={isOpen ? '點擊收合' : '點擊展開'}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4, maxWidth: '100%', cursor: kw ? 'default' : 'pointer' }}>
+                {isOpen ? <DownOutlined style={{ fontSize: 10, color: '#6b7280' }} /> : <RightOutlined style={{ fontSize: 10, color: '#6b7280' }} />}
+                {CATEGORY_ICON[r.category] && (
+                  <Tooltip title={`${r.category}｜${r.module}`}>
+                    <span style={{ color: CATEGORY_COLOR[r.category as keyof typeof CATEGORY_COLOR], fontSize: 14, flexShrink: 0 }}>
+                      {CATEGORY_ICON[r.category]}
+                    </span>
+                  </Tooltip>
+                )}
+                <Text strong style={{ fontSize: 12 }} ellipsis={{ tooltip: `${r.parent_no} ${r.parent_name}`.trim() }}>
+                  {r.parent_no && <Text type="secondary" style={{ fontSize: 12 }}>{r.parent_no} </Text>}{r.parent_name}
+                </Text>
+                <Tag style={{ marginInlineStart: 2, fontSize: 10, lineHeight: '14px', paddingInline: 4, flexShrink: 0 }}>{r.groupCount} 子項</Tag>
+              </span>
+            )
+          } },
         { title: '子項', key: 'child', fixed: 'left' as const, width: 220,
-          render: (_: unknown, r: WtRow) => {
+          render: (_: unknown, r: TRow) => {
+            if (r.isGroup) return null
             const label = <>{r.child_no && <Text type="secondary" style={{ fontSize: 12 }}>{r.child_no} </Text>}{r.child_name}</>
             return (
               <div style={{ fontSize: 12, lineHeight: '16px' }}>
@@ -456,10 +528,10 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
           style: { padding: 2, background: d.is_today ? '#eff6ff' : d.is_weekend ? '#f9fafb' : undefined },
           onClick: () => { if (r.cells[String(d.day)]) openCell(r, d.day) },
         }),
-        render: (_: unknown, r: WtRow) => <ItemCell cell={r.cells[String(d.day)]} />,
+        render: (_: unknown, r: TRow) => (r.isGroup ? <GroupDayCell agg={r.aggByDay?.[String(d.day)]} /> : <ItemCell cell={r.cells[String(d.day)]} />),
       }],
     })),
-  ], [days, month, dayStaff])
+  ], [days, month, dayStaff, collapsed, kw])
 
   const rosterWidth = 150 + days.length * DAY_W_ROSTER + 88 + 90 + 88 + 96 + 90
   const itemWidth = 422 + days.length * DAY_W_ITEM   // 模組欄已隱藏：left 三欄 52+150+220
@@ -567,11 +639,17 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
           <Card size="small"
                 title={`工作子項 × 日（${rows.length} 列）${groups.length
                   ? `（已篩選：${(data?.groups ?? []).filter(g => groups.includes(g.key)).map(g => g.label).join('、')}）` : ''}`}
-                extra={groups.length ? <Button size="small" onClick={() => setGroups([])}>清除篩選</Button> : undefined}>
+                extra={
+                  <Space size={6}>
+                    {groupKeys.length > 0 && <Button size="small" onClick={() => setCollapsed(new Set())}>全部展開</Button>}
+                    {groupKeys.length > 0 && <Button size="small" onClick={() => setCollapsed(new Set(groupKeys))}>全部收合</Button>}
+                    {groups.length > 0 && <Button size="small" onClick={() => setGroups([])}>清除篩選</Button>}
+                  </Space>
+                }>
             {rows.length ? (
-              <Table<WtRow>
+              <Table<TRow>
                 size="small" bordered rowKey="key" pagination={false} virtual loading={cellLoading}
-                columns={itemColumns} dataSource={rows}
+                columns={itemColumns} dataSource={flatRows}
                 scroll={{ x: itemWidth, y: tableY }}
               />
             ) : <Empty description={data ? '沒有符合條件的工作' : ''} />}
