@@ -442,6 +442,7 @@ export interface WtCell {
   planned:   string[]
   executors: string[]
   status:    WtStatus
+  text?:     string[]   // 量測／數值型結果（格內顯示）
   ids:       string[]   // 該格對應的 Ragic 記錄 ID（點格子開工作日誌 Drawer 用）
 }
 

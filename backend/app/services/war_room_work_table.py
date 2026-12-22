@@ -55,6 +55,8 @@ from typing import Any, Callable, Optional
 from sqlalchemy.orm import Session
 
 from app.core.excel_utils import xlsx_safe
+from app.models.hotel_daily_inspection import HotelDIBatch, HotelDIItem
+from app.models.mall_facility_inspection import MallFIBatch, MallFIItem
 from app.models.b1b4_inspection import B1B4InspectionBatch, B1B4InspectionItem
 from app.models.b1f_inspection import B1FInspectionBatch, B1FInspectionItem
 from app.models.b2f_inspection import B2FInspectionBatch, B2FInspectionItem
@@ -69,7 +71,10 @@ from app.models.periodic_maintenance import PeriodicMaintenanceBatch, PeriodicMa
 from app.models.pm_plan import PmPlanItem
 from app.models.schedule import Schedule, ScheduleDetail, ShiftType, VENUE_FLAG as HOTEL_FLAG
 from app.routers import work_journal as wj
+from app.services.hotel_daily_inspection_sheet import item_status as hotel_item_status
+from app.services.hotel_daily_inspection_sources import TAB_LABELS as HDI_TAB_LABELS, TABS as HDI_TABS
 from app.services.inspection_field_rules import is_equipment_field
+from app.services.mall_daily_inspection_sheet import item_status as mall_item_status
 
 # ── 共用快取（戰情 KPI 與集團決策 Dashboard 共用同一份）──────────────────────────
 WT_CACHE_TTL = 300   # 秒；整月逐日掃描較慢，5 分鐘內重複開啟直接用快取（「重新整理」帶 refresh=True）
@@ -121,7 +126,7 @@ GROUP_CATEGORY = {
 _GROUP_ORDER = {g["key"]: i for i, g in enumerate(GROUPS)}
 
 # 小計口徑：巡檢以「次」計（每天每張巡檢表＝一次），其餘以列（子項／案件）計
-_COUNT_BY_CELL = {"mall_fi", "hotel_di"}   # 整棟巡檢改以「場次」計，見 _full_bi_summary
+_COUNT_BY_CELL: set[str] = set()   # 巡檢模組（整棟、商場每日、飯店每日）改以「場次」計，見 _tab_summary
 # 有「排定人員」可比對的模組（週期保養＝Ragic 排定人員、交辦／緊急＝交辦主管）；其餘預排數顯示「—」
 _HAS_PLAN = {"mall_pm", "full_bldg_pm", "hotel_pm", "mall_assign", "mall_urgent", "hotel_assign", "hotel_urgent"}
 _UNIT = {"mall_fi": "次", "full_bi": "次", "hotel_di": "次",
@@ -143,13 +148,13 @@ _PM_WORKLOG: dict[str, Any] = {
 
 # 沿用工作日誌的單日 fetcher（日期歸戶、人員拆分、完成狀況與工作日誌一致）
 _JOURNAL_FETCHERS: list[Callable[[Session, int, int, int], list[dict]]] = [
-    wj._fetch_luqun, wj._fetch_mall_fi,
-    wj._fetch_dazhi, wj._fetch_ihg, wj._fetch_hotel_di, wj._fetch_other_tasks,
+    wj._fetch_luqun,
+    wj._fetch_dazhi, wj._fetch_ihg, wj._fetch_other_tasks,
 ]
 
-# ── 整棟巡檢（2026-12-22）：項目＝整棟巡檢模組各 TAB，子項＝該 TAB 設備巡檢明細 ──
-# (TAB 名稱, 來源 Sheet keys, 是否彙總 TAB)。彙總 TAB 只產生畫面列；它的場次與其子 TAB 相同，
-# 不計入場次小計（避免重複計算）。TAB 順序與整棟巡檢模組一致；「B1-B4F抽排風設備」只列一次。
+# ── 巡檢模組共用：TAB → 項目（母）、設備巡檢明細 → 子項、場次計數（2026-12-22）────────────
+# 整棟巡檢（full_bi）與商場每日巡檢（mall_fi）共用 _tab_item_rows；兩者只差資料來源與狀態判定。
+# TAB 順序與各模組 TAB 一致；彙總 TAB 只產生畫面列，不計入場次小計（避免與子 TAB 重複計算）。
 _FULL_BI_TABS: list[tuple[str, tuple[str, ...], bool]] = [
     ("RF冷卻水塔、上水塔",                  ("rf_5",),                                True),
     ("B4F 整棟彙總",                        ("b4f_9", "b4f_10", "b4f_11", "b4f_12"),  True),
@@ -171,10 +176,19 @@ _FULL_BI_MODELS: dict[str, tuple[Any, Any]] = {
     "b1f_6": (B1FInspectionBatch, B1FInspectionItem),
     "b1b4_8": (B1B4InspectionBatch, B1B4InspectionItem),
 }
+# 商場每日巡檢：TAB 順序與 /mall-facility-inspection 模組一致（sheet_key＝MallFIBatch.sheet_key）
+_MALL_FI_TABS: list[tuple[str, tuple[str, ...], bool]] = [
+    ("1F ~ 4F配電室",   ("1-4f",),  False),
+    ("4F空調箱",        ("4f",),    False),
+    ("3F靜電機",        ("3f",),    False),
+    ("1F-3F空調箱",     ("1f-3f",), False),
+    ("1F水洗機",        ("1f",),    False),
+    ("B1F~B4F 巡檢",    ("b1f-b4f",), False),
+]
 
 
-def _full_bi_item_status(result_status: Optional[str]) -> str:
-    """設備子項結果 → 格子狀態：異常＝abnormal；未填／待處理＝open；正常或量測值＝done。"""
+def _bi_state(result_status: Optional[str]) -> str:
+    """巡檢子項結果 → 格子狀態：異常＝abnormal；未填／待處理＝open；正常、量測值＝done。"""
     if result_status == "abnormal":
         return "abnormal"
     if result_status in (None, "", "unchecked", "pending"):
@@ -182,65 +196,133 @@ def _full_bi_item_status(result_status: Optional[str]) -> str:
     return "done"
 
 
-def _full_bi_rows(db: Session, y: int, m: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """整棟巡檢整月：回傳 (子項列, 場次列)。
+# ── 整棟巡檢的資料來源 ──
+def _fb_batches(db: Session, sk: str, ym: str) -> dict[str, Any]:
+    BatchM, _ = _FULL_BI_MODELS[sk]
+    return {b.ragic_id: b for b in db.query(BatchM).filter(BatchM.inspection_date.like(f"{ym}%")).all()
+            if b.inspection_date and b.ragic_id.startswith(f"{sk}_")}   # 場次歸屬沿用 dashboard（ID 前綴）
 
-    場次＝整棟巡檢表的一筆 batch（同一天多場分開計，與 dashboard month_count 同口徑）；
-    場次列供小計計數。Sheet 歸屬沿用 dashboard：場次 ID 前綴 {sheet_key}_。
+
+def _fb_items(db: Session, sk: str, batch_ids: list[str]) -> list[Any]:
+    _, ItemM = _FULL_BI_MODELS[sk]
+    return db.query(ItemM).filter(ItemM.batch_ragic_id.in_(batch_ids)).all()
+
+
+def _fb_classify(sk: str, it: Any) -> Optional[tuple[str, str]]:
+    if not is_equipment_field(it.item_name, it.result_raw):
+        return None
+    text = (it.result_raw or "").strip() if it.result_status == "measure" else ""
+    return _bi_state(it.result_status), text
+
+
+# ── 商場每日巡檢的資料來源（與 /mall-facility-inspection dashboard 同口徑）──
+def _mf_batches(db: Session, sk: str, ym: str) -> dict[str, Any]:
+    return {b.ragic_id: b for b in db.query(MallFIBatch).filter(
+        MallFIBatch.sheet_key == sk, MallFIBatch.inspection_date.like(f"{ym}%")).all() if b.inspection_date}
+
+
+def _mf_items(db: Session, sk: str, batch_ids: list[str]) -> list[Any]:
+    return db.query(MallFIItem).filter(MallFIItem.batch_ragic_id.in_(batch_ids)).all()
+
+
+def _note_classifier(status_fn: Callable[..., str]) -> Callable[[str, Any], Optional[tuple[str, str]]]:
+    """附註／文字欄不算設備項目（與 dashboard KPI 一致）；量測值視為已填並顯示數值。"""
+    def classify(sk: str, it: Any) -> Optional[tuple[str, str]]:
+        st = status_fn(sk, it.item_name, it.result_raw, bool(it.is_note))
+        if st == "note":
+            return None
+        text = (it.result_raw or "").strip() if st == "measure" else ""
+        return _bi_state(st), text
+    return classify
+
+
+_mf_classify = _note_classifier(mall_item_status)
+
+
+# ── 飯店每日巡檢的資料來源（與 /hotel-daily-inspection dashboard 同口徑）──
+_HOTEL_DI_TABS: list[tuple[str, tuple[str, ...], bool]] = [(HDI_TAB_LABELS[t], (t,), False) for t in HDI_TABS]
+
+
+def _hd_batches(db: Session, sk: str, ym: str) -> dict[str, Any]:
+    return {b.ragic_id: b for b in db.query(HotelDIBatch).filter(
+        HotelDIBatch.sheet_key == sk, HotelDIBatch.inspection_date.like(f"{ym}%")).all() if b.inspection_date}
+
+
+def _hd_items(db: Session, sk: str, batch_ids: list[str]) -> list[Any]:
+    return db.query(HotelDIItem).filter(HotelDIItem.batch_ragic_id.in_(batch_ids)).all()
+
+
+_hd_classify = _note_classifier(hotel_item_status)
+
+
+def _tab_item_rows(db: Session, y: int, m: int, group: str, tabs: list[tuple[str, tuple[str, ...], bool]],
+                   fetch_batches: Callable[..., dict[str, Any]], fetch_items: Callable[..., list[Any]],
+                   classify: Callable[[str, Any], Optional[tuple[str, str]]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """巡檢模組整月共用：回傳 (子項列, 場次列)。
+
+    場次＝一筆 batch（同日多場分開計，與 dashboard month_count 同口徑）；場次列供小計計數。
+    子項＝設備巡檢明細；格子＝當日場次的該項結果（正常／量測＝綠、異常＝紅、未填＝黃）。
     """
     ym = f"{y:04d}/{m:02d}"
     rows: dict[str, dict[str, Any]] = {}
     seq_min: dict[str, int] = {}
     tab_of: dict[str, int] = {}
     sessions: list[dict[str, Any]] = []
-    for ti, (label, sheet_keys, is_summary) in enumerate(_FULL_BI_TABS, 1):
+    for ti, (label, sheet_keys, is_summary) in enumerate(tabs, 1):
         for sk in sheet_keys:
-            BatchM, ItemM = _FULL_BI_MODELS[sk]
-            batches = {
-                b.ragic_id: b for b in db.query(BatchM).filter(BatchM.inspection_date.like(f"{ym}%")).all()
-                if b.inspection_date and b.ragic_id.startswith(f"{sk}_")
-            }
+            batches = fetch_batches(db, sk, ym)
             if not batches:
                 continue
-            sess: dict[str, dict[str, Any]] = {}
-            for bid, b in batches.items():
-                sess[bid] = {"summary": is_summary, "done": True, "abnormal": False, "day": int(b.inspection_date.split("/")[-1])}
-            for it in db.query(ItemM).filter(ItemM.batch_ragic_id.in_(list(batches))).all():
-                if not is_equipment_field(it.item_name, it.result_raw):
-                    continue
+            sess = {bid: {"summary": is_summary, "done": True, "abnormal": False,
+                          "day": int(b.inspection_date.split("/")[-1])} for bid, b in batches.items()}
+            for it in fetch_items(db, sk, list(batches)):
                 b = batches.get(it.batch_ragic_id)
                 if b is None:
                     continue
-                st = _full_bi_item_status(it.result_status)
+                cls = classify(sk, it)
+                if cls is None:
+                    continue
+                st, text = cls
                 s = sess[b.ragic_id]
                 if st == "open":
                     s["done"] = False
                 elif st == "abnormal":
                     s["abnormal"] = True
-                key = f"full_bi:{ti}:{it.item_name}"
+                key = f"{group}:{ti}:{it.item_name}"
                 row = rows.get(key)
                 if row is None:
-                    row = rows[key] = _new_row("full_bi", f"{ti}:{it.item_name}",
+                    row = rows[key] = _new_row(group, f"{ti}:{it.item_name}",
                                                parent_no=str(ti), parent_name=label, child_name=it.item_name)
                     seq_min[key] = it.seq_no or 0
                     tab_of[key] = ti
                 else:
                     seq_min[key] = min(seq_min[key], it.seq_no or 0)
-                _add_cell(row, s["day"], [], _names(b.inspector_name), st, b.ragic_id)
+                _add_cell(row, s["day"], [], _names(b.inspector_name), st, b.ragic_id, text)
             sessions.extend(sess.values())
     # 子項編號：母號＝TAB 序號，子號依設備明細順序（seq_no）
-    out = list(rows.values())
     k_in_tab: dict[int, int] = defaultdict(int)
     for key in sorted(rows, key=lambda k: (tab_of[k], seq_min[k], k)):
         row = rows[key]
         k_in_tab[tab_of[key]] += 1
         row["child_no"] = f"{tab_of[key]}.{k_in_tab[tab_of[key]]}"
-        row["_sort"] = (_GROUP_ORDER["full_bi"], tab_of[key], k_in_tab[tab_of[key]])
-    return out, sessions
+        row["_sort"] = (_GROUP_ORDER[group], tab_of[key], k_in_tab[tab_of[key]])
+    return list(rows.values()), sessions
 
 
-def _full_bi_summary(sessions: list[dict[str, Any]]) -> dict[str, Any]:
-    """整棟巡檢小計：以場次計（彙總 TAB 不計）。異常＝場次內有異常子項。"""
+def _full_bi_rows(db: Session, y: int, m: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    return _tab_item_rows(db, y, m, "full_bi", _FULL_BI_TABS, _fb_batches, _fb_items, _fb_classify)
+
+
+def _mall_fi_rows(db: Session, y: int, m: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    return _tab_item_rows(db, y, m, "mall_fi", _MALL_FI_TABS, _mf_batches, _mf_items, _mf_classify)
+
+
+def _hotel_di_rows(db: Session, y: int, m: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    return _tab_item_rows(db, y, m, "hotel_di", _HOTEL_DI_TABS, _hd_batches, _hd_items, _hd_classify)
+
+
+def _tab_summary(sessions: list[dict[str, Any]]) -> dict[str, Any]:
+    """巡檢模組小計：以場次計（彙總 TAB 不計）。異常＝場次內有異常子項。"""
     cnt = [s for s in sessions if not s["summary"]]
     items = len(cnt)
     done = sum(1 for s in cnt if s["done"])
@@ -249,6 +331,8 @@ def _full_bi_summary(sessions: list[dict[str, Any]]) -> dict[str, Any]:
         "items": items, "done": done, "open": items - done, "overdue": 0, "abnormal": abnormal,
         "rate": round(done / items * 100, 1) if items else 0.0,
     }
+
+
 
 _MMDD_RE = re.compile(r"(?:(\d{4})[/-])?(\d{1,2})[/-](\d{1,2})$")
 
@@ -300,10 +384,12 @@ def _new_row(group: str, key: str, **kw: Any) -> dict[str, Any]:
 
 
 def _add_cell(row: dict[str, Any], day: int, planned: list[str], executors: list[str], status: str,
-              ragic_id: str = "") -> None:
+              ragic_id: str = "", text: str = "") -> None:
     cell = row["cells"].get(day)
     if cell is None:
-        cell = row["cells"][day] = {"planned": [], "executors": [], "status": status, "ids": []}
+        cell = row["cells"][day] = {"planned": [], "executors": [], "status": status, "ids": [], "text": []}
+    if text and text not in cell["text"]:
+        cell["text"].append(text)   # 量測／數值型結果（如室內溫度 21）顯示在格內
     if ragic_id and ragic_id not in cell["ids"]:
         cell["ids"].append(ragic_id)   # 點格子開 Drawer：用工作日誌當日資料找這幾筆
     for p in planned:
@@ -490,7 +576,7 @@ def _journal_target(r: dict[str, Any]) -> Optional[tuple[str, str, dict[str, Any
             "child_name": " ".join(filter(None, [det.get("發生樓層", ""), det.get("標題", "")])) or r.get("task", ""),
             "ragic_url": r.get("ragic_url", ""),
         }
-    if src in ("mall_fi", "hotel_di"):
+    if src == "hotel_di":
         name = det.get("巡檢表名稱") or r.get("task", "")
         return src, name, {"child_name": name}
     if src == "ihg":
@@ -515,7 +601,7 @@ def _journal_target(r: dict[str, Any]) -> Optional[tuple[str, str, dict[str, Any
 def _journal_status(r: dict[str, Any]) -> str:
     src = r.get("source")
     det = r.get("detail") or {}
-    if src in ("mall_fi", "hotel_di"):
+    if src == "hotel_di":
         return "done"
     if src == "ihg":
         return "done" if (det.get("完成日期") or "完成" in (det.get("狀態") or "")) else "open"
@@ -548,7 +634,7 @@ def _journal_rows(db: Session, y: int, m: int) -> list[dict[str, Any]]:
         g = _GROUP_ORDER[row["group"]]
         if row["group"] == "ihg":
             row["_sort"] = (g, _natural_key(row["parent_no"]), _natural_key(row["child_no"]))
-        elif row["group"] in ("mall_fi", "hotel_di"):
+        elif row["group"] == "hotel_di":
             row["_sort"] = (g, _natural_key(row["child_name"]))
         else:
             row["_sort"] = (g, first_day[row["key"]], _natural_key(row["child_no"] or row["child_name"]))
@@ -597,7 +683,7 @@ def _group_summary(g: dict[str, str], g_rows: list[dict[str, Any]], not_this_mon
         "done": done,
         "open": items - done - overdue,
         "overdue": overdue,
-        "abnormal": 0,   # 只有整棟巡檢有異常（見 _full_bi_summary）
+        "abnormal": 0,   # 只有巡檢模組（整棟、商場每日）有異常（見 _tab_summary）
         "planned": planned,
         "mismatch": mismatch,
         "unscheduled": sum(1 for r in g_rows if r.get("unscheduled")),
@@ -623,7 +709,9 @@ def compute_work_table(db: Session, y: int, m: int, today: _date) -> dict[str, A
     cdb = wj._QueryCacheSession(db)   # 整月逐日掃描共用：各表只查一次
     rows += _journal_rows(cdb, y, m)
     fb_rows, fb_sessions = _full_bi_rows(cdb, y, m)
-    rows += fb_rows
+    mf_rows, mf_sessions = _mall_fi_rows(cdb, y, m)
+    hd_rows, hd_sessions = _hotel_di_rows(cdb, y, m)
+    rows += fb_rows + mf_rows + hd_rows
     rows.sort(key=lambda r: (_GROUP_ORDER[r["group"]], r.pop("_sort", ())))
 
     # 每人每天的工時（分鐘）：取工作日誌（_build_daily）各列 work_min 加總，只計具名人員
@@ -636,8 +724,8 @@ def compute_work_table(db: Session, y: int, m: int, today: _date) -> dict[str, A
                 daily_min[(pdata["person"], d)] += mins
                 if r.get("source") in _PM_SOURCES:
                     group_min[r["source"]] += mins
-                elif r.get("source") == "full_bi":
-                    group_min["full_bi"] += mins
+                elif r.get("source") in ("full_bi", "mall_fi", "hotel_di"):
+                    group_min[r["source"]] += mins
                 else:
                     tgt = _journal_target(r)
                     if tgt is not None:
@@ -695,7 +783,11 @@ def compute_work_table(db: Session, y: int, m: int, today: _date) -> dict[str, A
               for g in GROUPS]
     for gs in groups:
         if gs["key"] == "full_bi":
-            gs.update(_full_bi_summary(fb_sessions))   # 整棟巡檢：場次口徑
+            gs.update(_tab_summary(fb_sessions))   # 整棟巡檢：場次口徑
+        elif gs["key"] == "mall_fi":
+            gs.update(_tab_summary(mf_sessions))   # 商場每日巡檢：場次口徑
+        elif gs["key"] == "hotel_di":
+            gs.update(_tab_summary(hd_sessions))   # 飯店每日巡檢：場次口徑
 
     for r in rows:
         r["cells"] = {str(d): c for d, c in sorted(r["cells"].items())}
@@ -715,6 +807,8 @@ def _cell_text(cell: dict[str, Any]) -> str:
     if cell.get("planned"):
         lines.append("排：" + "、".join(cell["planned"]))
     lines.append("執：" + ("、".join(cell["executors"]) if cell.get("executors") else "－"))
+    if cell.get("text"):
+        lines.append("值：" + "、".join(cell["text"]))
     return "\n".join(lines)
 
 

@@ -272,6 +272,7 @@ function ItemCell({ cell }: { cell?: WtCell }) {
         {planned && <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: '#374151' }}>排：{planned}</div>}
         <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: '#111827' }}>執：{execs}</div>
         {cell.status === 'abnormal' && <div style={{ whiteSpace: 'nowrap', fontWeight: 600, color: '#b91c1c' }}>異常</div>}
+        {!!cell.text?.length && <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: 600, color: '#1d4ed8' }}>值：{cell.text.join('、')}</div>}
       </div>
     </Tooltip>
   )
