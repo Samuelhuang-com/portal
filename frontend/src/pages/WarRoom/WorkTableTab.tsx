@@ -17,7 +17,7 @@
  *   兩邊同一份程式、同一份後端服務，改一處兩邊同步；兩邊各自只差權限與 API 前綴。
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Button, Card, ConfigProvider, DatePicker, Empty, Input, Progress, Segmented, Select, Space, Spin, Table, Tag, Tooltip, Typography, message } from 'antd'
+import { Alert, Button, Card, Collapse, ConfigProvider, DatePicker, Empty, Input, Progress, Segmented, Select, Space, Spin, Table, Tag, Tooltip, Typography, message } from 'antd'
 import {
   DownloadOutlined, FullscreenExitOutlined, FullscreenOutlined, ReloadOutlined,
   SafetyCertificateOutlined, SettingOutlined, SolutionOutlined, ThunderboltOutlined, ToolOutlined,
@@ -442,15 +442,23 @@ export default function WorkTableTab({ getContainer: parentContainer, apiBase = 
       {error && <Alert type="error" showIcon message={error} />}
 
       <Spin spinning={loading} tip="整月資料計算中，第一次載入約需數十秒…">
-        <Card size="small" title={`班表（飯店＋商場，同一人合併）— ${month.format('YYYY 年 M 月')}`} style={{ marginBottom: 12 }}>
-          {roster.length ? (
-            <Table<WtPerson>
-              size="small" bordered rowKey="name" pagination={false}
-              columns={rosterColumns} dataSource={roster}
-              scroll={{ x: rosterWidth, y: 420 }}
-            />
-          ) : <Empty description={data ? '本月沒有班表資料' : ''} />}
-        </Card>
+        {/* 班表預設收合，點標題才展開 */}
+        <Collapse
+          size="small" style={{ marginBottom: 12, background: '#fff' }}
+          defaultActiveKey={[]}
+          items={[{
+            key: 'roster',
+            label: <Text strong>{`班表（飯店＋商場，同一人合併）— ${month.format('YYYY 年 M 月')}`}</Text>,
+            extra: <Text type="secondary" style={{ fontSize: 12 }}>{roster.length} 人</Text>,
+            children: roster.length ? (
+              <Table<WtPerson>
+                size="small" bordered rowKey="name" pagination={false}
+                columns={rosterColumns} dataSource={roster}
+                scroll={{ x: rosterWidth, y: 420 }}
+              />
+            ) : <Empty description={data ? '本月沒有班表資料' : ''} />,
+          }]}
+        />
 
         {summaryGroups.length > 0 && (
           <Card size="small" style={{ marginBottom: 12 }}
