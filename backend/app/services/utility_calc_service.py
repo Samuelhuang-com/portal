@@ -23,7 +23,7 @@ from typing import Any, Optional
 # ── 現行 Excel 檔名（數字追溯與驗證顯示用） ───────────────────────────────────
 X_F3 = "0_2026年10月電錶記錄-加入飯店表照抄for 核算用.xlsx"
 X_F2 = "2026年電錶記錄及費用計算.xlsx"
-X_F4 = "202610專櫃水電費計收表.xlsx"
+X_F4 ="202610專櫃水電費計收表.xlsx"
 X_F1 = "2026水電費用統計及請款單.xlsx"
 X_W = "115Y10月自來水實際費用-新式計算式.xlsx"
 X_BS = "2026年10月份中華電信／台灣大哥大基地台電錶.docx"
@@ -101,6 +101,22 @@ def _p(params: dict, key: str, default: Any) -> Any:
     return default if v is None else v
 
 
+def mof_kwh_for_bill(bill: Optional[dict]) -> Optional[float]:
+    """台電帳單 MOF 度數 = 同期間帳單前 7 時段度數（tou[:7] 的 kwh）合計。
+    無帳單、或任一時段缺度數 → None（呼叫端顯示缺值，不當成 0）。電錶記錄 H26 與度數校正表共用。"""
+    tou = ((bill or {}).get("tou") or [])[:7]
+    kwhs: list[float] = []
+    for t in tou:
+        k = t.get("kwh")
+        if k is None or isinstance(k, bool):
+            return None
+        try:
+            kwhs.append(float(k))
+        except (TypeError, ValueError):
+            return None
+    return sum(kwhs) if kwhs else None
+
+
 def calculate(ci: CalcInput) -> dict[str, Node]:   # noqa: C901 — 依 Excel 公式逐條展開，刻意不拆
     N: dict[str, Node] = {}
     P = ci.params
@@ -124,20 +140,21 @@ def calculate(ci: CalcInput) -> dict[str, Node]:   # noqa: C901 — 依 Excel �
         put(f"usage.{code}", f"{code} 本月用量", val, "月底讀數－上月底讀數", [], f"{X_F3}｜空調箱電表!第7列", group="用量")
 
     u = lambda c: nz(ci.usage.get(c))  # noqa: E731
-    mof_kwh = nz(ci.bill_power.get("mof_kwh"))
-    put("bill.mof_kwh", "MOF 度數（台電）", mof_kwh, "台電提供（人工輸入）", [], f"{X_F3}｜2026010抄錶ACB123!H26", group="帳單")
+    # MOF 度數（台電）= 同期間台電帳單前 7 時段度數合計（與 utility_sheet H26 共用 mof_kwh_for_bill）；缺帳單或缺度數 → None（缺值）
+    mof_kwh = mof_kwh_for_bill(ci.bill_power)
+    put("bill.mof_kwh", "MOF 度數（台電）", mof_kwh, "同期間台電帳單七段度數合計", [], f"{X_F3}｜2026010抄錶ACB123!H26", group="帳單")
 
     # ── 1. 第一段校正：MOF 度數依 ACB1／CAM／ACB3 使用比例分配差異（① D26:G29） ─────────
     s1 = u("ACB1") + u("CAM") + u("ACB3")
     put("cal1.sum", "ACB1＋CAM＋ACB3 加總", s1, "ACB1＋CAM＋ACB3", ["usage.ACB1", "usage.CAM", "usage.ACB3"], f"{X_F3}｜2026010抄錶ACB123!G26", group="第一段校正")
-    d1 = mof_kwh - s1
+    d1 = None if mof_kwh is None else mof_kwh - s1  # 無 MOF 度數時差異與校正值留空，不算成 0
     put("cal1.diff", "與台電度數差異", d1, "MOF 度數（台電）－加總", ["bill.mof_kwh", "cal1.sum"], f"{X_F3}｜2026010抄錶ACB123!I26", group="第一段校正")
     for code, col in (("ACB1", "D"), ("CAM", "E"), ("ACB3", "F")):
         r = xround(u(code) / s1, 6) if s1 else 0.0
         put(f"cal1.ratio.{code}", f"{code} 使用度數比", r, f"ROUND({code}÷加總, 6)", [f"usage.{code}", "cal1.sum"], f"{X_F3}｜2026010抄錶ACB123!{col}27", "", "第一段校正")
-        dd = xround(r * d1, 3)
+        dd = None if d1 is None else xround(r * d1, 3)
         put(f"cal1.delta.{code}", f"{code} 度數差", dd, "ROUND(比例×差異, 3)", [f"cal1.ratio.{code}", "cal1.diff"], f"{X_F3}｜2026010抄錶ACB123!{col}28", group="第一段校正")
-        put(f"cal1.{code}", f"{code} 校正後", u(code) + dd, "用量＋度數差", [f"usage.{code}", f"cal1.delta.{code}"], f"{X_F3}｜2026010抄錶ACB123!{col}29", group="第一段校正")
+        put(f"cal1.{code}", f"{code} 校正後", None if dd is None else u(code) + dd, "用量＋度數差", [f"usage.{code}", f"cal1.delta.{code}"], f"{X_F3}｜2026010抄錶ACB123!{col}29", group="第一段校正")
 
     # ── 2. 第二段校正：ACB3 校正值拆泰市場（① D34:N37） ────────────────────────────
     thai_raw = sum(u(c) for c in THAI6)

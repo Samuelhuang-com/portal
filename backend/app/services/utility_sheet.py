@@ -13,7 +13,7 @@ import re
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from app.services.utility_calc_service import xround
+from app.services.utility_calc_service import mof_kwh_for_bill, xround
 
 TEMPLATE_PATH = Path(__file__).with_name("utility_sheet_template.json")
 SHEET_A = "202610抄錶ACB123"
@@ -41,6 +41,8 @@ def template() -> dict[str, dict[str, dict]]:
                 c["f"] = c["f"].replace("*2000", f"*${CT_RATIO_CELL[0]}${CT_RATIO_CELL[1:]}")
         a[CT_RATIO_CELL] = {"n": 2000}
         a["I8"] = {"f": f"=${CT_RATIO_CELL[0]}${CT_RATIO_CELL[1:]}"}
+        # H26 MOF度數(台電)：不再用寫死的數字，改為 Portal 帳單 tou 度數加總（見 render）
+        a["H26"] = {"n": 0}
         _template = tpl
     return _template
 
@@ -345,6 +347,12 @@ def render(nodes: dict[str, Any], bill_power: dict[str, Any], matrix: dict, para
     ratio = 2000.0 if ratio is None else float(ratio)
     a_inputs[CT_RATIO_CELL] = ratio
     a_inputs["I8"] = ratio
+    # H26 MOF度數(台電) = 台電電費帳單前 7 個時段的度數加總；缺任一時段度數則標示缺讀值，不算錯誤數字
+    mof = mof_kwh_for_bill(bill_power)
+    if mof is not None:
+        a_inputs["H26"] = mof
+    else:
+        a_blanks.add("H26")
     b_inputs = build_inputs_b(nodes, bill_power, params)
     sa = Sheet(SHEET_A, a_inputs, a_blanks)
     sb = Sheet(SHEET_B, b_inputs)
