@@ -15,6 +15,8 @@ export interface SiteConfigForm {
   login_title: string
   /** 登入頁副標 */
   login_subtitle: string
+  /** 表頭天氣圖示動畫開關 */
+  weather_animation: boolean
 }
 
 export interface SiteConfigDetail extends SiteConfigForm {
@@ -28,7 +30,7 @@ export async function fetchSiteConfigDetail(): Promise<SiteConfigDetail> {
   return res.data
 }
 
-/** 更新三段顯示文字。需系統管理員。 */
+/** 更新站台設定（三段顯示文字與天氣圖示動畫）。需系統管理員。 */
 export async function updateSiteConfig(payload: SiteConfigForm): Promise<SiteConfigDetail> {
   const res = await apiClient.put<SiteConfigDetail>('/site-config', payload)
   return res.data

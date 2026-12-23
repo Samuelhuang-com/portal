@@ -39,7 +39,9 @@ router = APIRouter()
 
 # 設定鍵；採 `分類.欄位` 命名。
 # 三段各存一列，未來要加 Logo、頁尾直接加 key，不必改資料表。
-KEYS = ("site.title", "site.login_title", "site.login_subtitle")
+# 天氣圖示動畫開關：存 "1"／"0"，沒資料視為開啟。
+WEATHER_ANIMATION_KEY = "site.weather_animation"
+KEYS = ("site.title", "site.login_title", "site.login_subtitle", WEATHER_ANIMATION_KEY)
 
 # 資料表沒有資料時的保底值（＝現行畫面文字）。
 # 前端 `siteConfig.ts` 也有一份同樣的常數，兩邊都掛掉時才會用到那一份。
@@ -69,6 +71,8 @@ def _compose(rows: dict[str, SystemSetting]) -> dict:
         row = rows.get(key)
         value = (row.value or "").strip() if row else ""
         result[field] = value or DEFAULTS[key]
+    anim = rows.get(WEATHER_ANIMATION_KEY)
+    result["weather_animation"] = not anim or anim.value != "0"
     return result
 
 
@@ -106,7 +110,7 @@ def update_site_config(
     db: Session = Depends(get_db),
     current_user: User = Depends(is_system_admin),
 ):
-    """更新三段顯示文字。僅系統管理員可操作。"""
+    """更新站台設定。僅系統管理員可操作。"""
     rows = _read_rows(db)
 
     for field, key in _FIELD_TO_KEY.items():
@@ -116,6 +120,14 @@ def update_site_config(
             db.add(row)
             rows[key] = row
         row.value = getattr(payload, field)
+        row.updated_by = current_user.email
+
+    if payload.weather_animation is not None:
+        row = rows.get(WEATHER_ANIMATION_KEY)
+        if row is None:
+            row = SystemSetting(key=WEATHER_ANIMATION_KEY)
+            db.add(row)
+        row.value = "1" if payload.weather_animation else "0"
         row.updated_by = current_user.email
 
     db.commit()

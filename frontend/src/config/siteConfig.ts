@@ -11,6 +11,7 @@
  *   site_title     → 側邊欄標題 ＋ 瀏覽器分頁標題
  *   login_title    → 登入頁大標
  *   login_subtitle → 登入頁副標
+ * 另有 weather_animation（表頭天氣圖示動畫開關，預設開啟）。
  *
  * 2026-08-11 變更沿革：
  *   ① 原本讀 `public/config.json` → 改讀後端 API。
@@ -40,11 +41,13 @@ interface SiteConfigPayload {
   site_title?: string
   login_title?: string
   login_subtitle?: string
+  weather_animation?: boolean
 }
 
 let siteTitle = DEFAULTS.siteTitle
 let loginTitle = DEFAULTS.loginTitle
 let loginSubtitle = DEFAULTS.loginSubtitle
+let weatherAnimation = true
 
 /** 側邊欄標題／瀏覽器分頁標題 */
 export const getSiteTitle = (): string => siteTitle
@@ -55,11 +58,15 @@ export const getLoginTitle = (): string => loginTitle
 /** 登入頁副標 */
 export const getLoginSubtitle = (): string => loginSubtitle
 
+/** 表頭天氣圖示是否播放動畫 */
+export const getWeatherAnimation = (): boolean => weatherAnimation
+
 /** 套用後端回傳的設定；缺欄或空字串一律退回該欄預設值。 */
 function apply(data: SiteConfigPayload): void {
   siteTitle = (data.site_title ?? '').trim() || DEFAULTS.siteTitle
   loginTitle = (data.login_title ?? '').trim() || DEFAULTS.loginTitle
   loginSubtitle = (data.login_subtitle ?? '').trim() || DEFAULTS.loginSubtitle
+  weatherAnimation = data.weather_animation ?? true
 }
 
 /**

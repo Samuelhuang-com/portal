@@ -22,14 +22,17 @@ class SiteConfigResponse(BaseModel):
     site_title: str = Field(..., description="側邊欄標題＋瀏覽器分頁標題")
     login_title: str = Field(..., description="登入頁大標")
     login_subtitle: str = Field(..., description="登入頁副標")
+    weather_animation: bool = Field(True, description="表頭天氣圖示動畫開關")
 
 
 class SiteConfigUpdate(BaseModel):
-    """PUT /api/v1/site-config 的 request body。三欄皆必填。"""
+    """PUT /api/v1/site-config 的 request body。三段文字必填；開關省略時維持原值。"""
 
     site_title: str = Field(..., min_length=1, max_length=_MAX_LEN)
     login_title: str = Field(..., min_length=1, max_length=_MAX_LEN)
     login_subtitle: str = Field(..., min_length=1, max_length=_MAX_LEN)
+
+    weather_animation: Optional[bool] = None
 
     @field_validator("site_title", "login_title", "login_subtitle")
     @classmethod

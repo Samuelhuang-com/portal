@@ -8,6 +8,8 @@ import { Button, Popover, Space, Table, Typography } from 'antd'
 import { CloudOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import apiClient from '@/api/client'
+import { getWeatherAnimation } from '@/config/siteConfig'
+import WeatherIcon from './WeatherIcon'
 
 const { Text } = Typography
 
@@ -32,6 +34,12 @@ interface TaipeiToday {
 const ICON_URL = (code: number) =>
   `https://www.cwa.gov.tw/V8/assets/img/weather_icons/weathers/svg_icon/day/${String(code).padStart(2, '0')}.svg`
 
+/** 「動畫開關」開啟時用自繪動畫圖示，關閉時用氣象署原圖示。 */
+const weatherIcon = (code: number, size: number, label = '') => {
+  const img = <img src={ICON_URL(code)} alt={label} width={size} height={size} />
+  return getWeatherAnimation() ? <WeatherIcon code={code} size={size} label={label} fallback={img} /> : img
+}
+
 const forecastTable = (daily: DailyForecast[]) => (
   <Table<DailyForecast>
     size="small"
@@ -43,7 +51,7 @@ const forecastTable = (daily: DailyForecast[]) => (
       { title: '日期', key: 'date', render: (_, d) => <Text>{d.date}（{d.weekday}）</Text> },
       {
         title: '天氣', key: 'icon', width: 56, align: 'center',
-        render: (_, d) => (d.icon !== null ? <img src={ICON_URL(d.icon)} alt="" width={22} height={22} /> : null),
+        render: (_, d) => (d.icon !== null ? weatherIcon(d.icon, 22) : null),
       },
       {
         title: '溫度', key: 'temp', width: 104, align: 'right',
@@ -70,7 +78,7 @@ export default function HeaderWeather() {
       <Text strong style={{ fontSize: 15, fontVariantNumeric: 'tabular-nums' }}>{today.format('YYYY/MM/DD')}</Text>
       {w?.available && w.icon !== undefined && (
         <Space size={6} align="center">
-          <img src={ICON_URL(w.icon)} alt="臺北今日天氣" width={24} height={24} />
+          {weatherIcon(w.icon, 24, '臺北今日天氣')}
           <Text style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>{w.low}–{w.high}°C</Text>
           {w.observed && (
             <Text strong title={w.observed.observed_at ? `實測時間 ${w.observed.observed_at}` : '實測'} style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>

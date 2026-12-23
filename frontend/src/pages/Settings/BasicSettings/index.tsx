@@ -14,7 +14,7 @@
  */
 import { useState, useEffect } from 'react'
 import {
-  Typography, Breadcrumb, Card, Form, Input, Button, Space, Alert, Spin, message, Divider,
+  Typography, Breadcrumb, Card, Form, Input, Button, Space, Alert, Spin, message, Divider, Switch,
 } from 'antd'
 import { HomeOutlined, SettingOutlined, SaveOutlined, BankOutlined } from '@ant-design/icons'
 import { fetchSiteConfigDetail, updateSiteConfig } from '@/api/siteConfig'
@@ -23,7 +23,7 @@ import { NAV_GROUP, NAV_PAGE } from '@/constants/navLabels'
 
 const { Title, Text } = Typography
 
-const EMPTY: SiteConfigForm = { site_title: '', login_title: '', login_subtitle: '' }
+const EMPTY: SiteConfigForm = { site_title: '', login_title: '', login_subtitle: '', weather_animation: true }
 
 export default function BasicSettingsPage() {
   const [form] = Form.useForm<SiteConfigForm>()
@@ -45,6 +45,7 @@ export default function BasicSettingsPage() {
           site_title: data.site_title,
           login_title: data.login_title,
           login_subtitle: data.login_subtitle,
+          weather_animation: data.weather_animation,
         }
         setConfig(data)
         setPreview(values)
@@ -65,8 +66,9 @@ export default function BasicSettingsPage() {
         site_title: values.site_title.trim(),
         login_title: values.login_title.trim(),
         login_subtitle: values.login_subtitle.trim(),
+        weather_animation: values.weather_animation,
       })
-      message.success('已儲存，重新載入頁面套用新文字…')
+      message.success('已儲存，重新載入頁面套用新設定…')
       // 顯示文字在 React 掛載前就已讀取並快取在模組變數裡，
       // 側邊欄與登入頁不會自動重新渲染，因此直接整頁重載最單純可靠。
       setTimeout(() => window.location.reload(), 800)
@@ -93,6 +95,7 @@ export default function BasicSettingsPage() {
       site_title: config.site_title,
       login_title: config.login_title,
       login_subtitle: config.login_subtitle,
+      weather_animation: config.weather_animation,
     }
     form.setFieldsValue(values)
     setPreview(values)
@@ -129,7 +132,7 @@ export default function BasicSettingsPage() {
       <Spin spinning={loading}>
         <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
           {/* ── 表單 ── */}
-          <Card title="站台顯示文字" style={{ flex: '1 1 420px', minWidth: 380 }}>
+          <Card title="站台設定" style={{ flex: '1 1 420px', minWidth: 380 }}>
             <Form
               form={form}
               layout="vertical"
@@ -161,6 +164,15 @@ export default function BasicSettingsPage() {
                 rules={rules('登入頁副標')}
               >
                 <Input placeholder="例：維春集團內部作業與管理平台" allowClear />
+              </Form.Item>
+
+              <Form.Item
+                name="weather_animation"
+                label="天氣圖示動畫"
+                valuePropName="checked"
+                extra="表頭與 5 天預測的天氣圖示。關閉時顯示中央氣象署原圖示。全站使用者共用。"
+              >
+                <Switch checkedChildren="開" unCheckedChildren="關" />
               </Form.Item>
 
               <Space>
