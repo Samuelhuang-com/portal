@@ -1181,7 +1181,7 @@ FEE_LABELS = {
 #   商場／專櫃：報修類型＝「專櫃」，或已完成且扣款專櫃有值（扣款費用 ≥ 0）者為專櫃，其餘為商場。
 #   專櫃扣款（一列）：已完成 + 報修類型＝專櫃 + 扣款費用＞0 + 扣款專櫃有值。
 #   扣款專櫃家數：同一組案件，依扣款專櫃欄位以「、」拆開計算店名（去重）。
-#   支出比例：專櫃委外（或自行）÷ 商場維修費用總計（商場委外＋商場自行維修）× 100。
+#   支出比例：（商場＋專櫃）委外（或自行維修）÷ 月份維修費用總計 × 100；兩者合計 100%。
 # ═════════════════════════════════════════════════════════════════════════════
 
 FEE_SPLIT_KEYS = [
@@ -1235,12 +1235,14 @@ def _case_split(c: "RepairCase") -> dict[str, float]:
 
 
 def _with_ratios(d: dict) -> dict:
-    """支出比例（%）＝專櫃委外（自行）÷ 商場維修費用總計 × 100；分母為 0 時回 None。"""
+    """支出比例（%）＝（商場＋專櫃）委外（自行維修）÷ 月份維修費用總計 × 100；分母為 0 時回 None。"""
     out = dict(d)
-    base = d["mall_outsource"] + d["mall_self"]
+    outsource = d["mall_outsource"] + d["counter_outsource"]
+    self_fee = d["mall_self"] + d["counter_self"]
+    base = outsource + self_fee
     out["ratio_base"] = round(base, 2)
-    out["ratio_outsource"] = round(d["counter_outsource"] / base * 100, 2) if base else None
-    out["ratio_self"] = round(d["counter_self"] / base * 100, 2) if base else None
+    out["ratio_outsource"] = round(outsource / base * 100, 2) if base else None
+    out["ratio_self"] = round(self_fee / base * 100, 2) if base else None
     return out
 
 

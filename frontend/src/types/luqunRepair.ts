@@ -298,9 +298,9 @@ export interface FeeSplitRow {
   counter_self:            number   // 專櫃自行維修
   counter_deduction:       number   // 專櫃扣款費用（已完成＋專櫃＋扣款費用＞0＋扣款專櫃有值）
   counter_deduction_count: number   // 扣款專櫃家數（同一組案件，依「、」拆開去重）
-  ratio_base:              number   // 分母：商場維修費用總計（商場委外＋商場自行維修）
-  ratio_outsource:         number | null   // 專櫃委外 ÷ ratio_base × 100
-  ratio_self:              number | null   // 專櫃自行 ÷ ratio_base × 100
+  ratio_base:              number   // 分母：月份維修費用總計（商場＋專櫃、委外＋自行維修）
+  ratio_outsource:         number | null   // （商場委外＋專櫃委外）÷ ratio_base × 100
+  ratio_self:              number | null   // （商場自行＋專櫃自行）÷ ratio_base × 100
 }
 
 export interface FeeStatsData {
