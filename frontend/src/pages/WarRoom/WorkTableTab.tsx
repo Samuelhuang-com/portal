@@ -37,7 +37,7 @@ const { Text } = Typography
 const STATUS_STYLE: Record<WtStatus, { bg: string; border: string; label: string }> = {
   done:    { bg: '#d1fae5', border: '#10b981', label: '已完成' },
   open:    { bg: '#fef3c7', border: '#f59e0b', label: '未完成' },
-  overdue: { bg: '#fee2e2', border: '#ef4444', label: '逾期' },
+  overdue: { bg: '#E8E8E8', border: '#595959', label: '逾期' },   // 深灰（與異常紅區隔）
   abnormal: { bg: '#fecaca', border: '#b91c1c', label: '異常' },   // 整棟巡檢子項結果為異常
 }
 const VENUE_TAG: Record<string, string> = { 飯: 'blue', 商: 'orange', 全: 'purple' }
@@ -259,7 +259,7 @@ function GroupSummaryCard({ g, venues, active, onClick, plannedNote, large, fill
           <span>預排 <b style={{ color: '#374151' }}>{g.planned === null ? '—' : fmt(g.planned)}</b></span>
         </Tooltip>
         {g.rate_basis === 'planned' && <span>已完成 <b style={{ color: '#10b981' }}>{fmt(g.rate_done ?? g.done)}</b></span>}
-        {g.overdue > 0 && <span style={{ color: '#dc2626' }}>逾期 <b>{fmt(g.overdue)}</b></span>}
+        {g.overdue > 0 && <span style={{ color: '#595959' }}>逾期 <b>{fmt(g.overdue)}</b></span>}
         {g.abnormal > 0 && <span style={{ color: '#b91c1c' }}>異常 <b>{fmt(g.abnormal)}</b></span>}
         {!!g.mismatch && (
           <Tooltip title="有排定人員 ≠ 執行人員">

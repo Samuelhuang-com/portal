@@ -969,7 +969,7 @@ def build_work_table_xlsx(data: dict[str, Any], filter_desc: str = "", filtered:
     status_fill = {
         "done": PatternFill("solid", fgColor="D1FAE5"),
         "open": PatternFill("solid", fgColor="FEF3C7"),
-        "overdue": PatternFill("solid", fgColor="FEE2E2"),
+        "overdue": PatternFill("solid", fgColor="E8E8E8"),
         "abnormal": PatternFill("solid", fgColor="FECACA"),
     }
     wrap_c = Alignment(horizontal="center", vertical="center", wrap_text=True)
