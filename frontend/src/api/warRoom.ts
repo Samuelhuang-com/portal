@@ -299,6 +299,14 @@ export async function fetchWarRoomOverview(date: string): Promise<WrOverview> {
   return (await apiClient.get<WrOverview>('/war-room/overview', { params: { date } })).data
 }
 
+/** 巡檢城市人員：days[日期][巡檢模組]（工作日誌具名人員） */
+export interface WrCityPerson { name: string; work_min: number; rows: number }
+export interface WrCityPeople { date: string; days: Record<string, Record<string, WrCityPerson[]>> }
+
+export async function fetchWarRoomCityPeople(date: string): Promise<WrCityPeople> {
+  return (await apiClient.get<WrCityPeople>('/war-room/city-people', { params: { date } })).data
+}
+
 /** 樓層底圖（需登入；blob → object URL，呼叫端負責 revoke）。rotate＝顯示旋轉角度 */
 export async function fetchWarRoomFloorImageUrl(floorKey: string, rotate = 0): Promise<string> {
   const res = await apiClient.get(`/war-room/floor-image/${floorKey}`, {

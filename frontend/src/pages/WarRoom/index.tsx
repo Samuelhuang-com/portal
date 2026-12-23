@@ -10,6 +10,7 @@
  *   ─  工務營運中控台    大螢幕用：KPI 列＋3D 樓層＋人員即時清單＋模組燈號＋事件日誌，只看今天、自動刷新（2026-11-10 新增，docs/SPEC_ops_control_center.md）
  *   2. Dashboard        整棟戰情圖：各樓層人員工作／巡檢異常・未填／未完成報修，點擊即檢視
  *   ─  3D 樓層          等角整棟模型（客房逐間、巡檢點位、時間軸人員），2026-10-10 新增
+ *   ─  巡檢城市        巡檢模組 × 近 7 日的 3D 建築（高度＝異常＋未填點位數），可切換 2D 表格（2026-12-23 新增）
  *   ─  告警            異常告警清單 A1～A5＋預覽寄送＋設定（2026-10-10 新增）
  *   4. 人員動態          與 exec-work-dashboard 同一個元件（StaffPathTab），兩邊功能完全相同；
  *                        另受 STAFF_PATH_ALLOWED_EMAILS 白名單限制
@@ -28,6 +29,7 @@ import { fetchStaffPathAccess } from '@/api/staffPath'
 import StaffPathTab from '@/pages/ExecWorkDashboard/StaffPathTab'
 import FloorBoard from './FloorBoard'
 import FloorIso from './FloorIso'
+import InspectionCityTab from './InspectionCityTab'
 import AlertsTab from './AlertsTab'
 import OverviewTab from './OverviewTab'
 import WorkOverviewTab from './WorkOverviewTab'
@@ -114,7 +116,7 @@ function HistoryTab({ getContainer }: { getContainer?: () => HTMLElement }) {
   )
 }
 
-/** 各頁簽內容（工務營運中控台只在選中時掛載，離開即停止自動刷新） */
+/** 各頁簽內容（工務營運中控台、巡檢城市只在選中時掛載，離開即停止自動刷新） */
 function renderTab(key: string, activeKey: string, getContainer?: () => HTMLElement) {
   switch (key) {
     case 'overview': return <OverviewTab getContainer={getContainer} />
@@ -123,6 +125,7 @@ function renderTab(key: string, activeKey: string, getContainer?: () => HTMLElem
     case 'control': return activeKey === 'control' ? <ControlCenterTab getContainer={getContainer} /> : null
     case 'dashboard': return <FloorBoard getContainer={getContainer} />
     case 'iso': return <FloorIso getContainer={getContainer} />
+    case 'city': return activeKey === 'city' ? <InspectionCityTab getContainer={getContainer} /> : null
     case 'alerts': return <AlertsTab getContainer={getContainer} />
     case 'staff': return <StaffPathTab />
     case 'person-journal': return <PersonJournalTab />

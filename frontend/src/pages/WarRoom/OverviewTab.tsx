@@ -20,7 +20,7 @@ import { AssetHistoryDrawer, type AssetTarget } from './AssetHistory'
 const { Text } = Typography
 
 /** 巡檢資料來源（後端 _LAST_UPDATED_SOURCES）：商場工務巡檢＋整棟巡檢四層 */
-const FRESH_SOURCES = ['商場工務巡檢', 'B1F巡檢', 'B2F巡檢', 'B4F巡檢', 'RF巡檢']
+export const FRESH_SOURCES = ['商場工務巡檢', 'B1F巡檢', 'B2F巡檢', 'B4F巡檢', 'RF巡檢']
 /** 今天的看板每 60 秒自動更新 */
 const AUTO_REFRESH_MS = 60 * 1000
 /** 今天的資料庫最後寫入距今超過這個分鐘數，顯示「可能過期」警示（同步排程間隔若超過此值會持續誤報，需一併調整） */
@@ -32,7 +32,7 @@ const LEVEL_META: Record<OverviewLevel, { color: string; badge: 'error' | 'warni
   ok:       { color: '#52c41a', badge: 'success', text: '正常' },
   none:     { color: '#bfbfbf', badge: 'default', text: '無排定' },
 }
-const STATUS_TEXT: Record<string, { text: string; color: string }> = {
+export const STATUS_TEXT: Record<string, { text: string; color: string }> = {
   abnormal:  { text: '異常', color: 'red' },
   unchecked: { text: '未填', color: 'orange' },
   normal:    { text: '正常', color: 'green' },

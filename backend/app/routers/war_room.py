@@ -940,6 +940,47 @@ def get_overview(
     }
 
 
+# 巡檢城市人偶：巡檢模組 → 工作日誌來源（2026-12-23）
+CITY_PEOPLE_SOURCE = {
+    "mall_facility_inspection":       "mall_fi",
+    "full_building_inspection":       "full_bi",
+    "hotel_daily_inspection":         "hotel_di",
+    "mall_periodic_maintenance":      "mall_pm",
+    "mall_full_building_maintenance": "full_bldg_pm",
+    "hotel_periodic_maintenance":     "hotel_pm",
+}
+
+
+@router.get("/city-people", summary="戰情 KPI — 巡檢城市人員（工作日誌具名人員，模組×近 7 日）",
+            dependencies=[Depends(require_war_room)])
+def get_city_people(
+    date: Optional[str] = Query(None, description="YYYY-MM-DD；省略＝今天；往前 7 天"),
+    db: Session = Depends(get_db),
+):
+    """口徑同工作日誌（_build_daily、具名人員）；工時為原始值，不扣重疊。
+    回傳 days[日期][巡檢模組] = [{name, work_min, rows}]。"""
+    base = _parse_date(date)
+    module_of = {src: module for module, src in CITY_PEOPLE_SOURCE.items()}
+    cdb = _QueryCacheSession(db)   # 7 天內各表只查一次
+    out: dict[str, dict[str, list[dict[str, Any]]]] = {}
+    for i in range(TREND_DAYS - 1, -1, -1):
+        d = base - timedelta(days=i)
+        acc: dict[str, dict[str, dict[str, Any]]] = {}
+        for pd in _build_daily(cdb, d.year, d.month, d.day, person_scope="named", venue="all")["persons"]:
+            for r in pd["rows"]:
+                module = module_of.get(r["source"])
+                if not module:
+                    continue
+                ent = acc.setdefault(module, {}).setdefault(
+                    pd["person"], {"name": pd["person"], "work_min": 0, "rows": 0})
+                ent["work_min"] += r.get("work_min") or 0
+                ent["rows"] += 1
+        out[d.isoformat()] = {
+            m: sorted(v.values(), key=lambda x: (-x["work_min"], x["name"])) for m, v in acc.items()
+        }
+    return {"date": base.isoformat(), "days": out}
+
+
 @router.get("/alerts", summary="戰情 KPI — 異常告警清單（只偵測，不寄信）",
             dependencies=[Depends(require_war_room)])
 def get_alerts(
@@ -1036,7 +1077,7 @@ def put_alert_recipients(
 # ── 頁簽設定（2026-11-11）：顯示／隱藏、改名；讀取＝戰情權限，儲存＝僅系統管理員 ─────
 # 存在 system_settings（JSON），不需 migration；沒有紀錄時採預設（中控台隱藏）。
 TAB_CONFIG_KEY = "war_room.tab_config"
-TAB_KEYS = ("overview", "work-overview", "work-table", "control", "dashboard", "iso", "alerts", "staff", "person-journal", "history")
+TAB_KEYS = ("overview", "work-overview", "work-table", "control", "dashboard", "iso", "city", "alerts", "staff", "person-journal", "history")
 TAB_DEFAULT_HIDDEN = ("control",)   # 工務營運中控台：開發中，先隱藏
 TAB_LABEL_MAX = 30
 

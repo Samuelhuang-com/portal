@@ -9,6 +9,7 @@ export const WR_TAB_DEFS = [
   { key: 'control', defaultLabel: '工務營運中控台' },
   { key: 'dashboard', defaultLabel: 'Dashboard' },
   { key: 'iso', defaultLabel: '3D 樓層' },
+  { key: 'city', defaultLabel: '巡檢城市' },
   { key: 'alerts', defaultLabel: '告警' },
   { key: 'staff', defaultLabel: '人員動態' },
   { key: 'person-journal', defaultLabel: '人員工作日誌' },

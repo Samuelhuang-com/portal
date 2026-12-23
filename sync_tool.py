@@ -82,10 +82,14 @@ import logging
 import os
 import pathlib
 import queue
+import re
+import signal
+import subprocess
 import sys
 import threading
+import time
 import tkinter as tk
-from tkinter import scrolledtext, ttk
+from tkinter import messagebox, scrolledtext, ttk
 from datetime import date, datetime
 
 # ── 路徑設定：讓 app.* 可以被 import ─────────────────────────────────────────
@@ -328,6 +332,55 @@ C_DISABLED = "#555555"   # 暫停模組的文字顏色
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# 同步鎖持有者查詢
+# ─────────────────────────────────────────────────────────────────────────────
+def _process_cmdline(pid: int) -> str:
+    """Windows：回傳該 PID 的命令列；查不到回傳空字串。"""
+    out = subprocess.run(
+        ["powershell", "-NoProfile", "-Command",
+         f"(Get-CimInstance Win32_Process -Filter 'ProcessId={int(pid)}').CommandLine"],
+        capture_output=True, text=True, errors="replace", timeout=15,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    return out.stdout.strip()
+
+
+def _find_sync_lock_holder() -> tuple[str, int, str] | None:
+    """
+    同步鎖由「本機另一個 sync_tool 行程」持有時回傳 (模組, PID, 取得時間)，
+    其他情況（沒人持有、非 PostgreSQL、非 Windows、持有者不是 sync_tool）回傳 None。
+    """
+    if sys.platform != "win32":
+        return None
+    from sqlalchemy import text
+    from app.core import sync_lock as sl
+    from app.core.database import engine
+    from app.core.proc import worker_identity
+
+    if not sl._is_pg():
+        return None
+    with engine.connect() as conn:
+        query = conn.execute(text(
+            "SELECT a.query FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid "
+            "WHERE l.locktype = 'advisory' AND l.granted "
+            "  AND l.classid = 0 AND l.objid = :k AND l.objsubid = 1 "
+            "  AND a.datname = current_database()"
+        ), {"k": sl._PG_LOCK_KEY}).scalar()
+    if not query or sl._PG_OWNER_TAG not in query:
+        return None
+    parts = query.split(sl._PG_OWNER_TAG, 1)[1].split("*/", 1)[0].strip("\t ").split("\t")
+    if len(parts) < 4:
+        return None
+    module, host, pid_text, started = (p.strip() for p in parts[:4])
+    this_host, this_pid = worker_identity()
+    if host != this_host or not pid_text.isdigit() or int(pid_text) == this_pid:
+        return None
+    if not re.search(r"sync_tool\w*\.py", _process_cmdline(int(pid_text))):
+        return None
+    return module, int(pid_text), started
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # GUI Log Handler
 # ─────────────────────────────────────────────────────────────────────────────
 class _GuiLogHandler(logging.Handler):
@@ -344,6 +397,7 @@ class _GuiLogHandler(logging.Handler):
         super().__init__()
         self._w      = text_widget
         self._buffer = buffer          # list of (msg, color, levelno) — 供篩選重繪用
+        self.pending: queue.Queue = queue.Queue()   # 只由主執行緒取出
         self.setFormatter(logging.Formatter(
             "%(asctime)s  %(levelname)-8s  %(name)s — %(message)s",
             datefmt="%H:%M:%S",
@@ -354,7 +408,18 @@ class _GuiLogHandler(logging.Handler):
         color = self._COLORS.get(record.levelno, C_INFO)
         if self._buffer is not None:
             self._buffer.append((msg, color, record.levelno))
-        self._w.after(0, self._append, msg, color)
+        # ⚠️ 任何執行緒都不可在這裡呼叫 tkinter：視窗銷毀時會卡死並占住同步鎖
+        self.pending.put((msg, color))
+
+    def drain(self, limit: int = 1000) -> bool:
+        """主執行緒呼叫：把佇列內容寫到畫面；回傳是否還有剩。"""
+        for _ in range(limit):
+            try:
+                msg, color = self.pending.get_nowait()
+            except queue.Empty:
+                return False
+            self._append(msg, color)
+        return True
 
     def _append(self, msg: str, color: str):
         tag = f"c{color[1:]}"
@@ -406,6 +471,9 @@ class SyncApp(tk.Tk):
             target=self._task_runner_loop, daemon=True, name="SyncTaskRunner",
         )
 
+        self._closing = False
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
+
         self._build_ui()
         self._setup_logging()
         self._update_sync_btn_label()   # 若有暫停模組，按鈕立即顯示數量
@@ -418,6 +486,9 @@ class SyncApp(tk.Tk):
         # ⚠️ 必須在 _build_ui() 之後啟動，確保 _lbl_bottom 等 UI 元件已建立完成
         self._sched_thread.start()
         self._runner_thread.start()
+
+        # 開啟時檢查：有沒有舊的同步工具行程占住同步鎖（排在 mainloop 之後執行）
+        self.after(200, self._check_stale_sync_lock)
 
     # ─────────────────────────────────────────────────────────────────────────
     # UI 建構
@@ -741,6 +812,10 @@ class SyncApp(tk.Tk):
     # ─────────────────────────────────────────────────────────────────────────
     # Logging 設定
     # ─────────────────────────────────────────────────────────────────────────
+    def _pump_gui_log(self):
+        more = self._gui_handler.drain()
+        self.after(10 if more else 100, self._pump_gui_log)
+
     def _setup_logging(self):
         fmt = logging.Formatter(
             "%(asctime)s  %(levelname)-8s  %(name)s — %(message)s",
@@ -759,6 +834,7 @@ class SyncApp(tk.Tk):
         root.setLevel(logging.DEBUG)
         root.addHandler(self._gui_handler)
         root.addHandler(self._startup_fh)
+        self.after(100, self._pump_gui_log)
         logging.getLogger("sqlalchemy.engine").setLevel(logging.INFO)
 
         self._lbl_logpath.config(text=f"Log：{log_path.name}")
@@ -774,7 +850,7 @@ class SyncApp(tk.Tk):
         logger = logging.getLogger(__name__)
         try:
             from app.core.config import settings
-            logger.info(f"資料庫：{settings.DATABASE_URL}")
+            logger.info("資料庫：%s", re.sub(r"(://[^:/@]+:).*@", r"\1***@", settings.DATABASE_URL))
             logger.info(f"環境  ：{getattr(settings, 'ENV', 'unknown')}")
             logger.info("設定載入成功 ✓")
             self._lbl_status.config(text="就緒 ✓", fg=C_SUCCESS)
@@ -2185,6 +2261,8 @@ class SyncApp(tk.Tk):
             logger.warning("[排程] 等待全體同步逾時（%d 秒），略過：%s",
                            SCHED_WAIT_TIMEOUT_SEC, name)
             return
+        if self._closing:
+            return
         if wait > 0:
             logger.info("[排程] 已等待全體同步 %d 秒，開始執行：%s", wait, name)
 
@@ -2558,6 +2636,63 @@ class SyncApp(tk.Tk):
         self._log_text.delete("1.0", tk.END)
         self._log_text.config(state=tk.DISABLED)
 
+    # ── 開啟時：清掉占住同步鎖的舊行程 ──────────────────────────────────────
+    def _check_stale_sync_lock(self):
+        """
+        同步鎖若被「本機另一個 sync_tool 行程」占住，詢問後結束它。
+        PID 由鎖的持有者資訊查出，並確認命令列是 sync_tool 才動手
+        （後端服務、其他機器、PID 已換人使用的行程都不會被結束）。
+        """
+        logger = logging.getLogger(__name__)
+        try:
+            holder = _find_sync_lock_holder()
+            if holder is None:
+                return
+            module, pid, started = holder
+            if not messagebox.askyesno(
+                    "同步鎖被占用",
+                    f"另一個同步工具行程（PID {pid}）自 {started} 起占住同步鎖"
+                    f"（模組：{module}）。\n\n"
+                    "如果您沒有另一個正在同步的視窗，請按「是」結束它。\n"
+                    "要結束這個行程嗎？",
+                    parent=self):
+                logger.warning("同步鎖仍由 PID %d 占用，使用者選擇不結束", pid)
+                return
+            # 對話框開著的期間狀況可能已改變，結束前再確認一次
+            holder = _find_sync_lock_holder()
+            if holder is None or holder[1] != pid:
+                logger.info("同步鎖已釋放或換人持有，不結束任何行程")
+                return
+            os.kill(pid, signal.SIGTERM)   # Windows 上等同 Stop-Process
+            logger.warning("已結束占住同步鎖的舊行程 PID %d（%s，自 %s）", pid, module, started)
+        except Exception as exc:
+            logger.warning("檢查同步鎖持有者失敗（不影響使用）：%s", exc)
+
+    # ── 關閉視窗 ─────────────────────────────────────────────────────────────
+    def _on_close(self):
+        if self._closing:
+            return
+        busy = self._running or bool(self._single_syncing)
+        if busy and not messagebox.askyesno(
+                "同步進行中", "要停止同步並關閉視窗嗎？", parent=self):
+            return
+        self._closing = True
+        self._sched_thread_running = False
+        while not self._task_queue.empty():      # 丟掉尚未開始的排程
+            try:
+                self._task_queue.get_nowait()
+            except queue.Empty:
+                break
+        if self._running or self._single_syncing:
+            self._on_stop_sync()
+        self._wait_then_close(time.monotonic() + 120)
+
+    def _wait_then_close(self, deadline: float):
+        if (self._running or self._single_syncing) and time.monotonic() < deadline:
+            self.after(500, self._wait_then_close, deadline)
+            return
+        self.destroy()
+
     # ── 關閉時清理 ───────────────────────────────────────────────────────────
     def destroy(self):
         self._sched_thread_running = False   # 通知排程 thread 結束
@@ -2579,3 +2714,6 @@ class SyncApp(tk.Tk):
 if __name__ == "__main__":
     app = SyncApp()
     app.mainloop()
+    # 保底：即使還有執行緒卡住也結束行程，資料庫連線一斷 PostgreSQL 就放鎖。
+    # 用 os._exit 是為了跳過 logging.shutdown（上次就卡在那裡）。
+    os._exit(0)
