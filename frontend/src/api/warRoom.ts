@@ -335,6 +335,7 @@ export interface WrTabConfig {
   labels:     Record<string, string>   // 只含有自訂名稱的頁簽
   hidden:     string[]
   order:      string[]                 // 已存的頁簽順序（2026-12-22 新增）
+  options?:   Record<string, boolean>  // 功能開關（目前只有集團決策 Dashboard 使用）
   updated_at: string | null
   updated_by: string | null
 }
@@ -352,7 +353,7 @@ export async function fetchExecWorkTabConfig(): Promise<WrTabConfig> {
   return (await apiClient.get<WrTabConfig>('/exec-work-dashboard/tab-config')).data
 }
 
-export async function saveExecWorkTabConfig(body: { labels: Record<string, string | null>; hidden: string[]; order: string[] }): Promise<WrTabConfig> {
+export async function saveExecWorkTabConfig(body: { labels: Record<string, string | null>; hidden: string[]; order: string[]; options?: Record<string, boolean> }): Promise<WrTabConfig> {
   return (await apiClient.put<WrTabConfig>('/exec-work-dashboard/tab-config', body)).data
 }
 
@@ -475,6 +476,9 @@ export interface WtGroup {
   rate: number; work_min: number
   not_this_month?: number
   sessions?: number   // 巡檢模組：實際場次數（同日多場分開計）；非巡檢模組不帶
+  tab_days?: { name: string; days: number[]; venue?: string }[]   // 巡檢模組：各頁籤有執行的日期（卡片 Tooltip 用）
+  tab_count?: number   // 巡檢模組：項目數量（有場次的頁籤數）
+  days?: number       // 巡檢模組：期間天數
   rate_done?: number | null   // 完成率分子（例行維護合併卡：有預排的模組已完成數加總；IHG 不計）
   rate_basis?: 'planned' | 'days' | 'items'   // 完成率基準（見 WorkTableTab 的 RATE_FORMULA_TEXT）
 }

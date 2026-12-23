@@ -33,12 +33,14 @@ router = APIRouter(dependencies=[Depends(get_current_user)])
 EXEC_TAB_CONFIG_KEY = "exec_work_dashboard.tab_config"
 EXEC_TAB_KEYS = ("overview", "journal", "staff-path", "work-table", "methodology")
 EXEC_TAB_DEFAULT_HIDDEN: tuple[str, ...] = ()
+# 功能開關（預設關閉）：month_amount＝工務卡片的「當月金額」區塊（2026-12-23，Samuel）
+EXEC_OPTION_KEYS = ("month_amount",)
 
 
 @router.get("/tab-config", summary="集團決策 Dashboard — 頁簽名稱／顯示／順序設定",
             dependencies=[Depends(require_permission(PERM))])
 def get_exec_tab_config(db: Session = Depends(get_db)):
-    return load_tab_config(db, EXEC_TAB_CONFIG_KEY, EXEC_TAB_KEYS, EXEC_TAB_DEFAULT_HIDDEN)
+    return load_tab_config(db, EXEC_TAB_CONFIG_KEY, EXEC_TAB_KEYS, EXEC_TAB_DEFAULT_HIDDEN, EXEC_OPTION_KEYS)
 
 
 @router.put("/tab-config", summary="集團決策 Dashboard — 儲存頁簽設定（僅系統管理員）",
@@ -49,7 +51,7 @@ def put_exec_tab_config(
     db: Session = Depends(get_db),
 ):
     who = getattr(user, "email", "") or "user"
-    return save_tab_config(db, EXEC_TAB_CONFIG_KEY, body, EXEC_TAB_KEYS, who)
+    return save_tab_config(db, EXEC_TAB_CONFIG_KEY, body, EXEC_TAB_KEYS, who, EXEC_OPTION_KEYS)
 
 
 @router.get("/work-table", summary="集團決策 Dashboard — 排班執行表（班表＋子項×日，一個月）",

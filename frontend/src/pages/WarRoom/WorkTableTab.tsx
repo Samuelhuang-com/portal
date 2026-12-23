@@ -137,8 +137,35 @@ function EmptySlot() {
 /** 完成率公式說明（卡片「?」與 Excel 模組小計共用，後端 RATE_FORMULA_NOTES 同步） */
 const RATE_FORMULA_TEXT: Record<'planned' | 'days' | 'items', string> = {
   planned: '完成率＝已完成件數 ÷ 預排數（整月，以最新狀態為準）。IHG 無排定人員，不計入。',
-  days: '完成率＝已完成件數 ÷ 期間日期（每個巡檢項目每天應巡 1 次，期間＝本月 1 日至今天）。',
+  days: '完成率＝實際巡檢項目 ÷（項目數量 × 天數）。項目數量＝頁籤數（1F ~ 4F配電室算 1 個）；天數＝本月 1 日至今天（過去月份整月），每天都算。',
   items: '完成率＝已完成件數 ÷ 案件數（整月，以最新狀態為準）。',
+}
+
+/** 巡檢卡 Tooltip：公式＋各場域的頁籤有執行日期（商場（23）／• 頁籤：5 天（1、7…）） */
+function dayBreakdownText(g: WtGroup): string {
+  const venues: string[] = []
+  for (const t of g.tab_days ?? []) { const v = t.venue ?? g.venue; if (!venues.includes(v)) venues.push(v) }
+  return venues.map(v => {
+    const tabs = (g.tab_days ?? []).filter(t => (t.venue ?? g.venue) === v)
+    const total = tabs.reduce((a, t) => a + t.days.length, 0)
+    return [`${v}（${total}）`, ...tabs.map(t => `• ${t.name}：${t.days.length ? `${t.days.length} 天（${t.days.join('、')}）` : '0 天'}`)].join('\n')
+  }).join('\n\n')
+}
+
+/** 小計卡「?」內容：完成率公式；巡檢卡另列各頁籤執行日期 */
+function rateTooltip(g: WtGroup): React.ReactNode {
+  const formula = RATE_FORMULA_TEXT[g.rate_basis ?? 'items']
+  if (g.tab_days?.length) {
+    return (
+      <div style={{ width: 520, whiteSpace: 'pre-wrap', maxHeight: '70vh', overflowY: 'auto' }}>
+        {`${formula}\n\n${dayBreakdownText(g)}\n\n合計 ${g.done} ÷（${g.tab_count ?? 0} × ${g.days ?? 0}）＝ ${g.rate.toFixed(1)}%`}
+      </div>
+    )
+  }
+  if (g.rate_basis === 'planned') {
+    return <div style={{ width: 520, whiteSpace: 'pre-wrap' }}>{`${formula}\n\n本月：已完成 ${g.rate_done ?? g.done} ÷ 預排 ${g.planned ?? 0} ＝ ${g.rate.toFixed(1)}%`}</div>
+  }
+  return <div style={{ width: 520, whiteSpace: 'pre-wrap' }}>{formula}</div>
 }
 
 function mergeGroups(gs: WtGroup[], label: string): WtGroup {
@@ -166,6 +193,9 @@ function mergeGroups(gs: WtGroup[], label: string): WtGroup {
     rate,
     work_min: sum(g => g.work_min),
     sessions: gs.some(g => g.sessions != null) ? sum(g => g.sessions ?? 0) : undefined,
+    tab_days: gs.flatMap(g => (g.tab_days ?? []).map(t => ({ ...t, venue: t.venue ?? g.venue }))),
+    tab_count: gs.some(g => g.tab_count != null) ? sum(g => g.tab_count ?? 0) : undefined,
+    days: gs[0].days,
   }
 }
 
@@ -213,7 +243,7 @@ function GroupSummaryCard({ g, venues, active, onClick, plannedNote, large, fill
           <Tag key={v} color={v === '飯店' ? 'blue' : v === '全棟' ? 'purple' : 'orange'} style={{ marginInlineEnd: 4, fontSize: 11, lineHeight: '16px', padding: '0 4px' }}>{v.slice(0, 1)}</Tag>
         ))}
         <Text strong ellipsis style={{ fontSize: fsTitle, flex: 1, minWidth: 0 }}>{g.label}</Text>
-        <Tooltip title={RATE_FORMULA_TEXT[g.rate_basis ?? 'items']}>
+        <Tooltip title={rateTooltip(g)} styles={{ root: { maxWidth: 580 } }}>
           <QuestionCircleOutlined onClick={e => e.stopPropagation()}
             style={{ color: '#9ca3af', fontSize: large ? 16 : 13, flexShrink: 0, cursor: 'help' }} />
         </Tooltip>
@@ -223,7 +253,7 @@ function GroupSummaryCard({ g, venues, active, onClick, plannedNote, large, fill
         <span style={{ whiteSpace: 'nowrap' }}>已完成 <b style={{ fontSize: fsNum, color: '#10b981' }}>{fmt(g.done)}</b></span>
       </div>
       <Progress percent={g.rate} size="small" strokeColor={rateColor} strokeWidth={large ? 12 : undefined}
-                format={p => `${(p ?? 0).toFixed(0)}%`} style={{ margin: '2px 0' }} />
+                format={p => `${(p ?? 0).toFixed(1)}%`} style={{ margin: '2px 0' }} />
       <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: 10, fontSize: 11, color: '#6b7280' }}>
         <Tooltip title={plannedNote ?? (g.planned === null ? '此模組沒有排定人員欄位' : '有主管排定人員的工項數')}>
           <span>預排 <b style={{ color: '#374151' }}>{g.planned === null ? '—' : fmt(g.planned)}</b></span>
@@ -232,11 +262,11 @@ function GroupSummaryCard({ g, venues, active, onClick, plannedNote, large, fill
         {g.overdue > 0 && <span style={{ color: '#dc2626' }}>逾期 <b>{fmt(g.overdue)}</b></span>}
         {g.abnormal > 0 && <span style={{ color: '#b91c1c' }}>異常 <b>{fmt(g.abnormal)}</b></span>}
         {!!g.mismatch && (
-          <Tooltip title="有排定人員，但實際執行人員裡沒有任何一位排定的人">
+          <Tooltip title="有排定人員 ≠ 執行人員">
             <span style={{ color: '#b45309' }}>排≠執 <b>{fmt(g.mismatch)}</b></span>
           </Tooltip>
         )}
-        {g.sessions != null && <Tooltip title="實際巡檢場次（同日多場分開計；完成率以執行天數計）"><span>巡檢場次 <b style={{ color: '#374151' }}>{fmt(g.sessions)}</b></span></Tooltip>}
+        {g.sessions != null && <Tooltip title="完成率＝實際巡檢項目 ÷（項目數量 × 天數）"><span>巡檢場次 <b style={{ color: '#374151' }}>{fmt(g.sessions)}</b></span></Tooltip>}
         <Tooltip title="工作日誌工時加總（分鐘）"><span>工時 <b style={{ color: '#374151' }}>{fmt(g.work_min)}</b> 分</span></Tooltip>
       </div>
     </div>

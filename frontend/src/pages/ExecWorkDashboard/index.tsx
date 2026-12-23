@@ -642,7 +642,7 @@ function MallDailyTable({ data }: { data: MallDailyHoursData }) {
 
 
 function RepairSummaryCard({
-  label, data, color, accentColor, onNavigate, monthLabel, colLg,
+  label, data, color, accentColor, onNavigate, monthLabel, colLg, showMonthAmount,
 }: {
   label:       string
   data:        RepairDashboardData | null
@@ -651,6 +651,7 @@ function RepairSummaryCard({
   onNavigate:  () => void
   monthLabel?: string  // e.g. "2026 / 5 月"
   colLg?:      number  // 覆寫 Col 的 lg span，預設 12
+  showMonthAmount?: boolean
 }) {
   const kpi         = data?.kpi
   const typeTop     = data?.type_dist?.[0]
@@ -830,47 +831,51 @@ function RepairSummaryCard({
               </div>
             )}
 
-            {/* ── 當月金額 ── */}
-            <Divider style={{ margin: '8px 0 6px' }} />
-            <div style={{
-              background: '#f0faff',
-              border: `1px solid ${accentColor}44`,
-              borderRadius: 6,
-              padding: '6px 10px',
-            }}>
-              <div style={{
-                textAlign: 'center', fontWeight: 600, fontSize: 15,
-                color: accentColor, marginBottom: 6,
-              }}>
-                當月金額
-                <span style={{ fontWeight: 400, fontSize: 14, color: C.gray }}>
-                  {monthLabel ?? `${dayjs().format('YYYY 年 M 月')}`}
-                </span>
-              </div>
-              {([
-                ['委外+維修', (kpi.month_outsource_fee ?? 0) + (kpi.month_maintenance_fee ?? 0)],
-                ['扣款費用',  kpi.month_deduction_fee ?? 0],
-                ['扣款專櫃',  kpi.month_deduction_counter ?? 0],
-              ] as [string, number][]).map(([lbl, val]) => (
-                <div key={lbl} style={{
-                  display: 'flex', justifyContent: 'space-between',
-                  fontSize: 15, padding: '1px 0', color: '#555',
+            {/* ── 當月金額（功能開關：編輯頁簽 → 顯示當月金額，預設關閉）── */}
+            {showMonthAmount && (
+              <>
+                <Divider style={{ margin: '8px 0 6px' }} />
+                <div style={{
+                  background: '#f0faff',
+                  border: `1px solid ${accentColor}44`,
+                  borderRadius: 6,
+                  padding: '6px 10px',
                 }}>
-                  <span>{lbl}</span>
-                  <span style={{ color: val > 0 ? '#333' : C.gray }}>
-                    {val > 0 ? fmtMoney(val) : '-'}
-                  </span>
+                  <div style={{
+                    textAlign: 'center', fontWeight: 600, fontSize: 15,
+                    color: accentColor, marginBottom: 6,
+                  }}>
+                    當月金額
+                    <span style={{ fontWeight: 400, fontSize: 14, color: C.gray }}>
+                      {monthLabel ?? `${dayjs().format('YYYY 年 M 月')}`}
+                    </span>
+                  </div>
+                  {([
+                    ['委外+維修', (kpi.month_outsource_fee ?? 0) + (kpi.month_maintenance_fee ?? 0)],
+                    ['扣款費用',  kpi.month_deduction_fee ?? 0],
+                    ['扣款專櫃',  kpi.month_deduction_counter ?? 0],
+                  ] as [string, number][]).map(([lbl, val]) => (
+                    <div key={lbl} style={{
+                      display: 'flex', justifyContent: 'space-between',
+                      fontSize: 15, padding: '1px 0', color: '#555',
+                    }}>
+                      <span>{lbl}</span>
+                      <span style={{ color: val > 0 ? '#333' : C.gray }}>
+                        {val > 0 ? fmtMoney(val) : '-'}
+                      </span>
+                    </div>
+                  ))}
+                  <div style={{
+                    display: 'flex', justifyContent: 'space-between',
+                    fontSize: 15, fontWeight: 700, borderTop: `1px solid ${accentColor}33`,
+                    marginTop: 4, paddingTop: 4, color: accentColor,
+                  }}>
+                    <span>當月小計</span>
+                    <span>{(kpi.month_total_fee ?? 0) > 0 ? fmtMoney(kpi.month_total_fee ?? 0) : '-'}</span>
+                  </div>
                 </div>
-              ))}
-              <div style={{
-                display: 'flex', justifyContent: 'space-between',
-                fontSize: 15, fontWeight: 700, borderTop: `1px solid ${accentColor}33`,
-                marginTop: 4, paddingTop: 4, color: accentColor,
-              }}>
-                <span>當月小計</span>
-                <span>{(kpi.month_total_fee ?? 0) > 0 ? fmtMoney(kpi.month_total_fee ?? 0) : '-'}</span>
-              </div>
-            </div>
+              </>
+            )}
 
           </>
         )}
@@ -1812,6 +1817,7 @@ export default function ExecWorkDashboardPage() {
           color="#0d6b4e"
           accentColor="#36b37e"
           onNavigate={() => navigate('/dazhi-repair')}
+          showMonthAmount={execConfig?.options?.month_amount === true}
           monthLabel={`${selectedYear}/${String(selectedMonth).padStart(2, '0')}`}
           colLg={8}
         />
@@ -1822,6 +1828,7 @@ export default function ExecWorkDashboardPage() {
           color="#1B3A5C"
           accentColor="#4BA8E8"
           onNavigate={() => navigate('/luqun-repair')}
+          showMonthAmount={execConfig?.options?.month_amount === true}
           monthLabel={`${selectedYear}/${String(selectedMonth).padStart(2, '0')}`}
           colLg={8}
         />
@@ -2422,6 +2429,7 @@ export default function ExecWorkDashboardPage() {
         config={execConfig}
         onSave={saveExecWorkTabConfig}
         onSaved={setExecConfig}
+        options={[{ key: 'month_amount', label: '顯示當月金額' }]}
       />
     </div>
   )

@@ -131,7 +131,7 @@ _COUNT_BY_CELL: set[str] = set()   # 巡檢模組（整棟、商場每日、飯�
 # 完成率公式說明（Excel 模組小計最下方、前端卡片「?」共用文字）
 RATE_FORMULA_NOTES = [
     "完成率＝已完成件數 ÷ 預排數（整月，以最新狀態為準）。IHG 無排定人員，不計入。（例行維護卡）",
-    "完成率＝已完成件數 ÷ 期間日期（每個巡檢項目每天應巡 1 次，期間＝本月 1 日至今天）。（每日巡檢卡）",
+    "完成率＝實際巡檢項目 ÷（項目數量 × 天數）。項目數量＝頁籤數（1F ~ 4F配電室算 1 個）；天數＝本月 1 日至今天（過去月份整月），每天都算。（每日巡檢卡）",
     "完成率＝已完成件數 ÷ 案件數（整月，以最新狀態為準）。（現場報修、上級交辦／緊急卡）",
 ]
 # 完成率基準：planned＝已完成件數÷預排數；days＝已完成天數÷期間日期（巡檢）；items＝已完成÷工項
@@ -346,22 +346,35 @@ def _interval_days(y: int, m: int, today: _date) -> int:
     return 0
 
 
-def _tab_summary(tabs: list[tuple[str, tuple[str, ...], bool]], sessions: list[dict[str, Any]],
-                 tab_stats: dict[int, dict[str, Any]], interval: int) -> dict[str, Any]:
-    """巡檢模組小計（口徑：實際執行天數 ÷ 區間天數，以「項目（TAB）」為單位）。
+def members_idx(tabs: list[tuple[str, tuple[str, ...], bool]]) -> list[int]:
+    """非彙總頁籤的序號（1 起算，與 tab_stats 的鍵相同）。"""
+    return [ti for ti, (_, _, sm) in enumerate(tabs, 1) if not sm]
 
-    應巡＝非彙總 TAB 數 × 區間天數；已完成＝各 TAB 實際執行天數加總（同日多場只算 1 天）；
-    完成率＝已完成÷應巡；場次＝實際場次數；異常＝場次內有異常子項的場次數。彙總 TAB 不計。
+
+def _tab_summary(tabs: list[tuple[str, tuple[str, ...], bool]], sessions: list[dict[str, Any]],
+                 tab_stats: dict[int, dict[str, Any]], interval: int, rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """巡檢模組小計（口徑：實際巡檢項目 ÷（項目數量 × 天數））。
+
+    項目數量＝本月有巡檢場次的頁籤（TAB）數（1F ~ 4F配電室算 1 個；含整棟彙總）；天數＝區間天數（每天都算）；
+    應巡＝項目數量 × 天數；實際巡檢項目＝區間內各 TAB 有巡檢場次的「TAB×日」數（同一 TAB 同一天多場次算 1）；
+    場次＝實際場次數；異常＝場次內有異常子項的場次數。彙總 TAB 不計。
     """
-    members = [ti for ti, (_, _, sm) in enumerate(tabs, 1) if not sm]
-    expected = len(members) * interval
-    done = sum(len({d for d in tab_stats[ti]["days"] if d <= interval}) for ti in members)
+    # 項目數量＝有巡檢場次的頁籤數（含「B4F 整棟彙總」；本月沒有場次的頁籤不計入分母）
+    active = [ti for ti in tab_stats if tab_stats[ti]["days"]]
+    active_nos = {str(ti) for ti in active}
+    mem_rows = [r for r in rows if str(r.get("parent_no", "")) in active_nos]
+    sub_items = len(mem_rows)
+    tab_count = len(active)
+    expected = tab_count * interval
+    checked = sum(len({d for d in tab_stats[ti]["days"] if d <= interval}) for ti in active)
     cnt = [s for s in sessions if not s["summary"]]
     abnormal = sum(1 for s in cnt if s["abnormal"])
     return {
-        "items": expected, "done": done, "open": expected - done, "overdue": 0, "abnormal": abnormal,
-        "sessions": len(cnt),
-        "rate": round(done / expected * 100, 1) if expected else 0.0,
+        "items": expected, "done": checked, "open": expected - checked, "overdue": 0, "abnormal": abnormal,
+        "sessions": len(cnt), "sub_items": sub_items, "tab_count": tab_count, "days": interval, "checked": checked,
+        "tab_days": [{"name": tabs[ti - 1][0], "days": sorted(d for d in tab_stats[ti]["days"] if d <= interval)}
+                     for ti in range(1, len(tabs) + 1)],
+        "rate": round(checked / expected * 100, 1) if expected else 0.0,
         "rate_basis": "days",
     }
 
@@ -825,11 +838,11 @@ def compute_work_table(db: Session, y: int, m: int, today: _date) -> dict[str, A
               for g in GROUPS]
     for gs in groups:
         if gs["key"] == "full_bi":
-            gs.update(_tab_summary(_FULL_BI_TABS, fb_sessions, fb_stats, interval))   # 整棟巡檢：場次口徑
+            gs.update(_tab_summary(_FULL_BI_TABS, fb_sessions, fb_stats, interval, [r for r in rows if r["group"] == "full_bi"]))   # 整棟巡檢：場次口徑
         elif gs["key"] == "mall_fi":
-            gs.update(_tab_summary(_MALL_FI_TABS, mf_sessions, mf_stats, interval))   # 商場每日巡檢：場次口徑
+            gs.update(_tab_summary(_MALL_FI_TABS, mf_sessions, mf_stats, interval, [r for r in rows if r["group"] == "mall_fi"]))   # 商場每日巡檢：場次口徑
         elif gs["key"] == "hotel_di":
-            gs.update(_tab_summary(_HOTEL_DI_TABS, hd_sessions, hd_stats, interval))   # 飯店每日巡檢：場次口徑
+            gs.update(_tab_summary(_HOTEL_DI_TABS, hd_sessions, hd_stats, interval, [r for r in rows if r["group"] == "hotel_di"]))   # 飯店每日巡檢：場次口徑
 
     for r in rows:
         r["cells"] = {str(d): c for d, c in sorted(r["cells"].items())}
@@ -1173,6 +1186,18 @@ def build_work_table_xlsx(data: dict[str, Any], filter_desc: str = "", filtered:
     note_row = r2 + 2
     for txt in RATE_FORMULA_NOTES:
         ws2.cell(row=note_row, column=1, value=txt).font = Font(italic=True, color="555555")
+        note_row += 1
+    for g in data["groups"]:
+        if not g.get("tab_days"):
+            continue
+        note_row += 1
+        ws2.cell(row=note_row, column=1, value=f"{g['label']}（{g.get('venue', '')}）逐項目執行明細：應巡 {g['items']}｜已完成 {g['done']}｜完成率 {g['rate']:.1f}%").font = Font(bold=True)
+        note_row += 1
+        for t in g["tab_days"]:
+            txt = f"• {t['name']}：" + (f"{len(t['days'])} 天（{'、'.join(str(x) for x in t['days'])}）" if t["days"] else "0 天")
+            ws2.cell(row=note_row, column=1, value=txt)
+            note_row += 1
+        ws2.cell(row=note_row, column=1, value=f"合計 {g['done']} ÷（{g['tab_count']} × {g['days']}）＝ {g['rate']:.1f}%")
         note_row += 1
 
     buf = io.BytesIO()

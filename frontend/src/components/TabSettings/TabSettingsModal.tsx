@@ -32,6 +32,8 @@ interface Props {
   config: TabConfig | null
   onSave: (body: TabConfigBody) => Promise<TabConfig>
   onSaved: (c: TabConfig) => void
+  /** 頁簽以外的功能開關（選填；預設關閉） */
+  options?: { key: string; label: string }[]
   getContainer?: () => HTMLElement
 }
 
@@ -90,12 +92,13 @@ function SortableTabRow({ t, label, shown, onLabel, onShow }: RowProps) {
 }
 
 export default function TabSettingsModal({
-  open, onClose, title = '編輯頁簽', defs, defaultHidden, config, onSave, onSaved, getContainer,
+  open, onClose, title = '編輯頁簽', defs, defaultHidden, config, onSave, onSaved, getContainer, options,
 }: Props) {
   const [labels, setLabels] = useState<Record<string, string>>({})
   const [hidden, setHidden] = useState<string[]>([])
   const [order, setOrder] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
+  const [opts, setOpts] = useState<Record<string, boolean>>({})
 
   // 滑鼠移動 6px 才開始拖曳，單純點擊不會誤觸
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
@@ -106,6 +109,7 @@ export default function TabSettingsModal({
     setLabels({ ...(config?.labels ?? {}) })
     setHidden([...(config?.hidden ?? defaultHidden)])
     setOrder(orderAll(defs.map(d => d.key), config))
+    setOpts({ ...(config?.options ?? {}) })
     // defs 為每次 render 新建的陣列，只在開啟與設定變動時載入
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, config])
@@ -128,6 +132,7 @@ export default function TabSettingsModal({
     setLabels({})
     setHidden([...defaultHidden])
     resetOrder()
+    setOpts({})
   }
 
   const save = async () => {
@@ -135,7 +140,7 @@ export default function TabSettingsModal({
     try {
       const payloadLabels: Record<string, string | null> = {}
       for (const t of defs) payloadLabels[t.key] = (labels[t.key] ?? '').trim() || null
-      const saved = await onSave({ labels: payloadLabels, hidden, order: order.filter(k => byKey.has(k)) })
+      const saved = await onSave({ labels: payloadLabels, hidden, order: order.filter(k => byKey.has(k)), ...(options ? { options: opts } : {}) })
       onSaved(saved)
       message.success('已儲存頁簽設定')
       onClose()
@@ -191,6 +196,17 @@ export default function TabSettingsModal({
           ))}
         </SortableContext>
       </DndContext>
+      {options && options.length > 0 && (
+        <div style={{ marginTop: 14, borderTop: '1px solid #e5e7eb', paddingTop: 10 }}>
+          <Text strong>功能開關</Text>
+          {options.map(o => (
+            <div key={o.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 8px' }}>
+              <Text>{o.label}</Text>
+              <Switch size="small" checked={opts[o.key] === true} onChange={v => setOpts(s => ({ ...s, [o.key]: v }))} />
+            </div>
+          ))}
+        </div>
+      )}
     </Modal>
   )
 }

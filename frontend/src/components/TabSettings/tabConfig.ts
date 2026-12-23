@@ -17,6 +17,8 @@ export interface TabConfig {
   labels:     Record<string, string>
   hidden:     string[]
   order:      string[]
+  /** 功能開關（只有提供開關的模組才有內容；沒有紀錄＝關閉） */
+  options?:   Record<string, boolean>
   updated_at: string | null
   updated_by: string | null
 }
@@ -26,6 +28,7 @@ export interface TabConfigBody {
   labels: Record<string, string | null>
   hidden: string[]
   order:  string[]
+  options?: Record<string, boolean>
 }
 
 /**
