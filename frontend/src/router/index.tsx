@@ -69,6 +69,7 @@ import RagicFieldAuditPage        from '@/pages/Settings/RagicFieldAudit'
 import DevStatsPage               from '@/pages/DevStats'
 import RepairUnfinishedReportPage from '@/pages/Settings/RepairUnfinishedReport'
 import UsageMonitorPage           from '@/pages/Settings/UsageMonitor'
+import TechTutorialPage           from '@/pages/Settings/TechTutorial'
 import SqlConsolePage             from '@/pages/Settings/SqlConsole'
 import ApprovalListPage   from '@/pages/Approvals/List'
 import ApprovalNewPage    from '@/pages/Approvals/New'
@@ -1199,6 +1200,16 @@ export default function AppRouter() {
           <Route path="sql-console" element={
             <PermissionGuard permissionKey="system_admin_only">
               <SqlConsolePage />
+            </PermissionGuard>
+          } />
+          <Route path="tech-tutorial" element={
+            <PermissionGuard permissionKey="system_admin_only">
+              <TechTutorialPage />
+            </PermissionGuard>
+          } />
+          <Route path="tech-tutorial/:lessonId" element={
+            <PermissionGuard permissionKey="system_admin_only">
+              <TechTutorialPage />
             </PermissionGuard>
           } />
           <Route path="erd" element={

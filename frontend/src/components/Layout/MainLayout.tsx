@@ -614,6 +614,7 @@ export const menuItems: MenuItem[] = [
       { key: '/settings/usage-monitor',            icon: <BarChartOutlined />,  label: NAV_PAGE.usageMonitor,           permissionKey: 'system_admin_only' },
       { key: '/settings/sql-console',              icon: <ConsoleSqlOutlined />, label: NAV_PAGE.sqlConsole,            permissionKey: 'system_admin_only' },
       { key: '/settings/erd',                     icon: <DatabaseOutlined />,   label: NAV_PAGE.dbErd,                permissionKey: 'system_admin_only' },
+      { key: '/settings/tech-tutorial',           icon: <BookOutlined />,       label: NAV_PAGE.techTutorial,         permissionKey: 'system_admin_only' },
     ],
   },
 ]
