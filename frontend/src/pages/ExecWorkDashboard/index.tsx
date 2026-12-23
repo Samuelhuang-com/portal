@@ -2239,9 +2239,10 @@ export default function ExecWorkDashboardPage() {
       </Row>
 
 
+      {/* ── HIDDEN_ROW04_ALERTS: 異常提醒區（標題與內容）暫時隱藏，需要時還原此註解 ──
       {/* ══════════════════════════════════════════════════════════════
           ROW 0.40 — 異常提醒區
-      ══════════════════════════════════════════════════════════════ */}
+      ══════════════════════════════════════════════════════════════ * /}
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
         <Col xs={24}>
           <Collapse
@@ -2280,6 +2281,8 @@ export default function ExecWorkDashboardPage() {
           />
         </Col>
       </Row>
+
+      ── HIDDEN_ROW04_ALERTS END ── */}
 
       {/* ── HIDDEN_ROWS_04_TO_5 START: ROW 0.4~ROW5 暫時隱藏 ── */}
       {((): null => null)() /* HIDDEN */}
