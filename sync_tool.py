@@ -231,6 +231,8 @@ MODULES: list[tuple[str, str, str]] = [
     ("充電樁CPMS",     "app.services.ev_cpms_sync",                   "sync_from_cpms"),
     ("台北月均溫CWA",  "app.services.utility_cwa_temp",               "sync_from_cwa"),
     ("商場工務巡檢",   "app.services.mall_facility_inspection_sync",  "sync_all"),
+    ("商場週期巡檢",   "app.services.periodic_inspection_sync",       "sync_mall"),
+    ("全棟週期巡檢",   "app.services.periodic_inspection_sync",       "sync_full"),
     # 飯店每日巡檢：2026-11-10 改接 main-project-inspection/17、28～33＋archive-old-data/31～40
     #   （來源見 app/services/hotel_daily_inspection_sources.py）；Alembic hdi1 未跑時同步會自行拒絕並回報錯誤
     ("飯店每日巡檢",   "app.services.hotel_daily_inspection_sync",    "sync_all"),
@@ -906,6 +908,7 @@ class SyncApp(tk.Tk):
             import app.models.module_sync_log          # noqa
             import app.models.ragic_app_directory      # noqa
             import app.models.mall_facility_inspection  # noqa
+            import app.models.periodic_inspection       # noqa
             import app.models.hotel_daily_inspection   # noqa
             import app.models.module_tab_label         # noqa  頁籤自訂名稱（2026-11-10，Alembic hdi3）
             import app.models.hotel_meter_readings     # noqa

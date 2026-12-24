@@ -486,6 +486,8 @@ export const menuItems: MenuItem[] = [
       },
       { key: '/full-building-inspection/dashboard', icon: <SafetyOutlined />, label: NAV_PAGE.fullBuildingDashboard, permissionKey: 'mall_full_building_inspection_view' },
       { key: '/mall-facility-inspection/dashboard', icon: <ToolOutlined />,    label: NAV_PAGE.mallFacilityDashboard, permissionKey: 'mall_facility_inspection_view'      },
+      { key: '/mall-periodic-inspection/dashboard',          icon: <ScheduleOutlined />, label: NAV_PAGE.mallPeriodicInspection,         permissionKey: 'mall_periodic_inspection_view' },
+      { key: '/full-building-periodic-inspection/dashboard', icon: <ScheduleOutlined />, label: NAV_PAGE.fullBuildingPeriodicInspection, permissionKey: 'mall_full_building_periodic_inspection_view' },
       { key: '/mall/other-tasks',                   icon: <AlertOutlined />,   label: NAV_PAGE.otherTasks,           permissionKey: 'mall_other_tasks_view'            },
       { key: '/mall/calendar',                      icon: <CalendarOutlined />, label: NAV_PAGE.mallCalendar,         permissionKey: 'mall_calendar_view'              },
       // ── 商場班表（L2 群組）───────────────────────────────────────────

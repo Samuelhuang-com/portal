@@ -107,6 +107,29 @@ _SEED = {
         ("b4f", None, 0, "下水塔", None, "b4f-water|下水塔", {"機房位置": "B4F"}, "pending"),
         ("b4f", None, 1, "空調機房", None, "b4f-ac|空調機房", {"機房位置": "B4F"}, "pending"),
     ],
+    # 2026-12-25 週期巡檢：每個母項在所屬樓層各一點，位置待使用者拖曳
+    "mall_periodic_inspection": [
+        ("4f", None, 0, "配電室", None, "1-4F|配電室", {}, "pending"),
+        ("4f", None, 1, "空調箱", None, "4F|空調箱", {}, "pending"),
+        ("3f", None, 0, "配電室", None, "1-4F|配電室", {}, "pending"),
+        ("2f", None, 0, "配電室", None, "1-4F|配電室", {}, "pending"),
+        ("1f", None, 0, "配電室", None, "1-4F|配電室", {}, "pending"),
+        ("3f", None, 1, "靜電機", None, "3F|靜電機", {}, "pending"),
+        ("3f", None, 2, "空調箱", None, "1-3F|空調箱", {}, "pending"),
+        ("2f", None, 1, "空調箱", None, "1-3F|空調箱", {}, "pending"),
+        ("1f", None, 1, "空調箱", None, "1-3F|空調箱", {}, "pending"),
+        ("1f", None, 2, "水洗機", None, "1F|水洗機", {}, "pending"),
+    ],
+    "full_building_periodic_inspection": [
+        ("rf", None, 0, "冷卻水塔", None, "RF|冷卻水塔", {}, "pending"),
+        ("b1f", None, 0, "發電機", None, "B1F|發電機", {}, "pending"),
+        ("b1f", None, 1, "電信設備", None, "B1F|電信設備", {}, "pending"),
+        ("b1f", None, 2, "抽排風設備", None, "B1-B4F|抽排風設備", {}, "pending"),
+        ("b2f", None, 0, "抽排風設備", None, "B1-B4F|抽排風設備", {}, "pending"),
+        ("b3f", None, 0, "抽排風設備", None, "B1-B4F|抽排風設備", {}, "pending"),
+        ("b4f", None, 0, "連續壁", None, "B4F|連續壁", {}, "pending"),
+        ("b4f", None, 1, "抽排風設備", None, "B1-B4F|抽排風設備", {}, "pending"),
+    ],
 }
 
 # 舊清單（v2.10.107～.113，2026-10-04 版）寫入過的值 —— sync_point_list 只覆蓋「還是舊值或空白」的欄位，
@@ -291,6 +314,10 @@ def ensure_floor_map_data(engine) -> dict[str, str]:
         # 2026-11-10 飯店每日巡檢（與 Alembic hdi2 相同；只在一筆點位都沒有時寫入）
         if _count(conn, "hotel_daily_inspection") == 0:
             result["hotel_daily_inspection"] = f"寫入草稿 {_seed(conn, 'hotel_daily_inspection')} 筆"
+        # 2026-12-25 商場／全棟週期巡檢：只在一筆點位都沒有時寫入
+        for mod in ("mall_periodic_inspection", "full_building_periodic_inspection"):
+            if _count(conn, mod) == 0:
+                result[mod] = f"寫入待定位點位 {_seed(conn, mod)} 筆"
         # 2026-11-04 例行維護類（商場／全棟）：模組一筆點位都沒有時寫入待定位點位；
         # 與 Alembic fmappm1 共用 seed_pm_points。不套用 sync_point_list（它以「樓層＋名稱」比對，
         # 使用者在畫面上改名後會被重新種回來）。

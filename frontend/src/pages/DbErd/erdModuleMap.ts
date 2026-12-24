@@ -44,6 +44,7 @@ export const ERD_FILE_ROUTE: Record<string, string> = {
   mall_facility_inspection: '/mall-facility-inspection/dashboard',
   mall_periodic_maintenance: '/mall/periodic-maintenance',
   mall_pm_schedule: '/mall/periodic-maintenance',
+  periodic_inspection: '/mall-periodic-inspection/dashboard',
   mall_schedule: '/mall/schedule',
   memo: '/memos/list',
   memo_file: '/memos/list',

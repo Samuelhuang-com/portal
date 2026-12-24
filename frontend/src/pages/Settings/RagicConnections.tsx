@@ -58,7 +58,7 @@ const ALL_MODULES: string[] = [
   'Ragic簽核掃描', '客房保養', '倉庫庫存', '客房保養明細', '飯店週期保養',
   'B4F巡檢', 'RF巡檢', 'B2F巡檢', 'B1F巡檢', 'B1~B4巡檢',
   '商場週期保養', '全棟例行維護', '大直工務報修', '商場工務報修',
-  '保全巡檢', '商場工務巡檢', '飯店每日巡檢', '每日數值登錄',
+  '保全巡檢', '商場工務巡檢', '商場週期巡檢', '全棟週期巡檢', '飯店每日巡檢', '每日數值登錄',
   'IHG客房保養', '核准請購單清單', '核准請款單清單',
   // ⚠️ 2026-08-30 更名：原本寫「日曜核准請購單清單」，那是對齊 main.py 的
   //    _run_and_log 名稱，但 module_sync_log 裡實際只有 sync_tool.py 寫的紀錄
@@ -296,6 +296,8 @@ const RagicConnections: React.FC = () => {
     { key: 'full_bldg_pm', name: '全棟例行維護',      desc: 'periodic-maintenance/21',                      apiPrefix: '/mall/full-building-maintenance', ragicUrl: 'https://ap12.ragic.com/soutlet001/periodic-maintenance/21' },
     { key: 'hotel_di',     name: '飯店每日巡檢',      desc: 'main-project-inspection/17~21（5張Sheet加總）', apiPrefix: '/hotel-daily-inspection',     ragicUrl: 'https://ap12.ragic.com/soutlet001/main-project-inspection/17' },
     { key: 'mall_fi',      name: '商場工務巡檢',      desc: 'mall-facility-inspection/2,3,4,5,7（5張Sheet加總）', apiPrefix: '/mall-facility-inspection', ragicUrl: 'https://ap12.ragic.com/soutlet001/mall-facility-inspection/2' },
+    { key: 'mall_pi',      name: '商場週期巡檢',      desc: 'periodic-inspection/6',                        apiPrefix: '/periodic-inspection/mall',   ragicUrl: 'https://ap12.ragic.com/soutlet001/periodic-inspection/6' },
+    { key: 'full_pi',      name: '全棟週期巡檢',      desc: 'periodic-inspection/9',                        apiPrefix: '/periodic-inspection/full',   ragicUrl: 'https://ap12.ragic.com/soutlet001/periodic-inspection/9' },
     { key: 'hotel_mr',     name: '每日數值登錄',      desc: 'hotel-routine-inspection/11,12,14,15（4張Sheet加總）', apiPrefix: '/hotel-meter-readings', ragicUrl: 'https://ap12.ragic.com/soutlet001/hotel-routine-inspection/11' },
     { key: 'b1f',          name: 'B1F巡檢',          desc: 'full-building-inspection/6（現行）＋archive-old-data/22（封存）',                   apiPrefix: '/mall/b1f-inspection',        ragicUrl: 'https://ap12.ragic.com/soutlet001/full-building-inspection/6' },
     { key: 'b1b4', name: 'B1~B4巡檢', desc: 'full-building-inspection/8（抽排風設備）', apiPrefix: '/mall/b1b4-inspection', ragicUrl: 'https://ap12.ragic.com/soutlet001/full-building-inspection/8' },

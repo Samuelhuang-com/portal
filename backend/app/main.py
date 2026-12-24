@@ -86,6 +86,7 @@ from app.routers import (
     floor_map,
     full_building_inspection,
     mall_periodic_maintenance,
+    periodic_inspection,
     full_building_maintenance,
     menu_config,
     memos,
@@ -1213,6 +1214,7 @@ async def _auto_sync():
     from app.services.security_patrol_sync import sync_all as sync_security
     from app.services.ev_cpms_sync import sync_from_cpms as sync_ev_cpms
     from app.services.mall_facility_inspection_sync import sync_all as sync_mfi
+    from app.services.periodic_inspection_sync import sync_mall as sync_mall_pi, sync_full as sync_full_pi
     from app.services.hotel_daily_inspection_sync import sync_all as sync_hdi
     from app.services.hotel_meter_readings_sync import sync_all as sync_hmr
     from app.services.ihg_room_maintenance_sync import sync_from_ragic as sync_ihg_rm
@@ -1249,6 +1251,8 @@ async def _auto_sync():
     await _run_loop("保全巡檢",           sync_security)
     await _run_loop("充電樁CPMS",         sync_ev_cpms)
     await _run_loop("商場工務巡檢",        sync_mfi)
+    await _run_loop("商場週期巡檢",        sync_mall_pi)
+    await _run_loop("全棟週期巡檢",        sync_full_pi)
     await _run_loop("飯店每日巡檢",        sync_hdi)
     await _run_loop("每日數值登錄",        sync_hmr)
     await _run_loop("IHG客房保養",        sync_ihg_rm)
@@ -1335,6 +1339,8 @@ _SINGLE_MODULE_MAP: dict[str, tuple[str, str]] = {
     "充電樁CPMS":        ("app.services.ev_cpms_sync",                  "sync_from_cpms"),
     "台北月均溫CWA":     ("app.services.utility_cwa_temp",              "sync_from_cwa"),
     "商場工務巡檢":       ("app.services.mall_facility_inspection_sync", "sync_all"),
+    "商場週期巡檢":       ("app.services.periodic_inspection_sync",      "sync_mall"),
+    "全棟週期巡檢":       ("app.services.periodic_inspection_sync",      "sync_full"),
     "飯店每日巡檢":       ("app.services.hotel_daily_inspection_sync",   "sync_all"),
     "每日數值登錄":       ("app.services.hotel_meter_readings_sync",     "sync_all"),
     "IHG客房保養":       ("app.services.ihg_room_maintenance_sync",     "sync_from_ragic"),
@@ -1481,6 +1487,7 @@ async def lifespan(app: FastAPI):
     import app.models.repair_report  # noqa: F401
     import app.models.ragic_app_directory  # noqa: F401
     import app.models.mall_facility_inspection  # noqa: F401
+    import app.models.periodic_inspection  # noqa: F401
     import app.models.hotel_daily_inspection  # noqa: F401
     import app.models.module_tab_label  # noqa: F401  頁籤自訂名稱（2026-11-10，表由 Alembic hdi3 建）
     import app.models.hotel_meter_readings   # noqa: F401
@@ -2231,6 +2238,13 @@ app.include_router(
     mall_facility_inspection.router,
     prefix=f"{API_PREFIX}/mall-facility-inspection",
     tags=["春大直商場工務巡檢"],
+)
+
+# ── 商場週期巡檢／全棟週期巡檢（2026-12-25；site = mall / full）──────────────────
+app.include_router(
+    periodic_inspection.router,
+    prefix=f"{API_PREFIX}/periodic-inspection",
+    tags=["週期巡檢"],
 )
 
 # ── 新增：樓層巡檢圖（商場工務巡檢的 TAB，2026-10-04；規格 docs/SPEC_floor_plan_inspection.md）──

@@ -186,6 +186,10 @@ export const NAV_PAGE = {
   fullBuildingB2F:         '整棟巡檢 - B2F油脂截流槽',
   fullBuildingB1F:         '整棟巡檢 - B1F發電機、高壓機房、電信、瓦斯設備',
 
+  // 週期巡檢（2026-12-25）
+  mallPeriodicInspection:         '商場週期巡檢',
+  fullBuildingPeriodicInspection: '全棟週期巡檢',
+
   // 保全管理
   securityDashboard:     '保全巡檢Dashboard',
   securityB1fB4f:        'B1F~B4F',

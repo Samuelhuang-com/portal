@@ -491,6 +491,10 @@ const RAGIC_APPS_STATIC: Omit<RagicApp, 'portalName' | 'portalUrl' | 'localTable
   { itemNo: 435, module: '週期採購（台中）', name: '★週採採購單', url: 'https://ap12.ragic.com/soutlet001/taichung-public-form/39', type: '表單/作業', note: '2026-11-25 台中拋轉採購單目標表單；「來源請購單號」1022773 供防重複比對' },
   { itemNo: 436, module: '週期採購（台中）', name: '★週期請款單', url: 'https://ap12.ragic.com/soutlet001/taichung-public-form/40', type: '表單/作業', note: '2026-11-25 手工建立；尚未串接 Portal，欄位代號未核對' },
   { itemNo: 437, module: '待確認', name: '維春樂群簽呈', url: 'https://ap12.ragic.com/soutlet001/new-tab/13', type: '表單/作業', note: '退件統計來源（公司＝樂群、類型 memo）；2026-12-03 登錄。部門待確認' },
+  { itemNo: 438, module: '週期巡檢', name: '商場週期巡檢(主管排定)', url: 'https://ap12.ragic.com/soutlet001/periodic-inspection/4', type: '表單/作業', note: '主管排程；排程月份、編號來源' },
+  { itemNo: 439, module: '週期巡檢', name: '商場週期巡檢(同仁執行)', url: 'https://ap12.ragic.com/soutlet001/periodic-inspection/6', type: '表單/作業', note: '一個子項一筆；巡檢記錄在子表格' },
+  { itemNo: 440, module: '週期巡檢', name: '全棟週期巡檢(主管排定)', url: 'https://ap12.ragic.com/soutlet001/periodic-inspection/8', type: '表單/作業', note: '主管排程；排程月份、編號來源' },
+  { itemNo: 441, module: '週期巡檢', name: '全棟週期巡檢(同仁執行)', url: 'https://ap12.ragic.com/soutlet001/periodic-inspection/9', type: '表單/作業', note: '一個子項一筆；巡檢記錄在子表格' },
 ]
 
 // ── 本地 DB 表對應（Ragic sheet 路徑 → 本地 SQLite table name(s)）────────────
@@ -577,6 +581,12 @@ const LOCAL_TABLE_MAP: Record<number, string> = {
   // 週期保養 — 商場
   203: 'mall_pm_batch\nmall_pm_batch_item',            // periodic-maintenance/18 (同仁執行)
 
+  // 週期巡檢 — 商場、全棟（同一組表，以 site 區分）
+  438: 'periodic_insp_batch',                          // periodic-inspection/4
+  439: 'periodic_insp_item\nperiodic_insp_worklog',    // periodic-inspection/6
+  440: 'periodic_insp_batch',                          // periodic-inspection/8
+  441: 'periodic_insp_item\nperiodic_insp_worklog',    // periodic-inspection/9
+
   // 週期保養 — IHG 客房保養
   204: 'ihg_rm_master\nihg_rm_detail',                 // periodic-maintenance/4  (IHG客房保養)
 
@@ -640,6 +650,10 @@ const SYNC_MODULE_MAP: Record<number, string> = {
   51: 'mall_facility_inspection_sync', 52: 'mall_facility_inspection_sync',
   53: 'mall_facility_inspection_sync', 54: 'mall_facility_inspection_sync',
   55: 'mall_facility_inspection_sync',
+
+  // 週期巡檢 → periodic_inspection_sync
+  438: 'periodic_inspection_sync', 439: 'periodic_inspection_sync',
+  440: 'periodic_inspection_sync', 441: 'periodic_inspection_sync',
 
   // 客房保養明細 → room_maintenance_detail_sync
   68: 'room_maintenance_detail_sync',
@@ -754,6 +768,12 @@ const LEVEL_CONFIG: Record<1 | 2 | 3, { label: string; color: string; bg: string
 interface PortalDefault { portalName: string; portalUrl: string }
 
 const PORTAL_DEFAULTS: Record<number, PortalDefault> = {
+  // ── 週期巡檢 (438~441) ──────────────────────────────────────────────────────
+  438: { portalName: '商場週期巡檢', portalUrl: '/mall-periodic-inspection/dashboard' },
+  439: { portalName: '商場週期巡檢', portalUrl: '/mall-periodic-inspection/dashboard' },
+  440: { portalName: '全棟週期巡檢', portalUrl: '/full-building-periodic-inspection/dashboard' },
+  441: { portalName: '全棟週期巡檢', portalUrl: '/full-building-periodic-inspection/dashboard' },
+
   // ── 例行抄表/設備檢查 (1~4) → 每日數值登錄表 ─────────────────────────────────
   ...(Object.fromEntries(
     [1,2,3,4].map((n) => [

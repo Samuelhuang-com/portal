@@ -12,6 +12,9 @@ from app.services.floor_map.providers.hotel_periodic_maintenance import HotelPer
 from app.services.floor_map.providers.mall_facility_inspection import MallFacilityInspectionProvider
 from app.services.floor_map.providers.mall_full_building_maintenance import MallFullBuildingMaintenanceProvider
 from app.services.floor_map.providers.mall_periodic_maintenance import MallPeriodicMaintenanceProvider
+from app.services.floor_map.providers.periodic_inspection import (
+    FullBuildingPeriodicInspectionProvider, MallPeriodicInspectionProvider,
+)
 
 PROVIDERS: dict[str, FloorMapProvider] = {
     p.module: p
@@ -25,6 +28,9 @@ PROVIDERS: dict[str, FloorMapProvider] = {
         HotelDailyInspectionProvider(),
         # 2026-11-18 飯店例行維護（Excel 樓層待填，不自動放點）
         HotelPeriodicMaintenanceProvider(),
+        # 2026-12-25 商場／全棟週期巡檢（不列入戰情 KPI）
+        MallPeriodicInspectionProvider(),
+        FullBuildingPeriodicInspectionProvider(),
     )
 }
 

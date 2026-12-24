@@ -105,6 +105,7 @@ import MallFacilityInspection3F        from '@/pages/MallFacilityInspection/3F'
 import MallFacilityInspection1F3F      from '@/pages/MallFacilityInspection/1F3F'
 import MallFacilityInspection1F        from '@/pages/MallFacilityInspection/1F'
 import MallFacilityInspectionB1FB4F    from '@/pages/MallFacilityInspection/B1FB4F'
+import PeriodicInspectionPage          from '@/pages/PeriodicInspection'
 import FullBuildingInspectionDashboard from '@/pages/FullBuildingInspection'
 import FullBuildingInspectionRF        from '@/pages/FullBuildingInspection/RF'
 import FullBuildingInspectionB4F       from '@/pages/FullBuildingInspection/B4F'
@@ -1101,6 +1102,18 @@ export default function AppRouter() {
           <Route path="1f"         element={<MallFacilityInspection1F />} />
           <Route path="b1f-b4f"    element={<MallFacilityInspectionB1FB4F />} />
         </Route>
+
+        {/* ── 商場／全棟週期巡檢（2026-12-25）─────────────────────────── */}
+        <Route path="mall-periodic-inspection/dashboard" element={
+          <PermissionGuard permissionKey="mall_periodic_inspection_view">
+            <PeriodicInspectionPage key="mall" site="mall" />
+          </PermissionGuard>
+        } />
+        <Route path="full-building-periodic-inspection/dashboard" element={
+          <PermissionGuard permissionKey="mall_full_building_periodic_inspection_view">
+            <PeriodicInspectionPage key="full" site="full" />
+          </PermissionGuard>
+        } />
 
         {/* ── 整棟巡檢 ──────────────────────────────────────────────── */}
         <Route path="full-building-inspection">

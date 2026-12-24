@@ -110,6 +110,8 @@ PERMISSION_DEFINITIONS = [
     {"key": "mall_full_building_maintenance_view", "label": "全棟例行維護",      "group": "商場管理"},
     {"key": "mall_facility_inspection_view",       "label": "商場工務巡檢",      "group": "商場管理"},
     {"key": "mall_full_building_inspection_view",  "label": "整棟巡檢",          "group": "商場管理"},
+    {"key": "mall_periodic_inspection_view",       "label": "商場週期巡檢",      "group": "商場管理"},
+    {"key": "mall_full_building_periodic_inspection_view", "label": "全棟週期巡檢", "group": "商場管理"},
     {"key": "mall_other_tasks_view",               "label": "主管交辦／緊急事件","group": "商場管理"},
     {"key": "mall_calendar_view",                  "label": "商場行事曆",         "group": "商場管理"},
     {"key": "mall_schedule_view",                  "label": "商場班表",           "group": "商場管理"},
@@ -121,6 +123,8 @@ PERMISSION_DEFINITIONS = [
     #    其餘模組一律 '{view key 去掉 _view}_floor_map_edit'。
     {"key": "mall_floor_map_edit",                 "label": "商場工務巡檢：樓層巡檢圖－編輯點位", "group": "商場管理"},
     {"key": "mall_full_building_inspection_floor_map_edit", "label": "整棟巡檢：樓層巡檢圖－編輯點位", "group": "商場管理"},
+    {"key": "mall_periodic_inspection_floor_map_edit", "label": "商場週期巡檢：樓層巡檢圖－編輯點位", "group": "商場管理"},
+    {"key": "mall_full_building_periodic_inspection_floor_map_edit", "label": "全棟週期巡檢：樓層巡檢圖－編輯點位", "group": "商場管理"},
     # 2026-11-04 例行維護類（Samuel 指定 label；需明確指派，不包進 portal_general 預設清單）
     {"key": "mall_periodic_maintenance_floor_map_edit",      "label": "商場例行維護：樓層巡檢圖－編輯點位", "group": "商場管理"},
     {"key": "mall_full_building_maintenance_floor_map_edit", "label": "全棟例行維護：樓層巡檢圖－編輯點位", "group": "商場管理"},
