@@ -59,6 +59,7 @@ from app.routers import (
     audit_kpo,
     audit_score,
     dev_log,
+    requirement_requests,
     return_dashboard,
     claim_report,
     combined_report,
@@ -1495,6 +1496,7 @@ async def lifespan(app: FastAPI):
     import app.models.taichung_claim_request     # noqa: F401  台中核准請款單（2026-09-16，表由 Alembic tcpurch 建）
     import app.models.dev_log  # noqa  開發統計（2026-11-02，表由 Alembic devlog1 建）
     import app.models.requirement  # noqa  需求管理（2026-11-20，表由 Alembic req1 建）
+    import app.models.requirement_request  # noqa  線上需求單（2026-12-24，表由 Alembic reqf1 建）
     import app.models.return_stats  # noqa: F401  退件統計（2026-11-02，表由 Alembic rrs1 建）
     import app.models.ragic_purchase_order  # noqa: F401  Ragic 採購單（2026-11-17，表由 Alembic stk1 建）
     import app.models.ragic_sheet_config        # noqa: F401
@@ -2293,6 +2295,13 @@ app.include_router(
     calendar.router,
     prefix=f"{API_PREFIX}/calendar",
     tags=["行事曆"],
+)
+
+# ── 線上需求單（2026-12-24）──────────────────────────────────────────────────
+app.include_router(
+    requirement_requests.router,
+    prefix=f"{API_PREFIX}/requirement-requests",
+    tags=["線上需求單"],
 )
 
 # ── 新增：通用上傳（Rich Editor 圖片）────────────────────────────────────────

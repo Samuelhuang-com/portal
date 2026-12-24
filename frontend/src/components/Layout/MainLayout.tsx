@@ -592,6 +592,13 @@ export const menuItems: MenuItem[] = [
     // 導致知識庫對所有角色顯示。對應 role_permissions.py PERMISSION_DEFINITIONS 的 wiki_view。
     permissionKey: 'wiki_view',
   },
+  // ── 線上需求單（2026-12-24）──────────────────────────────────────────────
+  {
+    key: '/requirement-requests',
+    icon: <FormOutlined />,
+    label: NAV_GROUP.requirementRequests,
+    permissionKeys: ['requirement_request_use', 'dev_log_manage'],
+  },
   {
     key: 'settings',
     icon: <SettingOutlined />,

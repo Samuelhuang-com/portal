@@ -70,6 +70,8 @@ PERMISSION_DEFINITIONS = [
     # 2026-08-11 新增：/wiki 原本在 MainLayout.menuItems 沒有 permissionKey，
     # 而 filterMenuByPermissions 的規則是「沒設 = 公開」，導致知識庫對所有角色顯示。
     {"key": "wiki_view",                  "label": "知識庫",             "group": "知識庫"},
+    # 2026-12-24 線上需求單：填寫與查看自己的單；查看全部與回覆另需 dev_log_manage
+    {"key": "requirement_request_use",    "label": "線上需求單",         "group": "線上需求單"},
     {"key": "settings_users_manage",    "label": "人員管理",   "group": "系統設定"},
     # 2026-11-10：刪除使用者獨立成權限，由角色管理指派（非敏感權限）
     {"key": "settings_users_delete",    "label": "人員刪除",   "group": "系統設定"},

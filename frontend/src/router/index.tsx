@@ -67,6 +67,8 @@ import KnowledgeGraphPage        from '@/pages/Settings/KnowledgeGraph'
 import StaticPagesPage           from '@/pages/Settings/StaticPages'
 import RagicFieldAuditPage        from '@/pages/Settings/RagicFieldAudit'
 import DevStatsPage               from '@/pages/DevStats'
+import RequirementRequestsPage    from '@/pages/RequirementRequests'
+import RequirementRequestForm     from '@/pages/RequirementRequests/Form'
 import RepairUnfinishedReportPage from '@/pages/Settings/RepairUnfinishedReport'
 import UsageMonitorPage           from '@/pages/Settings/UsageMonitor'
 import TechTutorialPage           from '@/pages/Settings/TechTutorial'
@@ -297,6 +299,7 @@ const PERM_DEFAULT_ROUTES: { key: string; route: string }[] = [
   { key: 'work_category_analysis_view',       route: '/work-category-analysis' },
   { key: 'audit_check_view',                  route: '/audit-check' },
   { key: 'tutorial_videos_view',              route: '/tutorial-videos' },
+  { key: 'requirement_request_use',           route: '/requirement-requests' },
 ]
 
 /**
@@ -568,6 +571,22 @@ export default function AppRouter() {
         } />
 
         {/* ── 知識庫（LLM Wiki）─────────────────────────────────── */}
+        {/* 線上需求單（2026-12-24） */}
+        <Route path="requirement-requests" element={
+          <PermissionGuard permissionKey="requirement_request_use" anyOf={['requirement_request_use', 'dev_log_manage']}>
+            <RequirementRequestsPage />
+          </PermissionGuard>
+        } />
+        <Route path="requirement-requests/new" element={
+          <PermissionGuard permissionKey="requirement_request_use" anyOf={['requirement_request_use', 'dev_log_manage']}>
+            <RequirementRequestForm />
+          </PermissionGuard>
+        } />
+        <Route path="requirement-requests/:id/edit" element={
+          <PermissionGuard permissionKey="requirement_request_use" anyOf={['requirement_request_use', 'dev_log_manage']}>
+            <RequirementRequestForm />
+          </PermissionGuard>
+        } />
         <Route path="wiki" element={
           <PermissionGuard permissionKey="wiki_view">
             <WikiPage />

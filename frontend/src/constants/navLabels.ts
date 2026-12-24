@@ -89,6 +89,7 @@ export const NAV_GROUP = {
   approvals:  '簽核管理',
   memos:      '公告牆',
   wiki:             '知識庫',
+  requirementRequests: '線上需求單',   // ← route /requirement-requests（2026-12-24）
   audit:            '稽核日誌',
   settings:         '系統設定',
   purchaseReport:         '請購單報表',        // ← 核准請購單月報表（財務/採購管理）
