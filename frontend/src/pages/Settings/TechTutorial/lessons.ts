@@ -3,7 +3,7 @@
  *
  * 只放公司內網、給接手的工程師看。
  * ⚠️ 這個檔案會打包進前端，不可寫入密碼、金鑰、連線字串或真實資料。
- * 程式碼片段是從 Portal 原始碼節錄（2026-12-23），原檔改版時要一起更新。
+ * 程式碼片段是從 Portal 原始碼節錄（2026-12-23～25），原檔改版時要一起更新。
  */
 
 export interface CodeSample {
@@ -268,6 +268,60 @@ fix(exec-work-dashboard): 隱藏「異常提醒」區塊`,
       '出現 index.lock 時，先確認沒有其他 git 工具在執行。',
     ],
   },
+  P1: {
+    id: 'P1',
+    title: '看懂 Portal 的 Python',
+    goal: '用一個很短的檔案，認識後端最常出現的語法。',
+    learn: ['import', '函式與 return', '型別標註', 'docstring', '裝飾器', '例外'],
+    flow: ['終端機', 'python', 'app.core.time', '印出台灣時間'],
+    steps: [
+      { text: '打開 backend/app/core/time.py，找出 import、常數、函式各在哪裡。' },
+      { text: '在 backend 資料夾執行這個函式。', command: String.raw`cd backend
+python -c "from app.core.time import twnow; print(twnow())"` },
+      { text: '在 routers/memos.py 找裝飾器 @router.get，說出它裝飾哪個函式。' },
+      { text: '在 routers/memos.py 找 raise HTTPException，說出什麼情況會回 404。' },
+    ],
+    expected: '印出一個台灣時間，格式像 2026-12-25 08:07:04.792423。',
+    samples: [
+      {
+        file: 'backend/app/core/time.py（節錄）',
+        code: String.raw`from datetime import datetime, timedelta, timezone
+
+# 台灣時間常數（UTC+8）
+TW_TZ = timezone(timedelta(hours=8))
+
+
+def twnow() -> datetime:
+    """回傳台灣當地時間，不含時區資訊（naive datetime）。"""
+    return datetime.now(TW_TZ).replace(tzinfo=None)`,
+        notes: [
+          'from … import … 把別處寫好的東西拿來用。',
+          '全大寫的名稱（TW_TZ）習慣上代表常數。',
+          '-> datetime 是型別標註：告訴讀的人和工具回傳什麼，執行時不會強制。',
+          '三個引號包住的說明叫 docstring。',
+          '縮排決定程式區塊，不能隨意增減空格。',
+        ],
+      },
+      {
+        file: 'backend/app/routers/memos.py（節錄）',
+        code: String.raw`@router.get("/{memo_id}", response_model=MemoDetail, summary="公告詳情")
+def get_memo(memo_id: str, ...):
+    detail = svc.get_memo(memo_id, current_user, db)
+    if detail is None:
+        raise HTTPException(status_code=404, detail="公告不存在或無權限查閱")
+    return detail`,
+        notes: [
+          '@ 開頭的是裝飾器：在函式外面多加一層行為，這裡是登記成 API。',
+          'raise 拋出例外，後面的程式不再執行。',
+          '判斷「沒有值」用 is None。',
+        ],
+      },
+    ],
+    pitfalls: [
+      '要在 backend 資料夾執行，否則會出現 No module named app。',
+      '時間一律用 twnow()，不要用 datetime.utcnow()，否則會差 8 小時。',
+    ],
+  },
   P2: {
     id: 'P2',
     title: '第一支 API',
@@ -323,6 +377,250 @@ def list_memos(
       '在 async def 裡直接呼叫同步的 db.query() 會卡住整個伺服器，本專案修過這個問題。',
       '新增端點後記得檢查權限：只有 get_current_user 代表任何登入者都能呼叫。',
     ],
+  },
+  P3: {
+    id: 'P3',
+    title: '資料驗證（Pydantic）',
+    goal: '看懂 schema 怎麼決定 API 收什麼、回什麼。',
+    learn: ['BaseModel', '必填與預設值', 'Optional', 'response_model', '422 錯誤'],
+    flow: ['請求 JSON', 'MemoCreate 檢查', 'router', 'MemoDetail 過濾', '回應 JSON'],
+    steps: [
+      { text: '打開 backend/app/schemas/memo.py，找出哪些欄位必填。' },
+      { text: '建立一個只有標題的資料，看其他欄位的預設值。', command: String.raw`cd backend
+python -c "from app.schemas.memo import MemoCreate; print(MemoCreate(title='測試'))"` },
+      { text: '故意不給標題，讀懂錯誤訊息。', command: 'python -c "from app.schemas.memo import MemoCreate; MemoCreate()"' },
+      { text: '把 visibility 給成 abc，觀察有沒有被擋。', command: String.raw`python -c "from app.schemas.memo import MemoCreate; print(MemoCreate(title='x', visibility='abc').visibility)"` },
+    ],
+    expected: '第一個指令印出 visibility 為 org；第二個指令出現 title Field required；第三個指令印出 abc，沒有被擋。',
+    samples: [
+      {
+        file: 'backend/app/schemas/memo.py（節錄）',
+        code: String.raw`class MemoCreate(BaseModel):
+    title: str
+    body: str = ""
+    visibility: str = "org"      # org | restricted
+    doc_no: str = ""
+    recipient: str = ""
+
+
+class MemoUpdate(BaseModel):
+    title: Optional[str] = None
+    body: Optional[str] = None`,
+        notes: [
+          '沒有預設值的欄位就是必填。',
+          'MemoUpdate 全部是 Optional：只送要改的欄位。',
+          '型別寫 str 只檢查是不是文字。要限制只能是某幾個值，得另外用 Literal 或驗證器。',
+          'models 定義資料表，schemas 定義 API 的進出格式，兩者分開。',
+        ],
+      },
+      {
+        file: 'backend/app/routers/memos.py（節錄）',
+        code: String.raw`def create_memo(payload: MemoCreate, ...):
+    if not payload.title.strip():
+        raise HTTPException(status_code=400, detail="標題不得為空")`,
+        notes: ['型別檢查擋不掉「只有空白的標題」，這種業務規則要自己寫。'],
+      },
+    ],
+    pitfalls: ['回應多了欄位卻沒出現在前端，多半是 response_model 的 schema 沒有加那個欄位。'],
+  },
+  P4: {
+    id: 'P4',
+    title: '分層與依賴注入',
+    goal: '知道 router、service、model 各放什麼，以及 Depends 做了什麼。',
+    learn: ['router', 'service', 'Depends', 'Session', 'commit 與 rollback'],
+    flow: ['router（收參數）', 'get_db / get_current_user', 'service（規則）', 'model', '資料庫'],
+    steps: [
+      { text: '在 routers/memos.py 找 delete_memo，看它只做哪兩件事。' },
+      { text: '在 services/memo_service.py 找 delete_memo，看權限規則寫在哪裡。' },
+      { text: '在 core/database.py 找 get_db，說出成功與失敗各做什麼。' },
+    ],
+    expected: '你能說出：router 把 service 的結果轉成 HTTP 狀態碼；能不能刪由 service 決定。',
+    samples: [
+      {
+        file: 'backend/app/routers/memos.py（節錄）',
+        code: String.raw`def delete_memo(
+    memo_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    ok, err = svc.delete_memo(memo_id, current_user, db)
+    if not ok:
+        raise HTTPException(status_code=403 if err == "permission_denied" else 404, detail=err)
+    return {"ok": True}`,
+        notes: [
+          'Depends(get_db) 由 FastAPI 在每個請求呼叫，函式裡直接拿到可用的 db。',
+          '同一個請求裡，get_current_user 與端點拿到的是同一個 db。',
+          'router 不寫規則，只把結果翻成狀態碼。',
+        ],
+      },
+      {
+        file: 'backend/app/services/memo_service.py（節錄）',
+        code: String.raw`def delete_memo(memo_id: str, user: User, db: Session) -> tuple[bool, str]:
+    m = db.query(Memo).filter(Memo.id == memo_id).first()
+    if not m:
+        return False, "not_found"
+    if m.author_id != user.id and not _is_admin(user, db):
+        return False, "permission_denied"
+    db.delete(m)
+    db.commit()
+    return True, ""`,
+        notes: [
+          'service 不認識 HTTP，只回傳成功與否，方便其他程式重用與測試。',
+          '只有作者或管理者能刪。',
+        ],
+      },
+    ],
+    pitfalls: ['router 與 service 裡用 Depends(get_db) 給的 db，不要自己開 SessionLocal()（同步程式與背景寫入除外）。'],
+  },
+  P5: {
+    id: 'P5',
+    title: '登入與權限',
+    goal: '看懂登入後每個請求怎麼確認「你是誰」和「你能做什麼」。',
+    learn: ['JWT', '密碼雜湊', '401 與 403', '角色', 'permission_key'],
+    flow: ['登入', '簽發 JWT', '請求帶 Bearer', 'get_current_user', 'require_permission', '端點'],
+    steps: [
+      { text: '打開 backend/app/core/security.py，找簽發與驗證權杖的兩個函式。' },
+      { text: '打開 backend/app/dependencies.py，找 get_current_user 裡三種拒絕的情況。' },
+      { text: '在 routers/role_permissions.py 搜尋 memos_view，看權限清單的格式。' },
+      { text: '檢查 routers/memos.py 用的是哪一個依賴，想一想這代表誰能呼叫。' },
+    ],
+    expected: '你能說出 401 與 403 的差別，並指出公告 API 只要求「已登入」，可見範圍與能否修改由 service 判斷。',
+    samples: [
+      {
+        file: 'backend/app/dependencies.py（節錄）',
+        code: String.raw`def require_permission(permission_key: str):
+    def checker(
+        current_user: User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+    ):
+        permissions = get_user_permissions(current_user.id, db)
+        if "*" in permissions:          # system_admin
+            return current_user
+        if permission_key not in permissions:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"權限不足（需要 {permission_key}）",
+            )
+        return current_user
+
+    return checker`,
+        notes: [
+          '401：不知道你是誰（權杖無效、過期、帳號停用）。403：知道你是誰，但不給做。',
+          '函式回傳函式：require_permission("x") 產生一個專門檢查 x 的依賴。',
+          '用法：Depends(require_permission("settings_users_manage"))。',
+          '前端隱藏選單不算權限控管，後端端點也要檢查。',
+        ],
+      },
+      {
+        file: 'backend/app/core/security.py（節錄）',
+        code: String.raw`def hash_password(plain: str) -> str:
+    return pwd_context.hash(plain)
+
+
+def verify_password(plain: str, hashed: str) -> bool:
+    return pwd_context.verify(plain, hashed)`,
+        notes: [
+          '資料庫只存雜湊值，沒有人能從中讀回密碼。',
+          '簽章金鑰放在 .env，不寫在程式裡。',
+        ],
+      },
+    ],
+    pitfalls: [
+      '只寫 Depends(get_current_user) 代表任何登入者都能呼叫。敏感資料要改用 require_permission 或 is_system_admin。',
+      '新增 permission_key 時，role_permissions.py 與選單要用同一個字串。',
+    ],
+  },
+  P6: {
+    id: 'P6',
+    title: '操作紀錄與錯誤處理',
+    goal: '知道每個 API 請求留下什麼紀錄，出錯時怎麼查。',
+    learn: ['Middleware', 'HTTPException', 'rollback', 'logging', '背景寫入'],
+    flow: ['請求', 'AuditMiddleware', '端點', '回應', '背景寫入 api_access_logs'],
+    steps: [
+      { text: '打開 backend/app/middleware/audit_middleware.py，找出哪些路徑不記錄。' },
+      { text: '開一次公告牆，再到「系統設定 → 使用監控」找這次的存取。' },
+      { text: '在 API 文件頁查一個不存在的公告編號，看狀態碼與訊息。' },
+      { text: '看啟動後端的終端機，找到同一個請求的那一行。' },
+    ],
+    expected: '不存在的公告回 404；使用監控看得到公告模組的存取紀錄。',
+    samples: [
+      {
+        file: 'backend/app/middleware/audit_middleware.py（節錄）',
+        code: String.raw`t0 = time.monotonic()
+response = await call_next(request)
+response_ms = int((time.monotonic() - t0) * 1000)
+
+# 不等待寫入完成，不拖慢回應
+asyncio.create_task(_write_log(
+    user_id=user_id,
+    module=module,
+    method=method,
+    path=path,
+    status_code=response.status_code,
+    response_ms=response_ms,
+    ...
+))`,
+        notes: [
+          'middleware 包在所有端點外層，所以不用每支 API 各寫一次。',
+          '寫紀錄失敗只記 log，不影響使用者。',
+          '實際寫入丟到執行緒池，避免資料庫等待時卡住整個伺服器。',
+        ],
+      },
+      {
+        file: 'backend/app/core/database.py（節錄）',
+        code: String.raw`try:
+    yield db
+    db.commit()
+except Exception:
+    db.rollback()
+    raise`,
+        notes: ['端點丟出例外時復原未提交的變更，再把例外往外丟。已經 commit 的部分不會復原。'],
+      },
+    ],
+    pitfalls: [
+      '不要用空的 except 吞掉錯誤。本專案曾因此三週寫不進資料卻沒人發現。',
+      'log 不可以印出密碼、權杖或連線字串。',
+    ],
+  },
+  P7: {
+    id: 'P7',
+    title: '測試',
+    goal: '會跑後端測試，並看懂一支測試的結構。',
+    learn: ['pytest', 'assert', 'parametrize', 'pytest.raises', '純函式'],
+    flow: ['pytest', 'tests/test_sql_guard.py', 'core/sql_guard.check_sql', '通過或失敗'],
+    steps: [
+      { text: '安裝 pytest（它不在 requirements.txt 裡）。', command: 'pip install pytest' },
+      { text: '只跑 SQL 安全檢查這一支。', command: String.raw`cd backend
+python -m pytest tests/test_sql_guard.py -q` },
+      { text: '練習：在 ALLOWED_SELECT 加一行 "SELECT 2"，再跑一次，通過數多 1。' },
+      { text: '還原練習的修改。', command: 'git restore tests/test_sql_guard.py' },
+    ],
+    expected: '最後一行顯示全部 passed（2026-12-25 為 105 項），沒有 failed。',
+    samples: [
+      {
+        file: 'backend/tests/test_sql_guard.py（節錄）',
+        code: String.raw`from app.core.sql_guard import SqlGuardError, check_sql
+
+BLOCKED = [
+    "DROP TABLE audit_cells",
+    "TRUNCATE audit_cells",
+    "DELETE FROM audit_cells WHERE 1=1",
+]
+
+
+@pytest.mark.parametrize("sql", BLOCKED)
+def test_blocked(sql):
+    with pytest.raises(SqlGuardError):
+        check_sql(sql)`,
+        notes: [
+          '檔名與函式名以 test_ 開頭，pytest 才會找到。',
+          'parametrize 讓同一個測試跑清單裡的每一筆。',
+          'pytest.raises 表示「這裡一定要出錯，沒出錯就算失敗」。',
+          '被測的函式不碰資料庫與網路，最容易測。寫規則時盡量拆成這樣的函式。',
+        ],
+      },
+    ],
+    pitfalls: ['不要拿正式區或測試區的資料庫跑會寫入資料的測試。'],
   },
   T2: {
     id: 'T2',
