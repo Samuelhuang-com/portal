@@ -34,6 +34,7 @@ import type {
 } from '@/api/referenceData'
 import TemplatesTab from './TemplatesTab'
 import CopyYearModal from './CopyYearModal'
+import { useBudgetCategoryFilter } from './useBudgetCategoryFilter'
 
 const { Text } = Typography
 
@@ -53,6 +54,9 @@ export default function SettingsPage() {
   const [editCatLoading, setEditCatLoading] = useState(false)
   const [editCatRecord, setEditCatRecord] = useState<BudgetCategoryRecord | null>(null)
   const [editCatForm] = Form.useForm()
+
+  // 篩選與全文檢索
+  const budgetFilter = useBudgetCategoryFilter(budgetCategories)
 
   // 複製年度 Modal
   const [copyYearOpen, setCopyYearOpen] = useState(false)
@@ -286,18 +290,25 @@ export default function SettingsPage() {
                   </Col>
                 </Row>
 
+                {budgetFilter.filterBar}
+
                 <Table<BudgetCategoryRecord>
                   columns={budgetColumns}
-                  dataSource={budgetCategories}
+                  dataSource={budgetFilter.filtered}
                   loading={loading}
                   pagination={{
-                    pageSize: 20,
+                    current: budgetFilter.page,
+                    onChange: budgetFilter.setPage,
+                    defaultPageSize: 20,
                     showSizeChanger: true,
-                    showTotal: (total) => `共 ${total} 筆`,
+                    showTotal: (total) =>
+                      total === budgetCategories.length
+                        ? `共 ${total} 筆`
+                        : `符合 ${total} 筆／全部 ${budgetCategories.length} 筆`,
                   }}
                   rowKey="id"
                   scroll={{ x: 900 }}
-                  locale={{ emptyText: <Empty description="無預算科目資料" /> }}
+                  locale={{ emptyText: <Empty description={budgetFilter.active ? '沒有符合條件的科目' : '無預算科目資料'} /> }}
                 />
               </Card>
             ),
