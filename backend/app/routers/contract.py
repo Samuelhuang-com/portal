@@ -28,6 +28,7 @@ router 掛載於 /api/v1/contract（見 main.py）
   POST   /budget-categories          新增預算科目
   PUT    /budget-categories/{id}     編輯預算科目
   DELETE /budget-categories/{id}     刪除預算科目
+  POST   /budget-categories/copy-year 複製預算科目到另一年度
 
 注意：FastAPI 路由按宣告順序匹配，靜態路徑必須在動態路徑（{id}）之前宣告。
 """
@@ -77,6 +78,8 @@ from app.schemas.contract import (
     BudgetCategoryResponse,
     BudgetCategoryListResponse,
     BudgetCategoryPagedResponse,
+    BudgetCategoryCopyYearRequest,
+    BudgetCategoryCopyYearResponse,
     ContractClaimCreate,
     ContractClaimUpdate,
     ContractClaimResponse,
@@ -892,6 +895,29 @@ def create_budget_category(
         if "*" not in user_permissions and "contract_admin" not in user_permissions:
             raise HTTPException(status_code=403, detail="權限不足，需要 contract_admin")
         return BudgetCategoryService.create_budget_category(db, category_data)
+    except ContractManagementException as e:
+        raise HTTPException(status_code=e.status_code, detail={"message": e.message, "error_code": e.error_code})
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"伺服器錯誤：{str(e)}")
+
+
+@router.post(
+    "/budget-categories/copy-year",
+    response_model=BudgetCategoryCopyYearResponse,
+    summary="複製預算科目到另一年度",
+)
+def copy_budget_year(
+    payload: BudgetCategoryCopyYearRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        user_permissions = get_user_permissions(current_user.id, db)
+        if "*" not in user_permissions and "contract_admin" not in user_permissions:
+            raise HTTPException(status_code=403, detail="權限不足，需要 contract_admin")
+        return BudgetCategoryService.copy_budget_year(db, payload.source_ids, payload.target_year)
     except ContractManagementException as e:
         raise HTTPException(status_code=e.status_code, detail={"message": e.message, "error_code": e.error_code})
     except HTTPException:

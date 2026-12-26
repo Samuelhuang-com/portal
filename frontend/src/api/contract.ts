@@ -205,7 +205,25 @@ export async function fetchBudgetCategories(): Promise<{
   total: number
   items: BudgetCategoryRecord[]
 }> {
-  const { data } = await apiClient.get(`${BASE}/budget-categories`)
+  // 後端每頁上限 200，需逐頁取完（不帶參數只會回 20 筆）
+  const items: BudgetCategoryRecord[] = []
+  for (let page = 1; ; page++) {
+    const { data } = await apiClient.get(`${BASE}/budget-categories`, {
+      params: { page, size: 200 },
+    })
+    items.push(...data.items)
+    if (data.items.length === 0 || items.length >= data.total) {
+      return { total: data.total, items }
+    }
+  }
+}
+
+/** 複製預算科目到另一年度（目標年度已存在者略過） */
+export async function copyBudgetYear(payload: {
+  source_ids: number[]
+  target_year: number
+}): Promise<{ created: number; skipped: number }> {
+  const { data } = await apiClient.post(`${BASE}/budget-categories/copy-year`, payload)
   return data
 }
 

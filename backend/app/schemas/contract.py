@@ -448,6 +448,19 @@ class BudgetCategoryPagedResponse(BaseModel):
     items: List[BudgetCategoryResponse]
 
 
+# ── 預算科目複製年度（POST /budget-categories/copy-year） ────────────────
+class BudgetCategoryCopyYearRequest(BaseModel):
+    """把勾選的預算科目複製到目標年度"""
+    source_ids: List[int] = Field(..., min_length=1)
+    target_year: int = Field(..., ge=2000, le=2100)
+
+
+class BudgetCategoryCopyYearResponse(BaseModel):
+    """複製結果：新增筆數與略過（目標年度已存在）筆數"""
+    created: int
+    skipped: int
+
+
 # ── 預算科目更新 ────────────────────────────────────────────────────────
 class BudgetCategoryUpdate(BaseModel):
     """編輯預算科目（選擇性欄位）"""

@@ -17,7 +17,7 @@ import { DatePicker } from 'antd'
 import {
   SaveOutlined, ReloadOutlined, DeleteOutlined, PlusOutlined,
   AuditOutlined, EditOutlined, BarChartOutlined,
-  BankOutlined, TeamOutlined, ProfileOutlined, FileTextOutlined,
+  BankOutlined, TeamOutlined, ProfileOutlined, FileTextOutlined, CopyOutlined,
 } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 
@@ -33,6 +33,7 @@ import type {
   CompanyRecord, DepartmentRecord, PricingSpecRecord, SlaMetricTypeRecord,
 } from '@/api/referenceData'
 import TemplatesTab from './TemplatesTab'
+import CopyYearModal from './CopyYearModal'
 
 const { Text } = Typography
 
@@ -52,6 +53,9 @@ export default function SettingsPage() {
   const [editCatLoading, setEditCatLoading] = useState(false)
   const [editCatRecord, setEditCatRecord] = useState<BudgetCategoryRecord | null>(null)
   const [editCatForm] = Form.useForm()
+
+  // 複製年度 Modal
+  const [copyYearOpen, setCopyYearOpen] = useState(false)
 
   // 同步狀態
   const [syncLoading, setSyncLoading] = useState(false)
@@ -274,6 +278,9 @@ export default function SettingsPage() {
                         onClick={() => { setAddCatOpen(true); addCatForm.resetFields() }}
                       >
                         新增科目
+                      </Button>
+                      <Button icon={<CopyOutlined />} onClick={() => setCopyYearOpen(true)}>
+                        複製年度
                       </Button>
                     </Space>
                   </Col>
@@ -540,6 +547,14 @@ export default function SettingsPage() {
             ),
           },
         ]}
+      />
+
+      {/* 複製年度 Modal */}
+      <CopyYearModal
+        open={copyYearOpen}
+        categories={budgetCategories}
+        onClose={() => setCopyYearOpen(false)}
+        onCopied={loadBudgetCategories}
       />
 
       {/* 編輯預算科目 Modal */}

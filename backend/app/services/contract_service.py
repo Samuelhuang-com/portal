@@ -44,6 +44,7 @@ from app.schemas.contract import (
     BudgetCategoryCreate,
     BudgetCategoryUpdate,
     BudgetCategoryResponse,
+    BudgetCategoryCopyYearResponse,
     ContractItemCreate,
     ContractItemUpdate,
     ContractItemResponse,
@@ -1588,6 +1589,52 @@ class BudgetCategoryService:
         db.refresh(category)
 
         return BudgetCategoryResponse.from_orm(category)
+
+    @staticmethod
+    def copy_budget_year(
+        db: Session,
+        source_ids: List[int],
+        target_year: int,
+    ) -> BudgetCategoryCopyYearResponse:
+        """把指定科目複製到目標年度；目標年度已有相同（大項, 細項, 部門）者略過"""
+        sources = (
+            db.query(BudgetCategory)
+            .filter(BudgetCategory.id.in_(source_ids))
+            .order_by(BudgetCategory.id)
+            .all()
+        )
+        existing = {
+            (c.category_l1, c.category_l2, c.dept)
+            for c in db.query(BudgetCategory)
+            .filter(BudgetCategory.budget_year == target_year)
+            .all()
+        }
+
+        now = datetime.now()
+        created = 0
+        for src in sources:
+            key = (src.category_l1, src.category_l2, src.dept)
+            if key in existing:
+                continue
+            existing.add(key)
+            db.add(BudgetCategory(
+                budget_year=target_year,
+                dept=src.dept,
+                category_l1=src.category_l1,
+                category_l2=src.category_l2,
+                accounting_code=src.accounting_code,
+                payment_code=src.payment_code,
+                is_enabled=True,
+                effective_date=date(target_year, 1, 1),
+                disabled_date=None,
+                maintain_unit=src.maintain_unit,
+                created_at=now,
+                updated_at=now,
+            ))
+            created += 1
+
+        db.commit()
+        return BudgetCategoryCopyYearResponse(created=created, skipped=len(sources) - created)
 
     @staticmethod
     def update_budget_category(
