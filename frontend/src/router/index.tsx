@@ -29,6 +29,7 @@ import MobileStockIssue from '@/pages/Mobile/StockIssue'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { shouldUseMobileShell } from '@/utils/uiMode'
 import LoginPage           from '@/pages/Login'
+import Login2Page          from '@/pages/Login/Login2'
 import DashboardPage       from '@/pages/Dashboard'
 import RoomMaintenancePage       from '@/pages/RoomMaintenance'
 import RoomMaintenanceDetailPage from '@/pages/RoomMaintenanceDetail'
@@ -506,6 +507,7 @@ export default function AppRouter() {
     <Routes>
       {/* Public */}
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/login2" element={<Login2Page />} />
 
       {/* ── 手機殼層（2026-09-13 新增）──────────────────────────────────────
           與下方 "/" 分支平行，桌面路由完全不受影響。
