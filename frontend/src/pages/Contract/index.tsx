@@ -44,6 +44,7 @@ import {
   renameContract,
 } from '@/api/contract'
 import { ItemAllocationFields, ItemAllocationText, ItemTotals } from './ItemAllocation'
+import { autoItemAmounts } from './itemAmounts'
 import BudgetFieldsEdit from './BudgetFieldsEdit'
 import type { CostAllocationItem, CostAllocationRecord } from '@/api/contract'
 import { companiesApi, departmentsApi, pricingSpecsApi } from '@/api/referenceData'
@@ -2257,7 +2258,8 @@ function ContractItemsTab({ contractId, open }: ContractItemsTabProps) {
         cancelText="取消"
         destroyOnClose
       >
-        <Form form={form} layout="vertical" style={{ marginTop: 16 }}>
+        <Form form={form} layout="vertical" style={{ marginTop: 16 }}
+          onValuesChange={(changed, all) => form.setFieldsValue(autoItemAmounts(changed, all))}>
           <Form.Item name="item_name" label="項目名稱" rules={[{ required: true, message: '必填' }]}>
             <Input placeholder="例：月租費、一次性授權費" />
           </Form.Item>
@@ -2296,7 +2298,7 @@ function ContractItemsTab({ contractId, open }: ContractItemsTabProps) {
           </Row>
           <Row gutter={12}>
             <Col span={12}>
-              <Form.Item name="amount_tax_excluded" label="金額（未稅）">
+              <Form.Item name="amount_tax_excluded" label="金額（未稅）" tooltip="數量 × 單價自動帶入，可手動修改">
                 <InputNumber style={{ width: '100%' }} prefix="$"
                   formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
                   parser={v => (v?.replace(/\$\s?|(,*)/g, '') ?? '') as any} />
