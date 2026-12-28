@@ -173,6 +173,17 @@ def _category_path(cat) -> str:
 
 def load_portal_items(db, major_codes: list[str]) -> tuple[list[dict], int]:
     """春大直啟用料號（限指定大分類；清單空＝全部）。回傳 (料號, 因類別排除的筆數)。"""
+    import importlib
+    import pkgutil
+
+    import app.models
+
+    # ⚠ 週採模型之間用字串寫 relationship()，只載入用到的三個會在第一次查詢時
+    #   InvalidRequestError（找不到 CyclePurchaseDepartment）。sync_tool 是獨立行程，
+    #   沒有別人幫忙載入，所以要把週採模型全部載入。
+    for mod in pkgutil.iter_modules(app.models.__path__):
+        if mod.name.startswith("cycle_purchase_"):
+            importlib.import_module(f"app.models.{mod.name}")
     from app.models.cycle_purchase_category import CyclePurchaseCategory
     from app.models.cycle_purchase_item import CyclePurchaseItem
     from app.models.cycle_purchase_vendor import CyclePurchaseVendor
