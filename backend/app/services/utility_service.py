@@ -430,6 +430,11 @@ def _season_is_summer(d: date) -> bool:
     return (d.month, d.day) >= (5, 16) and (d.month, d.day) <= (10, 15)
 
 
+def is_thai_tenant(mt: UtilityMeter) -> bool:
+    """專櫃電主檔中的泰市場列（收費群組 4F-1～4F-6）。"""
+    return bool(re.match(r"4F-\d", mt.billing_group or ""))
+
+
 # ── 組 CalcInput ────────────────────────────────────────────────────────────────
 def build_calc_input(db: Session, period: str) -> calc.CalcInput:
     meters = db.query(UtilityMeter).filter(UtilityMeter.is_active.is_(True)).all()
@@ -470,6 +475,7 @@ def build_calc_input(db: Session, period: str) -> calc.CalcInput:
         if mt.billing_group and mt.billing_group not in group_price and mt.deduct_group is None:
             group_price[mt.billing_group] = _pn(mt) or _ps(mt) or 0.0
     for mt in tenant_power:
+        is_thai = is_thai_tenant(mt)
         a, b, c = cur.get(mt.id), prv.get(mt.id), mid.get(mt.id)
         if a is None or b is None or a.cumulative_value is None or b.cumulative_value is None:
             continue
@@ -487,12 +493,13 @@ def build_calc_input(db: Session, period: str) -> calc.CalcInput:
                            (_ps(mt) if summer else _pn(mt)) or 0.0))
         for use, price in pieces:
             segs.append(calc.TenantSegment(mt.billing_group or mt.tenant_code or mt.code, mt.code, use, price,
-                                           bool(mt.fee_round), False, phase))
+                                           bool(mt.fee_round), is_thai, phase))
             if mt.deduct_group:
                 segs.append(calc.TenantSegment(mt.deduct_group, mt.code, -use, group_price.get(mt.deduct_group, price),
                                                True, False, phase))
-    # 泰市場分錶（全棟錶，月底讀數）
-    for mt in meters:
+    # 泰市場電費只算一次（2026-12-28）：專櫃電 4F 各列有讀數時以它為準；都沒有讀數的月份才用全棟泰市場分錶
+    thai_from_tenant = any(s.is_thai for s in segs)
+    for mt in ([] if thai_from_tenant else meters):
         if mt.billing_group == "THAI" and mt.kind == "power":
             use = usage.get(mt.code)
             if use is not None:
@@ -506,20 +513,25 @@ def build_calc_input(db: Session, period: str) -> calc.CalcInput:
     tw_usage = meter_usage(db, period, "tenant_water", by_kind.get("tenant_water", []))
     tw_price = tenant_water_price_map(db, period)
     tw_groups: dict[str, dict] = {}
+    thai_water_price = None  # 泰市場水錶單價（該水錶本月沒抄時，「帶入」改用全棟水錶 W-THAI 計算）
     for mt in by_kind.get("tenant_water", []):
+        if "泰市場" in (mt.billing_group or mt.code):
+            wp0 = tw_price.get(mt.tenant_code) if mt.tenant_code else None
+            thai_water_price = wp0 if wp0 is not None else _pn(mt)
         use = tw_usage.get(mt.code)
         if use is None:
             continue
         gname = mt.billing_group or mt.code
         wp = tw_price.get(mt.tenant_code) if mt.tenant_code else None
         g = tw_groups.setdefault(gname, {"code": gname, "usage": 0.0, "price": (wp if wp is not None else _pn(mt)) or 0.0,
-                                         "is_thai": mt.group_key == "thai_water"})
+                                         "is_thai": mt.group_key == "thai_water", "thai_name": "泰市場" in gname})
         g["usage"] += use
 
     ev_rows = db.query(UtilityEvDaily).filter(UtilityEvDaily.period == period).all()
     ev = sum(f(r.kwh) or 0.0 for r in ev_rows) if ev_rows else None
     inputs = get_inputs(db, period)
     return calc.CalcInput(
+        thai_water_price=thai_water_price,
         period=period,
         usage={k: v for k, v in usage.items()},
         acbox_usage=acbox,

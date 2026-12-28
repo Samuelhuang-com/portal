@@ -93,6 +93,7 @@ class CalcInput:
     bill_water: dict[str, Any]
     inputs: dict[str, Optional[float]]                # 營業資料與人工覆寫值
     params: dict[str, Any]
+    thai_water_price: Optional[float] = None          # 泰市場專櫃水錶單價
     ev_half_year_before: float = 0.0                  # 本半年度、本月以前的充電樁合計（源點營收 H17）
 
 
@@ -168,8 +169,14 @@ def calculate(ci: CalcInput) -> dict[str, Node]:   # noqa: C901 — 依 Excel �
     put("cal2.base", "抄錶加總（ACB3＋宴會廳＋花園）", o34, "ACB3＋4AHR＋4HARF（現行公式 O34）", ["usage.ACB3", "usage.4AHR", "usage.4HARF"], f"{X_F3}｜2026010抄錶ACB123!O34", group="第二段校正")
     q34 = nz(v("cal1.ACB3")) - o34
     put("cal2.diff", "ACB3 校正差異", q34, "ACB3 校正後－抄錶加總", ["cal1.ACB3", "cal2.base"], f"{X_F3}｜2026010抄錶ACB123!Q34", group="第二段校正")
-    # 2026-12-16 Samuel 指示：六錶已是校正後數值，泰市場校正後合計直接採六錶加總（不再做第二段比例分攤）
-    put("cal2.thai", "泰市場校正後度數（六錶合計）", thai_raw, "泰市場 6 錶校正後合計（直接加總）", ["cal2.thai_raw"], f"{X_F3}｜2026010抄錶ACB123!N37", group="第二段校正")
+    # 2026-12-28：分攤用校正後度數（與電錶記錄 N37、度數校正表同算法）；向泰市場收費仍用原始度數。
+    # 取代 2026-12-16「六錶直接加總」。缺 ACB3 校正值（無 MOF）時沿用原始合計。
+    if v("cal1.ACB3") is None or not o34:
+        thai_cal, thai_how = thai_raw, "缺 ACB3 校正值，暫用六錶原始合計"
+    else:
+        thai_cal = thai_raw + xround(xround(thai_raw / o34, 6) * q34, 1)
+        thai_how = "六錶合計＋ROUND(ROUND(合計÷抄錶加總,6)×ACB3 校正差異, 1)"
+    put("cal2.thai", "泰市場校正後度數", thai_cal, thai_how, ["cal2.thai_raw", "cal2.base", "cal2.diff"], f"{X_F3}｜2026010抄錶ACB123!N37", group="第二段校正")
 
     # ── 3. 第三段校正：CAM 校正值拆 ACMP1／01L01／03L01／ACMP2（① D41:K44） ────────────
     g = u("ACMP2")
@@ -345,6 +352,8 @@ def calculate(ci: CalcInput) -> dict[str, Node]:   # noqa: C901 — 依 Excel �
             mall_tenant_fee += fee
     put("tenant.fee_mall", "專櫃電費小計", mall_tenant_fee, "Σ 各櫃電費", [], f"{X_F4}｜2026年電表!CA67", "元", "專櫃")
     put("tenant.thai_kwh", "泰市場分錶度數（收費）", thai_kwh, "Σ 泰市場分錶", [], f"{X_F4}｜2026年電表!BX77", group="專櫃")
+    unpriced = sum(s.usage for s in ci.tenant_segments if s.is_thai and not s.price)
+    put("tenant.thai_unpriced_kwh", "泰市場未設單價的度數", unpriced, "單價空白的泰市場分錶度數", [], "", group="專櫃")
     put("tenant.thai_fee", "泰市場電費", thai_fee, "Σ 度數×單價", [], f"{X_F4}｜2026年電表!CA77", "元", "專櫃")
     put("tenant.fee_total", "專櫃＋泰市場電費合計", mall_tenant_fee + thai_fee, "專櫃小計＋泰市場", ["tenant.fee_mall", "tenant.thai_fee"], f"{X_F4}｜2026年電表!CA78", "元", "專櫃")
 
@@ -357,6 +366,13 @@ def calculate(ci: CalcInput) -> dict[str, Node]:   # noqa: C901 — 依 Excel �
     put("tw.fee", "專櫃水費", tw_f, "Σ ROUND(度數×單價, 0)", [], f"{X_F4}｜2026年水費!AL39", "元", "專櫃水費")
     put("tw.thai_kwh", "泰市場用水度數（收費）", th_k, "泰市場水錶", [], f"{X_F4}｜2026年水費!AK42", "度", "專櫃水費")
     put("tw.thai_fee", "泰市場水費（收費）", th_f, "ROUND(度數×28, 0)", [], f"{X_F4}｜2026年水費!AL42", "元", "專櫃水費")
+    # 「帶入」用：正式區泰市場水錶群組是專櫃水，以名稱辨識；不改變專櫃／泰市場的報表歸類
+    charge = sum(xround(nz(t["usage"]) * nz(t["price"]), 0) for t in ci.tenant_water if t.get("is_thai") or t.get("thai_name"))
+    how = "泰市場水錶 Σ ROUND(度數×單價, 0)"
+    w_thai = ci.usage.get("W-THAI")
+    if not charge and w_thai is not None and ci.thai_water_price:  # 專櫃水的泰市場水錶沒抄
+        charge, how = xround(w_thai * ci.thai_water_price, 0), "全棟水錶 W-THAI × 單價"
+    put("tw.thai_charge", "泰市場應扣水費", charge, how, [], "", "元", "專櫃水費")
     put("tw.total_fee", "商場水費收費合計", tw_f + th_f, "專櫃＋泰市場", ["tw.fee", "tw.thai_fee"], f"{X_F4}｜2026年水費!AL43", "元", "專櫃水費")
 
     # ── 10. 台水：依帳單度數比例校正、水費（自來水檔） ─────────────────────────────

@@ -101,9 +101,12 @@ def _range_cells(a: str, b: str) -> list[str]:
 class Sheet:
     """單一工作表的計算器。inputs：儲存格 → Portal 值（覆蓋模板中的常數）。"""
 
-    def __init__(self, name: str, inputs: dict[str, Any], blank_inputs: Optional[set[str]] = None):
+    def __init__(self, name: str, inputs: dict[str, Any], blank_inputs: Optional[set[str]] = None,
+                 formulas: Optional[dict[str, str]] = None):
         self.name = name
         self.tpl = template()[name]
+        if formulas:  # 依期間改寫的公式（不改到快取的模板）
+            self.tpl = {**self.tpl, **{k: {"f": v} for k, v in formulas.items()}}
         self.inputs = inputs
         self.blank_inputs: set[str] = set(blank_inputs or ())  # 應有但缺的抄表格（Portal 沒有該筆）
         self.cache: dict[str, Any] = {}
@@ -318,6 +321,32 @@ def build_inputs_b(nodes: dict[str, Any], bill_power: dict[str, Any], params: di
     return inp
 
 
+def period_formulas_b(params: dict[str, Any]) -> dict[str, str]:
+    """分攤計價表：樣板寫死 10 月的公式改依參數（與計算引擎 fee.hotel_basic／fee.mall_basic／b.tail 一致）。
+
+    樣板原本固定「夏月、非夏月各半」且夏月基本電費寫死 391,300，其他月份商場＋飯店會多於帳單。
+    """
+    def p(key: str, default: float) -> str:
+        v = params.get(key)
+        return f"{float(default if v is None else v):g}"
+
+    w = p("summer_weight", 0.0)
+    hk, hf = p("hotel_contract_kw", 1200), p("hotel_basic_factor", 0.65)
+    out = {
+        "P40": f"={hk}*{p('basic_price_nonsummer', 166.9)}*{hf}",
+        "P42": f"={hk}*{p('basic_price_summer', 223.6)}*{hf}",
+        "Q40": "=J39-P40",
+        "Q42": "=J39-P42",
+        "P44": f"=P40*(1-{w})+P42*{w}",
+        "Q44": "=J39-P44",
+        "R43": f"=Q40*(1-{w})+Q42*{w}",
+    }
+    # 度數尾差：樣板固定「-1」，改為 計費度數－飯店（或不扣）
+    if str(params.get("power_tail_to") or "mall") == "mall":
+        out["K35"] = "=K13-M35"
+    return out
+
+
 def sheet_title(name: str, period: Optional[str]) -> str:
     """匯出工作表名稱依期間：202610抄錶ACB123 → 202611抄錶ACB123（樣板公式不參照工作表名稱，可安全改名）。"""
     if not period:
@@ -358,7 +387,7 @@ def render(nodes: dict[str, Any], bill_power: dict[str, Any], matrix: dict, para
         a_blanks.add("H26")
     b_inputs = build_inputs_b(nodes, bill_power, params)
     sa = Sheet(SHEET_A, a_inputs, a_blanks)
-    sb = Sheet(SHEET_B, b_inputs)
+    sb = Sheet(SHEET_B, b_inputs, formulas=period_formulas_b(params))
     out: dict[str, Any] = {"sheets": {}, "missing": {}, "errors": {}, "unplaced": [
         {"date": r.get("date")} for r in unplaced]}
     for name, sh in ((SHEET_A, sa), (SHEET_B, sb)):

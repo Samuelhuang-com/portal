@@ -105,7 +105,7 @@ export default function UtilityDashboardPage() {
                     )}
                   </Branch>
                   <Branch m={byCode['ACB3']} onClick={go} title="飯店大錶">
-                    <Group title={`泰市場 6 分錶（校正後合計 ${fmt(k['cal2.thai'], 1)}）`} items={kids('ACB3', 'thai6')} onClick={go} />
+                    <Group title={`泰市場 6 分錶（各錶原值；校正後合計 ${fmt(k['cal2.thai'], 1)}）`} items={kids('ACB3', 'thai6')} onClick={go} />
                     <Virtual title="飯店大錶度數（客房・酒吧宴會廳・大廳・行政辦公室）＝ACB3－泰市場6錶" value={k['hotel.residual']} unit="度" onClick={() => undefined} />
                     <Group title="飯店四樓（4AHR 宴會廳・4HARF 戶外花園）" items={kids('ACB3', 'hotel_sub')} onClick={go} />
                   </Branch>

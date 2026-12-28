@@ -173,7 +173,7 @@ def dashboard(period: str = Query(...), db: Session = Depends(get_db)):
             "calibrated": v(f"cal1.{mt.code}") or v(f"cal3.{mt.code}"), "excel_ref": _excel_link(mt.excel_ref),
             **status.get(mt.id, {"status": "empty", "codes": []}),
         })
-    tenant = {"power_kwh": (v("tenant.mgl") or 0) + (v("tenant.mel") or 0), "power_fee": v("tenant.fee_total"),
+    tenant = {"power_kwh": (v("tenant.mgl") or 0) + (v("tenant.mel") or 0) + (v("tenant.thai_kwh") or 0), "power_fee": v("tenant.fee_total"),
               "water_kwh": v("tw.kwh"), "water_fee": v("tw.total_fee"),
               "meters": sum(1 for m in meters if m.kind == "tenant_power")}
     kpi = {k: v(k) for k in ("bill.kwh", "bill.total_amount", "bill.avg_price", "b.mall_kwh", "b.hotel_kwh", "fee.mall", "fee.hotel",
@@ -1171,8 +1171,16 @@ def _auto_value(db: Session, period: str, nodes: dict, key: str, label: str) -> 
         return (None, None) if r is None else (S.f(r.value_num), f"上期（{r.period}）")
     if key.startswith("custom:") and "泰市場扣款" in label:  # 未校正抄錶度數 × 單價（未稅）
         if "水費" in label:
-            return node("tw.thai_fee"), None
+            n = nodes.get("tw.thai_charge")
+            if not n or not n.value:
+                return None, None
+            src = "全棟泰市場水錶×單價" if str(getattr(n, "formula", "")).startswith("全棟") else None
+            return node("tw.thai_charge"), src
         if "電費" in label:
+            # 抄錶不齊或有分錶沒單價時不給建議值，避免帶入少算的金額
+            kwh, raw, unpriced = (nodes.get(k) for k in ("tenant.thai_kwh", "cal2.thai_raw", "tenant.thai_unpriced_kwh"))
+            if kwh is None or raw is None or abs((kwh.value or 0) - (raw.value or 0)) > 0.5 or (unpriced and unpriced.value):
+                return None, None
             return node("tenant.thai_fee"), None
     return None, None
 
@@ -1984,7 +1992,7 @@ def calib_table(period: str = Query(...), db: Session = Depends(get_db)):
         ("sum", "加總（ACB3＋4AHR＋4HARF）", v("cal2.base"), sum2_cal),
         ("ACB3度數", "ACB3 度數", v("usage.ACB3"), v("cal1.ACB3"), "valueOnly"),
         ("diff", "差異", v("cal2.diff"), None, "valueOnly")],
-        v("cal2.base"), "泰市場六錶、4AHR、4HARF 已是校正後（方案 A），原值＝校正後")
+        v("cal2.base"), "度數校正取自「電錶記錄及費用計算」")
 
     # ④ 總空調 CAM（第三段）
     acmp2_raw = v("usage.ACMP2")
