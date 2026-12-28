@@ -3,7 +3,7 @@
 
 - 版型、文字、公式：utility_sheet_template.json（由 Excel 匯出；貼圖不含；#REF! 已改為正確參照）。
 - 數值：輸入格由 Portal 的抄表（/matrix）、計算節點（/calc）、帳單提供；其餘格照 Excel 公式計算。
-- 這裡只實作 Excel 用到的函數：SUM、AVERAGE、MAX、IF、ROUND。ROUND 用 Excel 的四捨五入（遠離零）。
+- 這裡只實作 Excel 用到的函數：SUM、AVERAGE、MAX、IF、ROUND、ABS。ROUND 用 Excel 的四捨五入（遠離零）。
 """
 from __future__ import annotations
 
@@ -194,7 +194,7 @@ class Sheet:
         def IF(cond: Any, a: Any = True, b: Any = False) -> Any:
             return a if cond else b
 
-        return {"C": self.C, "R": self.R, "SUM": SUM, "AVERAGE": AVERAGE, "MAX": MAX, "ROUND": ROUND, "IF": IF}
+        return {"C": self.C, "R": self.R, "SUM": SUM, "AVERAGE": AVERAGE, "MAX": MAX, "ROUND": ROUND, "IF": IF, "ABS": abs}
 
     def all_values(self) -> dict[str, Any]:
         """計算所有模板中有公式、文字或輸入值的格。"""
@@ -321,30 +321,147 @@ def build_inputs_b(nodes: dict[str, Any], bill_power: dict[str, Any], params: di
     return inp
 
 
-def period_formulas_b(params: dict[str, Any]) -> dict[str, str]:
+KWH_TAIL_LIMIT = 1  # 度數尾差容許值（度）：在此範圍內自動加減，超過要查抄表
+AMOUNT_TOLERANCE = 1  # 金額容許差（元）：商場、飯店各自四捨五入
+
+
+def _param(params: dict[str, Any], key: str, default: float) -> float:
+    v = params.get(key)
+    return float(default if v is None else v)
+
+
+def _lit(x: float) -> str:
+    """數字寫進公式：不用科學記號、整數不帶小數點。"""
+    x = round(float(x), 6)
+    return str(int(x)) if x == int(x) else repr(x)
+
+
+def basic_fee_settings(params: dict[str, Any]) -> dict[str, float]:
+    """基本電費分攤的設定值（主檔設定 › 計算參數）；w＝當月夏月比重（11～4 月 0、6～9 月 1、5 與 10 月 0.5）。"""
+    pn, ps = _param(params, "basic_price_nonsummer", 166.9), _param(params, "basic_price_summer", 223.6)
+    w = _param(params, "summer_weight", 0.0)
+    return {
+        "kw": _param(params, "contract_kw", 1750), "hotel_kw": _param(params, "hotel_contract_kw", 1200),
+        "factor": _param(params, "hotel_basic_factor", 0.65), "pn": pn, "ps": ps, "w": w,
+        "price": pn * (1 - w) + ps * w,
+    }
+
+
+def season_label(w: float) -> str:
+    return {0.0: "非夏季", 1.0: "夏季", 0.5: "夏、非夏平均"}.get(w, f"夏月比重 {w:g}")
+
+
+def period_formulas_b(params: dict[str, Any], bill_power: Optional[dict[str, Any]] = None,
+                      bill_kwh: Optional[float] = None) -> dict[str, str]:
     """分攤計價表：樣板寫死 10 月的公式改依參數（與計算引擎 fee.hotel_basic／fee.mall_basic／b.tail 一致）。
 
-    樣板原本固定「夏月、非夏月各半」且夏月基本電費寫死 391,300，其他月份商場＋飯店會多於帳單。
+    P40:Q44 是三種季別的對照值（每月相同）；K39、L39 依月份取用：飯店取當季值，商場＝帳單基本電費－飯店。
     """
-    def p(key: str, default: float) -> str:
-        v = params.get(key)
-        return f"{float(default if v is None else v):g}"
-
-    w = p("summer_weight", 0.0)
-    hk, hf = p("hotel_contract_kw", 1200), p("hotel_basic_factor", 0.65)
+    bill_power = bill_power or {}
+    b = basic_fee_settings(params)
+    kw, hk, hf, pn, ps, w = (_lit(b[k]) for k in ("kw", "hotel_kw", "factor", "pn", "ps", "w"))
     out = {
-        "P40": f"={hk}*{p('basic_price_nonsummer', 166.9)}*{hf}",
-        "P42": f"={hk}*{p('basic_price_summer', 223.6)}*{hf}",
-        "Q40": "=J39-P40",
-        "Q42": "=J39-P42",
-        "P44": f"=P40*(1-{w})+P42*{w}",
-        "Q44": "=J39-P44",
-        "R43": f"=Q40*(1-{w})+Q42*{w}",
+        "P40": f"={hk}*{pn}*{hf}",
+        "P42": f"={hk}*{ps}*{hf}",
+        "Q40": f"={kw}*{pn}-P40",
+        "Q42": f"={kw}*{ps}-P42",
+        "P44": "=(P40+P42)/2",
+        "Q44": "=(Q40+Q42)/2",
+        "L39": {0.0: "=P40", 1.0: "=P42", 0.5: "=P44"}.get(b["w"], f"=P40*(1-{w})+P42*{w}"),
+        "K39": "=J39-L39",
+        "M39": "=K39+L39",
+        "M53": "=K53+L53",
+        # 左側（4F 歸飯店）電費單：樣板寫死的 +3／+1 只適用 2026-10，改為飯店＝帳單－商場
+        "E53": "=ROUND(E49+E51,0)",
+        "F53": "=D53-E53",
     }
-    # 度數尾差：樣板固定「-1」，改為 計費度數－飯店（或不扣）
+    # 計費度數 K13 必須等於台電帳單合計：差 1 度以內自動加減，超過則保留原值，由檢核列標示
+    tou = (bill_power.get("tou") or [])[:7]
+    if bill_kwh is not None:
+        diff = float(bill_kwh) - sum(float(t.get("kwh") or 0) for t in tou)
+        if 0 < abs(diff) <= KWH_TAIL_LIMIT:
+            out["K13"] = f"=SUM(K6:K12){'+' if diff > 0 else '-'}{_lit(abs(diff))}"
+    # 度數尾差：樣板固定「-1」只適用 2026-10，改為依當月計算，使 商場＋飯店＝K13
+    k_raw, m_raw = "K28-K29+K30+K31+K32+K33+K34", "M28+M29-M30+M31-M32"
     if str(params.get("power_tail_to") or "mall") == "mall":
         out["K35"] = "=K13-M35"
+    else:
+        out["K35"], out["M35"] = f"={k_raw}", "=K13-K35"
+    if str(params.get("esg_tail_to") or "hotel") == "hotel":
+        out["G33"] = "=E13-E33"
+    else:
+        out["G33"], out["E33"] = "=G29+G30+G28", "=E13-G33"
+    # 檢核列 O46:Q52
+    if bill_kwh is not None and tou:
+        out.update({
+            "P47": f"=K13-{_lit(bill_kwh)}", "Q47": '=IF(ABS(P47)<0.5,"相符","不符，請查帳單度數")',
+            "P48": "=K35+M35-K13", "Q48": '=IF(ABS(P48)<0.5,"相符","不符")',
+            "P49": f"=K13-({k_raw})-({m_raw})",
+            "Q49": f'=IF(ABS(P49)<{KWH_TAIL_LIMIT + 0.5},"正常","超過 {KWH_TAIL_LIMIT} 度，請查抄表")',
+        })
+    if bill_power.get("basic_fee") is not None:
+        out.update({
+            "P50": "=M39-J39", "Q50": '=IF(ABS(P50)<0.5,"相符","不符")',
+            "P51": f"=J39-{kw}*({pn}*(1-{w})+{ps}*{w})",
+            "Q51": f'=IF(ABS(P51)<{AMOUNT_TOLERANCE},"相符","不符，請查帳單或契約單價")',
+            "P52": "=M53-J53", "Q52": f'=IF(ABS(P52)<={AMOUNT_TOLERANCE},"相符（四捨五入）","不符")',
+        })
     return out
+
+
+def param_texts_b(params: dict[str, Any], formulas: dict[str, str]) -> dict[str, str]:
+    """分攤計價表右側說明文字：跟著設定值走（樣板原本寫死）。"""
+    b = basic_fee_settings(params)
+    kw, hk, hf, pn, ps = (_lit(b[k]) for k in ("kw", "hotel_kw", "factor", "pn", "ps"))
+    w = b["w"]
+    t = {
+        "O39": f"契約容量{kw}kW", "P39": f"{hk}*{pn}*{hf}", "P41": f"{hk}*{ps}*{hf}",
+        "O40": f"非夏季經常契約{pn}", "O41": f"{kw}*{pn}={b['kw'] * b['pn']:,.0f}",
+        "O42": f"夏季經常契約{ps}", "O43": f"{kw}*{ps}={b['kw'] * b['ps']:,.0f}",
+        "R40": "11月~4月" + ("（本月適用）" if w == 0 else ""),
+        "R42": "6~9月" + ("（本月適用）" if w == 1 else ""),
+        "R44": "5、10月" + ("（本月適用）" if w == 0.5 else ""),
+    }
+    if "P47" in formulas or "P50" in formulas:
+        t.update({"O46": "檢核", "P46": "差異", "Q46": "結果"})
+    if "P47" in formulas:
+        t.update({"O47": "計費度數K13－台電帳單合計", "O48": "商場＋飯店度數－K13",
+                  "O49": "取整數尾差（已自動併入）"})
+    if "P50" in formulas:
+        t.update({"O50": "商場＋飯店基本電費－帳單", "O51": "帳單基本電費－當月契約價", "O52": "商場＋飯店電費單－帳單"})
+    return t
+
+
+def basic_fee_screen(cells: dict[str, dict], params: dict[str, Any]) -> dict[str, Any]:
+    """度數校正表 ⑥：基本電費分攤與檢核。金額全部讀「分攤計價表」的格子，兩個畫面必定一致。"""
+    b = basic_fee_settings(params)
+    val = lambda c: (cells.get(c) or {}).get("v")  # noqa: E731
+    has_bill = val("J39") is not None
+
+    def sec(title: str, note: str, cols: list[tuple[str, str]], rows: list[tuple[str, str, list]]) -> dict[str, Any]:
+        return {"title": title, "note": note, "columns": [{"key": k, "label": l} for k, l in cols],
+                "rows": [{"label": lb, "kind": kind, "values": {k: x for (k, _), x in zip(cols, vals)}}
+                         for lb, kind, vals in rows]}
+
+    now = sec("本月基本電費（元，含稅）",
+              f"本月適用：{season_label(b['w'])}，契約單價 {_lit(b['price'])} 元/kW；商場＝帳單－飯店",
+              [("bill", "台電帳單"), ("hotel", "飯店"), ("mall", "商場"), ("sum", "商場＋飯店")],
+              [("基本電費", "num", [val(c) if has_bill else None for c in ("J39", "L39", "K39", "M39")])])
+    avg = (b["pn"] + b["ps"]) / 2
+    ref = sec("各季設定值（元，含稅）",
+              f"飯店＝{_lit(b['hotel_kw'])}×單價×{_lit(b['factor'])}；設定在「主檔設定 › 計算參數」",
+              [("price", "契約單價（元/kW）"), ("total", f"全棟 {_lit(b['kw'])} kW"), ("hotel", "飯店"), ("mall", "商場")],
+              [("非夏季經常契約（11～4月）", "price", [b["pn"], b["kw"] * b["pn"], val("P40"), val("Q40")]),
+               ("夏季經常契約（6～9月）", "price", [b["ps"], b["kw"] * b["ps"], val("P42"), val("Q42")]),
+               ("5、10月經常契約（平均）", "price", [avg, b["kw"] * avg, val("P44"), val("Q44")])])
+    checks = [("P47", "計費度數－台電帳單合計（度）"), ("P48", "商場＋飯店度數－計費度數（度）"),
+              ("P49", "取整數尾差，已自動併入（度）"), ("P50", "商場＋飯店基本電費－帳單（元）"),
+              ("P51", "帳單基本電費－當月契約價（元）"), ("P52", "商場＋飯店電費單－帳單（元）")]
+    bad = [f"{lb}：{val('Q' + c[1:])}" for c, lb in checks if str(val("Q" + c[1:]) or "").startswith(("不符", "超過"))]
+    done = sum(val(c) is not None for c, _ in checks)
+    note = ("⚠ " + "；".join(bad)) if bad else ("全部相符" if done == len(checks) else "帳單或抄表資料不完整，尚無法全部檢核")
+    chk = sec("檢核", note, checks, [("差異", "num", [val(c) for c, _ in checks])])
+    return {"title": "⑥ 基本電費分攤與檢核", "sections": [now, ref, chk]}
 
 
 def sheet_title(name: str, period: Optional[str]) -> str:
@@ -387,7 +504,8 @@ def render(nodes: dict[str, Any], bill_power: dict[str, Any], matrix: dict, para
         a_blanks.add("H26")
     b_inputs = build_inputs_b(nodes, bill_power, params)
     sa = Sheet(SHEET_A, a_inputs, a_blanks)
-    sb = Sheet(SHEET_B, b_inputs, formulas=period_formulas_b(params))
+    b_formulas = period_formulas_b(params, bill_power, nodes.get("bill.kwh"))
+    sb = Sheet(SHEET_B, b_inputs, formulas=b_formulas)
     out: dict[str, Any] = {"sheets": {}, "missing": {}, "errors": {}, "unplaced": [
         {"date": r.get("date")} for r in unplaced]}
     for name, sh in ((SHEET_A, sa), (SHEET_B, sb)):
@@ -406,6 +524,9 @@ def render(nodes: dict[str, Any], bill_power: dict[str, Any], matrix: dict, para
                 if cell in cells:
                     # C3、C32、C38 等是參照格（=I3、=C25）：值在改寫前就算好了，需連公式一起換成文字
                     cells[cell] = {"v": text, "f": None, "t": text}
+        if name == SHEET_B:
+            for cell, text in param_texts_b(params, b_formulas).items():
+                cells[cell] = {"v": text, "f": None, "t": text}
         out["sheets"][name] = cells
         out["missing"][name] = sorted(sh.missing_inputs | sh.blank_inputs | {k for k, v in cells.items() if v.get("missing")})
         out["errors"][name] = sh.errors

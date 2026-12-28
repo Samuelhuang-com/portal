@@ -83,6 +83,20 @@ def apply_sheet_style(ws, sheet_name: str) -> None:
         if s["nf"]:
             cell.number_format = s["nf"]
 
+    # Portal 新增的格（原 Excel 沒有樣式）：合計用紅字，檢核列比照說明文字
+    if sheet_name.endswith("分攤計價表"):
+        plain = {"name": "Microsoft JhengHei Light", "sz": 11}
+        for coord in ("M39", "M53"):
+            ws[coord].font = Font(name=plain["name"], sz=12, b=True, color="FFFF0000")
+            ws[coord].alignment = Alignment(horizontal="center", vertical="center")
+            ws[coord].number_format = "#,##0"
+        for r in (40, 42, 44):
+            ws[f"R{r}"].font = Font(**plain)
+        for r in range(46, 53):
+            for col in "OPQ":
+                ws[f"{col}{r}"].font = Font(**plain, b=(r == 46))
+            ws[f"P{r}"].number_format = "#,##0.0"
+
     for col, width in spec["col_widths"].items():
         ws.column_dimensions[col].width = width
     for row, height in spec["row_heights"].items():

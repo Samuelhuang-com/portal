@@ -7,7 +7,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Alert, Card, Empty, Popover, Spin, Table, Tag, Typography } from 'antd'
 import { errMsg, fetchCalibTable, type CalibCol, type CalibRow, type CalibSection, type CalibTableResp } from '@/api/utility'
-import { fmt } from '../common'
+import { fmt, fmtAuto } from '../common'
 
 const { Text } = Typography
 
@@ -21,7 +21,7 @@ const TYPE_META: Record<RowType, { color: string; bg?: string; fg?: string; weig
 
 // 依列名判斷類型：原值／使用度數 = 資料；比例、差異 = 計算；校正後／度數校正 = 結果
 const rowType = (label: string): RowType => {
-  if (label === '原值' || label === '使用度數') return '資料'
+  if (label === '原值' || label === '使用度數' || label.includes('經常契約')) return '資料'
   if (label.includes('差異') || label.includes('比') || label === '度數差') return '計算'
   return '結果'
 }
@@ -29,6 +29,7 @@ const rowType = (label: string): RowType => {
 const cell = (kind: CalibRow['kind'], v: number | null | undefined) => {
   if (v === null || v === undefined) return '—'
   if (kind === 'pct') return `${(v * 100).toFixed(2)}%`
+  if (kind === 'price') return fmtAuto(v)
   return fmt(v, 1)
 }
 
@@ -119,7 +120,7 @@ function SectionTable({ sec, period, screenTitle, active, setActive }: {
     {
       title: monthRange(period),
       dataIndex: 'label',
-      width: 150,
+      width: screenTitle.includes('基本電費') ? 230 : 150,
       render: (label: string) => {
         const t = rowType(label)
         const days = monthDays(period)
@@ -177,7 +178,7 @@ function SectionTable({ sec, period, screenTitle, active, setActive }: {
   return (
     <div style={{ marginBottom: 12 }}>
       <Text strong>{sec.title}</Text>
-      {sec.note && <Text type="secondary" style={{ marginLeft: 8, fontSize: 12 }}>{sec.note}</Text>}
+      {sec.note && <Text type={sec.note.startsWith('⚠') ? 'danger' : 'secondary'} style={{ marginLeft: 8, fontSize: 12 }}>{sec.note}</Text>}
       <Table<CalibRow>
         size="small"
         pagination={false}

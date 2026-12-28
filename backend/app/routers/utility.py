@@ -1920,6 +1920,7 @@ def calib_table(period: str = Query(...), db: Session = Depends(get_db)):
     v = lambda k: None if nodes.get(k) is None else nodes[k].value  # noqa: E731
     # 數值以「電錶記錄及費用計算」（_meter_sheet_data／utility_sheet.render）為準；校正表只讀該表的格子
     _sheets = _meter_sheet_data(db, period)["sheets"]
+    basic_screen = US.basic_fee_screen(_sheets[US.SHEET_B], S.get_params(db, period))
     sa = _sheets[US.SHEET_A]
     sv = lambda cell: (sa.get(cell) or {}).get("v")  # noqa: E731
     neg = lambda x: None if x is None else -x  # noqa: E731
@@ -2043,6 +2044,7 @@ def calib_table(period: str = Query(...), db: Session = Depends(get_db)):
         {"title": "③ 飯店使用度數（第二段）", "sections": [b2]},
         {"title": "④ 總空調 CAM（第三段）", "sections": [b3]},
         {"title": "⑤ 商場與飯店總度數（分攤）", "sections": [combo]},
+        basic_screen,
     ]}
 
 

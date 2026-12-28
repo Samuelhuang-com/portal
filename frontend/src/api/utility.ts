@@ -33,7 +33,7 @@ export interface DashMeter {
   status: ReadStatus; codes: string[]; read_date?: string; session_id?: number
 }
 export interface CalibCol { key: string; label: string }
-export interface CalibRow { label: string; kind: 'num' | 'pct'; values: Record<string, number | null> }
+export interface CalibRow { label: string; kind: 'num' | 'pct' | 'price'; values: Record<string, number | null> }
 export interface CalibSection { title: string; note: string; columns: CalibCol[]; rows: CalibRow[] }
 export interface CalibScreen { title: string; sections: CalibSection[] }
 export interface CalibTableResp { period: string; screens: CalibScreen[] }
