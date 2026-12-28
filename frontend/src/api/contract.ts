@@ -417,8 +417,15 @@ export interface ContractItemRecord {
   amount_tax_included: number
   is_fixed: boolean
   is_floating: boolean
+  allocations?: ItemAllocation[] | null
   created_at: string
   updated_at: string
+}
+
+/** 合約項目分攤（百分比） */
+export interface ItemAllocation {
+  company_name: string
+  value: number
 }
 
 export interface ContractItemCreate {
@@ -433,6 +440,7 @@ export interface ContractItemCreate {
   amount_tax_included?: number
   is_fixed?: boolean
   is_floating?: boolean
+  allocations?: ItemAllocation[]
 }
 
 export interface ContractItemUpdate extends Partial<ContractItemCreate> {}

@@ -574,18 +574,39 @@ class ContractClaimBatchReviewRequest(BaseModel):
 # 6. ContractItem 合約項目明細
 # ══════════════════════════════════════════════════════════════════════════
 
+class ItemAllocation(BaseModel):
+    """合約項目的單筆分攤（百分比）"""
+    company_name: str   = Field(..., min_length=1, max_length=100)
+    value:        float = Field(..., gt=0, le=100)
+
+
+def _check_item_allocations(cls, rows):
+    """公司不可重複；合計不可超過 100%（未滿的部分視為尚未指定）"""
+    if not rows:
+        return rows
+    names = [r.company_name for r in rows]
+    if len(set(names)) != len(names):
+        raise ValueError("分攤公司不可重複")
+    if sum(r.value for r in rows) > 100.01:
+        raise ValueError("項目分攤比例合計不可超過 100%")
+    return rows
+
+
 class ContractItemCreate(BaseModel):
     item_name:                str     = Field(..., max_length=255)
     item_category:            str     = Field("",  max_length=50)
     item_seq:                 Optional[int]   = None
     unit_price_tax_excluded:  Optional[float] = None
-    quantity:                 Optional[float] = None
+    quantity:                 Optional[float] = Field(None, ge=0)
     unit:                     Optional[str]   = Field(None, max_length=20)
     tax_rate:                 float   = Field(5, ge=0, le=100)
-    amount_tax_excluded:      float   = Field(0, ge=0)
-    amount_tax_included:      float   = Field(0, ge=0)
+    amount_tax_excluded:      float   = 0   # 負數＝廠商付給我方
+    amount_tax_included:      float   = 0
     is_fixed:                 bool    = True
     is_floating:              bool    = False
+    allocations:              Optional[List[ItemAllocation]] = None
+
+    _check_alloc = validator("allocations", allow_reuse=True)(_check_item_allocations)
 
 
 class ContractItemUpdate(BaseModel):
@@ -593,13 +614,16 @@ class ContractItemUpdate(BaseModel):
     item_category:            Optional[str]   = Field(None, max_length=50)
     item_seq:                 Optional[int]   = None
     unit_price_tax_excluded:  Optional[float] = None
-    quantity:                 Optional[float] = None
+    quantity:                 Optional[float] = Field(None, ge=0)
     unit:                     Optional[str]   = Field(None, max_length=20)
     tax_rate:                 Optional[float] = Field(None, ge=0, le=100)
-    amount_tax_excluded:      Optional[float] = Field(None, ge=0)
-    amount_tax_included:      Optional[float] = Field(None, ge=0)
+    amount_tax_excluded:      Optional[float] = None
+    amount_tax_included:      Optional[float] = None
     is_fixed:                 Optional[bool]  = None
     is_floating:              Optional[bool]  = None
+    allocations:              Optional[List[ItemAllocation]] = None
+
+    _check_alloc = validator("allocations", allow_reuse=True)(_check_item_allocations)
 
 
 class ContractItemResponse(BaseModel):
@@ -616,6 +640,7 @@ class ContractItemResponse(BaseModel):
     amount_tax_included:      float
     is_fixed:                 bool
     is_floating:              bool
+    allocations:              Optional[List[ItemAllocation]] = None
     created_at:               datetime
     updated_at:               datetime
 

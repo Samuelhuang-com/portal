@@ -43,6 +43,7 @@ import {
   batchUpdateManager, batchSubmit,
   renameContract,
 } from '@/api/contract'
+import { ItemAllocationFields, ItemAllocationText, ItemTotals } from './ItemAllocation'
 import BudgetFieldsEdit from './BudgetFieldsEdit'
 import type { CostAllocationItem, CostAllocationRecord } from '@/api/contract'
 import { companiesApi, departmentsApi, pricingSpecsApi } from '@/api/referenceData'
@@ -2104,12 +2105,14 @@ function ContractItemsTab({ contractId, open }: ContractItemsTabProps) {
   const [addLoading, setAddLoading] = useState(false)
   const [editRecord, setEditRecord] = useState<ContractItemRecord | null>(null)
   const [form] = Form.useForm()
+  const [contractAllocs, setContractAllocs] = useState<CostAllocationRecord[]>([])
 
   const load = async () => {
     setLoading(true)
     try {
       const res = await fetchContractItems(contractId)
       setItems(res.items || [])
+      fetchCostAllocations(contractId).then(setContractAllocs).catch(() => setContractAllocs([]))
     } catch {
       message.error('載入合約項目失敗')
     } finally {
@@ -2137,6 +2140,7 @@ function ContractItemsTab({ contractId, open }: ContractItemsTabProps) {
       tax_rate: record.tax_rate,
       amount_tax_excluded: record.amount_tax_excluded,
       amount_tax_included: record.amount_tax_included,
+      allocations: record.allocations ?? [],
     })
     setAddOpen(true)
   }
@@ -2154,6 +2158,7 @@ function ContractItemsTab({ contractId, open }: ContractItemsTabProps) {
         tax_rate: values.tax_rate ?? 5,
         amount_tax_excluded: values.amount_tax_excluded ?? 0,
         amount_tax_included: values.amount_tax_included ?? 0,
+        allocations: values.allocations ?? [],
       }
       if (editRecord) {
         await updateContractItem(contractId, editRecord.id, payload)
@@ -2182,7 +2187,7 @@ function ContractItemsTab({ contractId, open }: ContractItemsTabProps) {
     }
   }
 
-  const fmtAmt = (v?: number) => (v == null ? '-' : `$${Number(v).toLocaleString('zh-TW')}`)
+  const fmtAmt = (v?: number) => (v == null ? '-' : `${Number(v) < 0 ? '-' : ''}$${Math.abs(Number(v)).toLocaleString('zh-TW')}`)
 
   const columns = [
     { title: '項次', dataIndex: 'item_seq', key: 'seq', width: 55, align: 'center' as const },
@@ -2193,8 +2198,19 @@ function ContractItemsTab({ contractId, open }: ContractItemsTabProps) {
       render: (v?: number, r?: any) => v != null ? `${v} ${r?.unit ?? ''}` : '-',
     },
     {
+      title: '單價（未稅）', dataIndex: 'unit_price_tax_excluded', key: 'price', width: 100, align: 'right' as const,
+      render: (v?: number, r?: ContractItemRecord) =>
+        v == null ? '-' : `${fmtAmt(v)}${r?.unit ? `/${r.unit}` : ''}`,
+    },
+    {
       title: '含稅金額', dataIndex: 'amount_tax_included', key: 'amt', width: 110, align: 'right' as const,
       render: fmtAmt,
+    },
+    {
+      title: '分攤', key: 'alloc', width: 160,
+      render: (_: any, record: ContractItemRecord) => (
+        <ItemAllocationText item={record} contractRows={contractAllocs} />
+      ),
     },
     {
       title: '操作', key: 'action', width: 90, align: 'center' as const,
@@ -2213,17 +2229,10 @@ function ContractItemsTab({ contractId, open }: ContractItemsTabProps) {
     },
   ]
 
-  const totalIncluded = items.reduce((s, i) => s + (i.amount_tax_included ?? 0), 0)
-
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-        <span style={{ color: '#595959', fontSize: 13 }}>
-          共 {items.length} 項，合計含稅：
-          <strong style={{ color: '#722ED1', marginLeft: 4 }}>
-            ${totalIncluded.toLocaleString('zh-TW')}
-          </strong>
-        </span>
+        <ItemTotals items={items} />
         <Button size="small" type="primary" icon={<PlusOutlined />} onClick={openAdd}>新增項目</Button>
       </div>
       <Table
@@ -2231,6 +2240,7 @@ function ContractItemsTab({ contractId, open }: ContractItemsTabProps) {
         columns={columns}
         rowKey="id"
         size="small"
+        scroll={{ x: 820 }}
         loading={loading}
         pagination={false}
         locale={{ emptyText: <Empty description="尚無合約項目" /> }}
@@ -2272,8 +2282,8 @@ function ContractItemsTab({ contractId, open }: ContractItemsTabProps) {
           </Row>
           <Row gutter={12}>
             <Col span={12}>
-              <Form.Item name="unit_price_tax_excluded" label="單價（未稅）">
-                <InputNumber style={{ width: '100%' }} min={0} prefix="$"
+              <Form.Item name="unit_price_tax_excluded" label="單價（未稅）" tooltip="負數＝廠商付給我方">
+                <InputNumber style={{ width: '100%' }} prefix="$"
                   formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
                   parser={v => (v?.replace(/\$\s?|(,*)/g, '') ?? '') as any} />
               </Form.Item>
@@ -2287,19 +2297,20 @@ function ContractItemsTab({ contractId, open }: ContractItemsTabProps) {
           <Row gutter={12}>
             <Col span={12}>
               <Form.Item name="amount_tax_excluded" label="金額（未稅）">
-                <InputNumber style={{ width: '100%' }} min={0} prefix="$"
+                <InputNumber style={{ width: '100%' }} prefix="$"
                   formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
                   parser={v => (v?.replace(/\$\s?|(,*)/g, '') ?? '') as any} />
               </Form.Item>
             </Col>
             <Col span={12}>
               <Form.Item name="amount_tax_included" label="金額（含稅）">
-                <InputNumber style={{ width: '100%' }} min={0} prefix="$"
+                <InputNumber style={{ width: '100%' }} prefix="$"
                   formatter={v => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
                   parser={v => (v?.replace(/\$\s?|(,*)/g, '') ?? '') as any} />
               </Form.Item>
             </Col>
           </Row>
+          <ItemAllocationFields />
         </Form>
       </Modal>
     </div>

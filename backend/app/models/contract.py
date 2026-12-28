@@ -18,7 +18,7 @@ import json
 from datetime import datetime
 from sqlalchemy import (
     Column, Integer, String, Text, Date, DateTime, Numeric, Boolean,
-    ForeignKey, UniqueConstraint, CheckConstraint, Index, func
+    ForeignKey, UniqueConstraint, CheckConstraint, Index, func, JSON
 )
 from sqlalchemy.orm import relationship
 from app.core.database import Base
@@ -351,6 +351,10 @@ class ContractItem(Base):
         default=False,
         comment="是否浮動（如CPI調整）"
     )
+
+    # ── 項目分攤 ──────────────────────────────────────────────────────────────
+    # [{"company_name": "春大直", "value": 85}]，value 為百分比；NULL／空＝沿用合約分攤
+    allocations = Column(JSON, nullable=True, comment="項目分攤")
 
     # ── 系統欄位 ──────────────────────────────────────────────────────────────
     created_at = Column(

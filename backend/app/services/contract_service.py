@@ -440,6 +440,7 @@ class ContractService:
                 amount_tax_included=item.amount_tax_included,
                 is_fixed=item.is_fixed,
                 is_floating=item.is_floating,
+                allocations=item.allocations,
             ))
 
         # 複製子資料：費用分攤
@@ -1998,6 +1999,7 @@ class ContractItemService:
             amount_tax_included=data.amount_tax_included,
             is_fixed=data.is_fixed,
             is_floating=data.is_floating,
+            allocations=[a.dict() for a in data.allocations] if data.allocations else None,
             created_at=now,
             updated_at=now,
         )
@@ -2035,7 +2037,7 @@ class ContractItemService:
         )
         if not item:
             raise HTTPException(status_code=404, detail="合約項目不存在")
-        elete(item)
+        db.delete(item)
         db.commit()
 
 
