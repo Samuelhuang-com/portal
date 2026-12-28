@@ -774,6 +774,31 @@ class ContractService:
         else:
             vendor = db.query(Vendor).filter(Vendor.vendor_id == contract.vendor_id).first()
 
+        # 預算科目有變更時，檢查新的（年度, 大項, 細項）存在且啟用；
+        # 沒變更就不檢查，舊合約掛著已停用科目時仍可編輯其他欄位
+        old_key = (contract.budget_year, contract.budget_category_l1, contract.budget_category_l2)
+        new_key = tuple(
+            new if new is not None else old
+            for new, old in zip(
+                (contract_data.budget_year, contract_data.budget_category_l1, contract_data.budget_category_l2),
+                old_key,
+            )
+        )
+        if new_key != old_key and (new_key[1] or new_key[2]):
+            matches = (
+                db.query(BudgetCategory)
+                .filter(
+                    BudgetCategory.budget_year == new_key[0],
+                    BudgetCategory.category_l1 == new_key[1],
+                    BudgetCategory.category_l2 == new_key[2],
+                )
+                .all()
+            )
+            if not matches:
+                raise ContractBudgetCategoryNotFound(*new_key)
+            if not any(c.is_enabled for c in matches):
+                raise BudgetCategoryDisabled(*new_key)
+
         # 更新欄位
         old_status = contract.contract_status
         update_data = contract_data.dict(exclude_unset=True)

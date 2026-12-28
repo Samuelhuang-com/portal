@@ -43,6 +43,7 @@ import {
   batchUpdateManager, batchSubmit,
   renameContract,
 } from '@/api/contract'
+import BudgetFieldsEdit from './BudgetFieldsEdit'
 import type { CostAllocationItem, CostAllocationRecord } from '@/api/contract'
 import { companiesApi, departmentsApi, pricingSpecsApi } from '@/api/referenceData'
 import type { CompanyOption, DepartmentOption, PricingSpecOption } from '@/api/referenceData'
@@ -1326,6 +1327,7 @@ function ContractDetailDrawer({ contract, open, onClose, onUpdate, onRenamed }: 
   const [drawerSigningDeptOpts, setDrawerSigningDeptOpts] = useState<DepartmentOption[]>([])
   const [drawerBudgetDeptOpts, setDrawerBudgetDeptOpts] = useState<DepartmentOption[]>([])
   const [drawerSpecOpts, setDrawerSpecOpts] = useState<PricingSpecOption[]>([])
+  const [drawerBudgetCatOpts, setDrawerBudgetCatOpts] = useState<BudgetCategoryListResponse[]>([])
 
   // 審核操作狀態
   const [approvalLoading, setApprovalLoading] = useState(false)
@@ -1409,7 +1411,14 @@ function ContractDetailDrawer({ contract, open, onClose, onUpdate, onRenamed }: 
       budget_dept:               contract.budget_dept ?? undefined,
       pricing_spec:              contract.pricing_spec ?? undefined,
       remarks:                   contract.remarks,
+      budget_year:               contract.budget_year || undefined,
+      budget_category_l1:        contract.budget_category_l1 || undefined,
+      budget_category_l2:        contract.budget_category_l2 || undefined,
+      accounting_code:           contract.accounting_code,
     })
+    fetchBudgetCategoryOptions()
+      .then(cats => setDrawerBudgetCatOpts(Array.isArray(cats) ? cats : []))
+      .catch(() => message.error('無法載入預算科目'))
     setIsEditing(true)
   }
 
@@ -1464,7 +1473,8 @@ function ContractDetailDrawer({ contract, open, onClose, onUpdate, onRenamed }: 
       onUpdate?.(result)
     } catch (err: any) {
       if (err?.errorFields) return
-      message.error(err?.response?.data?.detail ?? err?.message ?? '更新失敗')
+      const detail = err?.response?.data?.detail
+      message.error(detail?.message ?? detail ?? err?.message ?? '更新失敗')
     } finally {
       setSaveLoading(false)
     }
@@ -1745,6 +1755,14 @@ function ContractDetailDrawer({ contract, open, onClose, onUpdate, onRenamed }: 
                 </Form.Item>
               </Col>
             </Row>
+
+            <Divider orientation="left" orientationMargin={0}>預算科目</Divider>
+            <BudgetFieldsEdit
+              form={editForm}
+              options={drawerBudgetCatOpts}
+              originalL1={contract.budget_category_l1}
+              originalL2={contract.budget_category_l2}
+            />
 
             <Divider orientation="left" orientationMargin={0}>公司與部門</Divider>
             <Row gutter={16}>
