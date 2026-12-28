@@ -176,7 +176,7 @@ export interface MatrixResp {
 }
 export interface MatrixCellInput { face: number | null; rollover?: boolean; unreadable_reason?: string | null; note?: string | null }
 export interface MatrixSaveBody {
-  rows: { date: string; cells: Record<string, MatrixCellInput | null> }[]
+  rows: { date: string; keep?: boolean; cells: Record<string, MatrixCellInput | null> }[]
   moves: { from: string; to: string }[]; deletes: string[]
 }
 export interface ImportPreview {

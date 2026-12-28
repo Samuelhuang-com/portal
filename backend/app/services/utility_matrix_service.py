@@ -86,10 +86,10 @@ def _has_value(db: Session, sess_id: int) -> bool:
 
 
 def prune_empty(db: Session, period: str) -> int:
-    """刪除沒有任何讀數的場次（舊版預開的日期、或改空的日期）。"""
+    """刪除沒有任何讀數的場次（舊版預開的日期、或改空的日期）；使用者手動存下的空白抄表日保留。"""
     n = 0
     for s in db.query(UtilitySession).filter(UtilitySession.period == period).all():
-        if not _has_value(db, s.id):
+        if s.notes != S.KEEP_BLANK and not _has_value(db, s.id):
             db.delete(s)
             n += 1
     db.flush()
@@ -148,10 +148,10 @@ def get_matrix(db: Session, period: str, task: str) -> dict[str, Any]:
         usage[str(m.id)] = None if st is None or last is None else round((last - st) * float(S.f(m.multiplier) or 1), 4)
     names = S.tenant_name_map(db, period)   # 專櫃名稱依月份（2026-12-08）
     ld = S.last_day(period)
-    have = {r["date"] for r in rows}
+    have = {r["date"] for r in rows if r["cells"]}   # 空白抄表日不算已抄
     sug = suggested_days(db, period, task)
     today = date.today()
-    last_date = rows[-1]["date"] if rows else None
+    last_date = next((r["date"] for r in reversed(rows) if r["cells"]), None)
     return {
         "period": period, "task_type": task, "task_label": S.TASK_LABELS.get(task, task), "closed": is_closed(db, period),
         "meters": [{"id": m.id, "code": m.code, "name": m.name, "kind": m.kind, "side": m.side, "group_key": m.group_key,
@@ -162,7 +162,7 @@ def get_matrix(db: Session, period: str, task: str) -> dict[str, Any]:
         "start": start, "rows": rows, "usage": usage,
         "suggested": [{"date": d.isoformat(), "done": d.isoformat() in have, "due": d <= today} for d in sug],
         "last_day": ld.isoformat(), "last_date": last_date,
-        "month_end_missing": bool(rows) and last_date != ld.isoformat() and today > ld,
+        "month_end_missing": last_date is not None and last_date != ld.isoformat() and today > ld,
     }
 
 
@@ -185,13 +185,14 @@ def _parse_date(v: str) -> date:
 
 def save_matrix(db: Session, period: str, task: str, rows: list[dict], moves: list[dict], deletes: list[str],
                 user: Optional[str], source_ref: str = "Portal 輸入", allow_dates_outside: Optional[set[date]] = None) -> dict[str, int]:
-    """rows：[{date, cells:{meter_id: {face, rollover, unreadable_reason, note} 或 null（清除）}}]"""
+    """rows：[{date, keep, cells:{meter_id: {face, rollover, unreadable_reason, note} 或 null（清除）}}]
+    keep=True：新增的抄表日，沒有任何讀數也要保留（2026-12-28）。"""
     if task not in TASKS:
         raise ValueError(f"不認得的抄表類別：{task}")
     allowed = {m.id: m for m in route_meters(db, task, period)}
     params = S.get_params(db, period)
     touched_periods = {period}
-    stat = {"set": 0, "cleared": 0, "moved": 0, "deleted": 0}
+    stat = {"set": 0, "cleared": 0, "moved": 0, "deleted": 0, "blank": 0}
     earliest: Optional[date] = None   # 移動／刪除／清除的最早日期，之後的累計鏈需重算
 
     def touch(d: date):
@@ -236,6 +237,9 @@ def save_matrix(db: Session, period: str, task: str, rows: list[dict], moves: li
         d = _parse_date(row["date"])
         check(d)
         sess = _get_or_create_session(db, task, d)
+        # 同一天已被歸在別的期別：寫進去畫面上看不到，直接擋下（2026-12-28）
+        if d.strftime("%Y-%m") == period and sess.period != period:
+            raise ValueError(f"{d} 的資料目前被歸在 {sess.period} 期，存了在 {period} 看不到。請先執行 scripts/utility_fix_prev_dec_sessions.py")
         for mid, v in (row.get("cells") or {}).items():
             mt = allowed.get(int(mid))
             if mt is None:
@@ -256,6 +260,13 @@ def save_matrix(db: Session, period: str, task: str, rows: list[dict], moves: li
                             unreadable_reason=v.get("unreadable_reason") or None, note=v.get("note") or None,
                             user=user, source_ref=src, params=params)
             stat["set"] += 1
+        db.flush()
+        if _has_value(db, sess.id):
+            if sess.notes == S.KEEP_BLANK:
+                sess.notes = None
+        elif row.get("keep"):
+            sess.notes = S.KEEP_BLANK
+            stat["blank"] += 1
     db.flush()
     if earliest is not None:
         for mt in allowed.values():

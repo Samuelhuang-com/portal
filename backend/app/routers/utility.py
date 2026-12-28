@@ -276,6 +276,7 @@ class MatrixCellIn(BaseModel):
 
 class MatrixRowIn(BaseModel):
     date: str
+    keep: bool = False   # 新增的抄表日：沒有讀數也保留
     cells: dict[str, Optional[MatrixCellIn]] = {}
 
 
@@ -884,7 +885,7 @@ def _start_dates(db: Session, period: str, task: str) -> set[date]:
 def put_matrix(body: MatrixIn, period: str = Query(...), task_type: str = Query("building"), db: Session = Depends(get_db),
                user: User = Depends(_need("utility_read_entry", "utility_admin"))):
     period = _period(period)
-    rows = [{"date": r.date, "cells": {k: (None if v is None else v.model_dump()) for k, v in r.cells.items()}} for r in body.rows]
+    rows = [{"date": r.date, "keep": r.keep, "cells": {k: (None if v is None else v.model_dump()) for k, v in r.cells.items()}} for r in body.rows]
     try:
         # 起算列（上月最後一天）可在本月月表直接輸入（2026-11-30 15:57）
         stat = MX.save_matrix(db, period, task_type, rows, [{"from": m.from_, "to": m.to} for m in body.moves], body.deletes,

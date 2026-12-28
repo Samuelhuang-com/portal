@@ -290,7 +290,7 @@ def water_cols(ws, month: int) -> dict:
 def import_tenants(db, wbF, wbV, meters):
     wf, wv = wbF["f4"]["2026年電表"], wbV["f4"]["2026年電表"]
     C = tenant_cols(wv, MONTH)
-    s_prev = get_session(db, "tenant_power", date(PY, PM, 25), PREV, True)
+    s_prev = get_session(db, "tenant_power", date(PYP, PM, 25), PREV, True)
     s_mid = get_session(db, "tenant_mid", date(2026, MONTH, 15), PERIOD, False)
     s_end = get_session(db, "tenant_power", date(2026, MONTH, 25), PERIOD, True)
     mid_of: dict[int, int] = {}
@@ -351,7 +351,7 @@ def import_tenants(db, wbF, wbV, meters):
     # 專櫃水（獨立場次 tenant_water，與專櫃電分開）
     ww_f, ww = wbF["f4"]["2026年水費"], wbV["f4"]["2026年水費"]
     W = water_cols(ww, MONTH)
-    s_prev = get_session(db, "tenant_water", date(PY, PM, 25), PREV, True)
+    s_prev = get_session(db, "tenant_water", date(PYP, PM, 25), PREV, True)
     s_end = get_session(db, "tenant_water", date(2026, MONTH, 25), PERIOD, True)
     grp = None
     for r in list(range(4, 39)) + [41]:
@@ -502,7 +502,7 @@ def import_base_stations(db, base):
                                group_key="ext", billing_group="TWM", price_summer=7.17, price_nonsummer=7.17, route_seq=3, floor="B1",
                                excel_ref=f"{FNAME['twm']}（表格）"),
     }
-    s_prev = get_session(db, "external", date(PY, PM, 25), PREV, True)
+    s_prev = get_session(db, "external", date(PYP, PM, 25), PREV, True)
     s_end = get_session(db, "external", date(2026, MONTH, 25), PERIOD, True)
     txt = "\n".join(p.text for p in docx.Document(os.path.join(base, FILES["cht"])).paragraphs)
     v = [float(x) for x in re.findall(r"抄表度數為(\d+)度", txt)]

@@ -271,10 +271,14 @@ def seed_default_params(db: Session, effective_from: str = "2026-01", user: str 
 
 
 # ── 場次 ─────────────────────────────────────────────────────────────────────
+# 使用者手動存下的空白抄表日（寫在 session.notes）；清空白場次時要保留（2026-12-28）
+KEEP_BLANK = "空白抄表日（手動保留）"
+
+
 def ensure_sessions(db: Session, period: str) -> list[UtilitySession]:
     """回傳本月已有的抄表場次。2026-11-30 起不再預先開日期（依日期登打）：有輸入才建立，沒有讀數的場次清掉。"""
     for sess in db.query(UtilitySession).filter(UtilitySession.period == period).all():
-        if db.query(UtilityReading.id).filter(UtilityReading.session_id == sess.id).first() is None:
+        if sess.notes != KEEP_BLANK and db.query(UtilityReading.id).filter(UtilityReading.session_id == sess.id).first() is None:
             db.delete(sess)
     db.flush()
     return db.query(UtilitySession).filter(UtilitySession.period == period).order_by(UtilitySession.read_date, UtilitySession.task_type).all()

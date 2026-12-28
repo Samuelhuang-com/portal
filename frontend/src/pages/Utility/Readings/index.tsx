@@ -369,7 +369,7 @@ export default function UtilityReadingsPage() {
     return undefined
   }
   const changeDate = (r: ViewRow, to: string) => {
-    if (r.isNew) { setAdded(a => a.map(x => (x === r.date ? to : x))); setEdits(e => { const n = { ...e }; n[`new:${to}`] = n[r.key]; delete n[r.key]; return n }) }
+    if (r.isNew) { setAdded(a => a.map(x => (x === r.date ? to : x))); setEdits(e => { if (!e[r.key]) return e; const n = { ...e }; n[`new:${to}`] = n[r.key]; delete n[r.key]; return n }) }
     else setMoves(m => ({ ...m, [r.orig!]: to }))
   }
   const removeRow = (r: ViewRow) => {
@@ -390,11 +390,12 @@ export default function UtilityReadingsPage() {
   // ── 存檔 ─────────────────────────────────────────────────────────────────
   const doSave = async () => {
     if (!data || !dirtyCount) return
+    // 新增的抄表日即使沒有讀數也送出（keep），存檔後保留（2026-12-28）
     const body: MatrixSaveBody = {
       moves: Object.entries(moves).map(([from, to]) => ({ from, to })), deletes,
-      rows: rows.filter(r => edits[r.key] && Object.keys(edits[r.key]).length).map(r => ({ date: r.date, cells: edits[r.key] })),
+      rows: rows.filter(r => (r.isNew && !r.isStart) || Object.keys(edits[r.key] ?? {}).length > 0)
+        .map(r => ({ date: r.date, cells: edits[r.key] ?? {}, ...(r.isNew && !r.isStart ? { keep: true } : {}) })),
     }
-    // 新增但沒輸入任何格子的日期不送
     setSaving(true)
     try {
       const res = await saveMatrix(ps.period, task, body)
@@ -402,7 +403,8 @@ export default function UtilityReadingsPage() {
       const bad = res.matrix.rows.flatMap(r => Object.values(r.cells)).filter(c => c.status === 'warn' || c.status === 'error').length
       const s = res.stat
       const txt = `已存檔：${s.set} 格${s.cleared ? `、清除 ${s.cleared}` : ''}${s.moved ? `、改日期 ${s.moved}` : ''}${s.deleted ? `、刪除 ${s.deleted} 天` : ''}`
-      bad ? msg.warning(`${txt}；本月有 ${bad} 格需確認（黃／紅底）`) : msg.success(txt)
+      const all = s.blank ? `${txt}、空白抄表日 ${s.blank} 天` : txt
+      bad ? msg.warning(`${all}；本月有 ${bad} 格需確認（黃／紅底）`) : msg.success(all)
     } catch (e) { msg.error(errMsg(e, '存檔失敗')) } finally { setSaving(false) }
   }
 
