@@ -1125,6 +1125,58 @@ def _thai_auto_value(nodes: dict) -> Optional[float]:
     return round(a.value * f.value)
 
 
+def _half_start_month(period: str) -> int:
+    """本半年度的第一個月（1 月或 7 月）。"""
+    return 1 if int(period[5:7]) <= 6 else 7
+
+
+def _ev_half_before(db: Session, period: str) -> Optional[float]:
+    """本半年度、本月以前各月的充電樁電費＋回饋金（依各月單價）。任一個月沒有每日電量 → None，避免少算。"""
+    total = 0.0
+    for m in range(_half_start_month(period), int(period[5:7])):
+        ym = f"{period[:4]}-{m:02d}"
+        rows = db.query(UtilityEvDaily).filter(UtilityEvDaily.period == ym).all()
+        if not rows:
+            return None
+        params = S.get_params(db, ym)
+        price, back = params.get("ev_price"), params.get("ev_feedback_rate")
+        rate = float(6.13 if price is None else price) + float(1 if back is None else back)
+        total += sum(S.f(r.kwh) or 0.0 for r in rows) * rate
+    return round(total, 4)
+
+
+def _ev_half_note(period: str) -> str:
+    first, m = _half_start_month(period), int(period[5:7])
+    if first == m:
+        return f"{m} 月是本半年度第一個月，之前沒有金額（填 0）。"
+    span = f"{first} 月" if first == m - 1 else f"{first}～{m - 1} 月"
+    return f"本半年度 {m} 月以前（{span}）的充電樁電費＋回饋金合計。"
+
+
+def _auto_value(db: Session, period: str, nodes: dict, key: str, label: str) -> tuple[Optional[float], Optional[str]]:
+    """「營業與其他資料」可由系統算出的建議值（只顯示，使用者按「帶入」並存檔才寫入）。回傳 (值, 顯示名稱)。"""
+    def node(k: str) -> Optional[float]:
+        n = nodes.get(k)
+        return None if n is None or not n.value else round(n.value)
+
+    if key == "override.thai_kwh":
+        return _thai_auto_value(nodes), None
+    if key == "ev_half_year_before":
+        return _ev_half_before(db, period), None
+    if key == "thai_other_fee":  # 合約固定金額：帶最近一個月已填的值
+        r = (db.query(UtilityMonthlyInput)
+             .filter(UtilityMonthlyInput.key == key, UtilityMonthlyInput.period < period,
+                     UtilityMonthlyInput.value_num.isnot(None))
+             .order_by(UtilityMonthlyInput.period.desc()).first())
+        return (None, None) if r is None else (S.f(r.value_num), f"上期（{r.period}）")
+    if key.startswith("custom:") and "泰市場扣款" in label:  # 未校正抄錶度數 × 單價（未稅）
+        if "水費" in label:
+            return node("tw.thai_fee"), None
+        if "電費" in label:
+            return node("tenant.thai_fee"), None
+    return None, None
+
+
 @router.get("/inputs", dependencies=[Depends(_need(*VIEW))])
 def get_inputs(period: str = Query(...), db: Session = Depends(get_db)):
     period = _period(period)
@@ -1135,10 +1187,12 @@ def get_inputs(period: str = Query(...), db: Session = Depends(get_db)):
     except Exception:  # 計算失敗時退回已存備註
         nodes, thai_note = {}, None
     items = _ensure_input_items(db)
+    autos = {it.key: _auto_value(db, period, nodes, it.key, it.label) for it in items}
     out = [{"key": it.key, "label": it.label, "default_label": it.default_label, "is_custom": bool(it.is_custom),
             "value": S.f(rows[it.key].value_num) if it.key in rows else None,
-            "auto_value": _thai_auto_value(nodes) if it.key == "override.thai_kwh" else None,
-            "note": (thai_note if it.key == "override.thai_kwh" and thai_note else None) or ((rows[it.key].note or S.INPUT_FIELD_NOTES.get(it.key)) if it.key in rows else S.INPUT_FIELD_NOTES.get(it.key)),
+            "auto_value": autos[it.key][0], "auto_label": autos[it.key][1],
+            "note": (thai_note if it.key == "override.thai_kwh" and thai_note else None) or
+                    (_ev_half_note(period) if it.key == "ev_half_year_before" else None) or ((rows[it.key].note or S.INPUT_FIELD_NOTES.get(it.key)) if it.key in rows else S.INPUT_FIELD_NOTES.get(it.key)),
             "source": _excel_link(rows[it.key].source_ref) if it.key in rows else None,
             "updated_by": rows[it.key].updated_by if it.key in rows else None} for it in items]
     order = _override_order(rows)

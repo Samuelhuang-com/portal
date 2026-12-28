@@ -103,12 +103,15 @@ def _p(params: dict, key: str, default: Any) -> Any:
 
 def mof_kwh_for_bill(bill: Optional[dict]) -> Optional[float]:
     """台電帳單 MOF 度數 = 同期間帳單前 7 時段度數（tou[:7] 的 kwh）合計。
-    無帳單、或任一時段缺度數 → None（呼叫端顯示缺值，不當成 0）。電錶記錄 H26 與度數校正表共用。"""
+    空白時段視為 0（2026-12-15 PPT 要求；非夏月帳單本來就沒有夏月度數）。
+    無帳單、七段全部空白、或有非數字 → None（呼叫端顯示缺值）。電錶記錄 H26 與度數校正表共用。"""
     tou = ((bill or {}).get("tou") or [])[:7]
     kwhs: list[float] = []
     for t in tou:
         k = t.get("kwh")
-        if k is None or isinstance(k, bool):
+        if k is None or k == "":
+            continue
+        if isinstance(k, bool):
             return None
         try:
             kwhs.append(float(k))

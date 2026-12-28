@@ -295,9 +295,11 @@ def build_inputs_b(nodes: dict[str, Any], bill_power: dict[str, Any], params: di
     """分攤計價表：輸入格全部取自 Portal（帳單、計算節點）。nodes 為 key → 數值。"""
     inp: dict[str, Any] = {}
     tou = bill_power.get("tou") or []
+    any_kwh = any(t.get("kwh") is not None for t in tou[:7])  # 有任一時段度數時，空白時段視為 0
     for i, t in enumerate(tou[:7]):
         inp[f"J{6 + i}"] = t.get("price")
-        inp[f"K{6 + i}"] = t.get("kwh")
+        kwh = t.get("kwh")
+        inp[f"K{6 + i}"] = 0 if kwh is None and any_kwh else kwh
     for row, code in zip(range(17, 23), ["B1TEL", "B4FP", "B4CW", "B4CP", "B4RW", "B1CS"]):
         inp[f"J{row}"] = nodes.get(f"usage.{code}")
     inp.update({
@@ -331,6 +333,7 @@ def month_texts(period: str) -> dict[str, dict[str, str]]:
     plast = calendar.monthrange(py, pm)[1]
     a = {"A10": f"{y}/{m}", "A11": f"{py}/{pm}/{plast}"}
     a.update({c: f"{m}/1-{m}/{last}" for c in ("C25", "C32", "C40", "C48")})
+    a.update({c: f"{last}天" for c in ("C26", "C34", "C41")})
     b = {"C3": f"商場{m}月份 電費", "I3": f"商場{m}月份 電費"}
     if m != 10:  # 10 月版的電價說明（10/1~10/15 夏季）保留原文
         season = "夏季" if 6 <= m <= 9 else "非夏月"
@@ -371,9 +374,9 @@ def render(nodes: dict[str, Any], bill_power: dict[str, Any], matrix: dict, para
             cells[cell] = {"v": vals.get(cell), "f": c.get("f"), "t": c.get("t") if "f" not in c else None}
         if period:
             for cell, text in month_texts(period).get(name, {}).items():
-                if cell in cells and cells[cell].get("f") is None:
-                    cells[cell]["t"] = text
-                    cells[cell]["v"] = text
+                if cell in cells:
+                    # C3、C32、C38 等是參照格（=I3、=C25）：值在改寫前就算好了，需連公式一起換成文字
+                    cells[cell] = {"v": text, "f": None, "t": text}
         out["sheets"][name] = cells
         out["missing"][name] = sorted(sh.missing_inputs | sh.blank_inputs | {k for k, v in cells.items() if v.get("missing")})
         out["errors"][name] = sh.errors

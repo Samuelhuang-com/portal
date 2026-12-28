@@ -258,12 +258,12 @@ function InputsForm({ period }: { period: string }) {
                 <div><Text type="secondary" style={{ fontSize: 11 }}>{x.key}</Text></div>
               </div> },
             { title: '數值', dataIndex: 'value', width: 180, render: (v, x) => x.key === 'avg_temp'
-                ? <span className="readonly-value"><InputNumber {...thousandsProps} disabled style={{ width: '100%' }} value={v} /></span>
+                ? <span className="readonly-value"><InputNumber {...thousandsProps} disabled style={{ width: '100%' }} value={v} addonAfter="℃" /></span>
                 : <div>
-                  <InputNumber {...thousandsProps} disabled={r.closed} style={{ width: '100%' }}
+                  <InputNumber {...thousandsProps} disabled={r.closed} style={{ width: '100%' }} addonAfter={x.key === 'occupancy' ? '%' : undefined}
                     value={x.key in vals ? vals[x.key] : v} onChange={n => setVals({ ...vals, [x.key]: n === null ? null : Number(n) })} />
                   {x.auto_value != null && <div style={{ fontSize: 12, marginTop: 4 }}>
-                    <Text type="secondary">系統計算：{x.auto_value.toLocaleString('zh-TW')}</Text>
+                    <Text type="secondary">{x.auto_label ?? '系統計算'}：{x.auto_value.toLocaleString('zh-TW')}</Text>
                     <Button size="small" type="link" disabled={r.closed} onClick={() => setVals({ ...vals, [x.key]: x.auto_value ?? null })}>帶入</Button>
                   </div>}
                 </div> },

@@ -98,7 +98,7 @@ INPUT_FIELD_NOTES: dict[str, str] = {
     "occupancy": "飯店當月住房率，手動輸入。",
     "invoice_count": "當月發票張數，手動輸入。",
     "avg_temp": "臺北平均溫度（℃），由中央氣象署月統計「臺北」列自動抓取，唯讀。",
-    "thai_other_fee": "泰市場其他收費，對應電費分析 O79 格；來源與公式待確認。",
+    "thai_other_fee": "泰市場空調冰水主機收費（未稅），合約固定金額。",
     "ev_half_year_before": "充電樁本半年度（本月以前）收費合計（元），手動輸入。",
     "override.thai_kwh": "泰市場請款度數的人工覆寫（對應 ② K30）；填值會取代系統計算值。",
 }

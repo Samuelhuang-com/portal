@@ -200,7 +200,7 @@ export default function MeterDiagram({ byCode, kpi, calib, tenant, kids, onMeter
       <text x={20} y={890} fontSize={14} fill="#222">
         差額（MOF − 商場 − 飯店）＝ {f(gap)}{totalsUnsure && <Q />}
       </text>
-      <text x={20} y={915} fontSize={12} fill={RED}>紅色「?」＝數字待確認。數字以校正後為準；泰市場 6 錶的分錶為原值，合計為校正後。</text>
+      <text x={20} y={915} fontSize={12} fill={RED}>紅色「?」＝數字待確認。數字以校正後為準；泰市場 6 錶與度數校正表同源。</text>
 
       {/* 商場組成（校正後） */}
       <text x={20} y={945} fontSize={13} fill="#222">
