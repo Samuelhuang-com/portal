@@ -14,6 +14,8 @@ PUT    /items/{item_id}/mappings/{id}     更新料號對照
 DELETE /items/{item_id}/mappings/{id}     刪除料號對照
 POST   /items/vendor-backfill/sync         供應商資料回填：同步 Ragic 廠商＋比對預覽（2026-09-30）
 POST   /items/vendor-backfill/apply        供應商資料回填：套用勾選的對應（2026-09-30）
+GET    /items/ragic-push/preview           同步料號到 Ragic：比對預覽，不寫入（2026-12-28）
+POST   /items/ragic-push/apply             同步料號到 Ragic：寫入（需開啟寫入開關）
 """
 import io
 import re
@@ -38,6 +40,7 @@ from app.schemas.cycle_purchase_item import (
 from app.schemas.cycle_purchase_vendor_backfill import (
     BackfillApplyPayload, BackfillApplyResult, BackfillPreview,
 )
+from app.services import cycle_purchase_item_ragic_push as ragic_push_svc
 from app.services import cycle_purchase_service as svc
 from app.services import cycle_purchase_vendor_backfill_service as backfill_svc
 
@@ -456,3 +459,44 @@ def vendor_backfill_apply(
     except backfill_svc.BackfillError as exc:
         cp_db.rollback()
         raise HTTPException(status_code=409, detail=str(exc))
+
+
+# ── 同步料號到 Ragic「春大直零件耗材表」（2026-12-28）────────────────────────
+# 規則見 app/services/cycle_purchase_item_ragic_push.py 檔頭。只收春大直料號。
+# ⚠ 同步 def：內部是阻塞的 HTTP 呼叫，放 thread pool 跑，不可改 async def。
+
+def _run_ragic_push(ctx: CompanyContext, write: bool) -> dict:
+    from filelock import Timeout
+
+    from app.core.sync_lock import sync_lock
+    from app.core.sync_stop import clear as clear_stop
+
+    if ctx.code != ragic_push_svc.COMPANY_CODE:
+        raise HTTPException(status_code=400, detail="這張 Ragic 表單只收春大直料號，請切換公司別")
+    try:
+        if not write:
+            return ragic_push_svc.run(write=False)
+        # 與 sync_tool 共用鎖名稱，避免兩邊同時寫入造成重複新增
+        with sync_lock("料號同步至Ragic", timeout=30):
+            clear_stop()
+            return ragic_push_svc.run(write=True)
+    except Timeout:
+        raise HTTPException(status_code=409, detail="另一個同步正在執行，請稍後再試")
+    except ragic_push_svc.RagicPushError as exc:
+        raise HTTPException(status_code=409 if write else 502, detail=str(exc))
+
+
+@router.get("/items/ragic-push/preview", summary="同步料號到 Ragic：比對預覽（不寫入）")
+def ragic_push_preview(
+    _: User = Depends(require_permission("cycle_purchase_admin")),
+    ctx: CompanyContext = Depends(company_context),
+):
+    return _run_ragic_push(ctx, write=False)
+
+
+@router.post("/items/ragic-push/apply", summary="同步料號到 Ragic：新增缺少的料號、補空白欄位")
+def ragic_push_apply(
+    _: User = Depends(require_permission("cycle_purchase_admin")),
+    ctx: CompanyContext = Depends(company_context),
+):
+    return _run_ragic_push(ctx, write=True)

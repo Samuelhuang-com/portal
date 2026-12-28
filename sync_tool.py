@@ -273,6 +273,10 @@ MODULES: list[tuple[str, str, str]] = [
     # ⚠ 必須排在「廠商資料」之後：來源是 portal.db vendors（非 Ragic），
     #   先跑會同步到上一輪的舊資料。詳見 cycle_purchase_vendor_sync.py 檔頭。
     ("週期採購供應商",     "app.services.cycle_purchase_vendor_sync",   "sync_from_contract"),
+    # 週採料號主檔 → Ragic 春大直零件耗材表（2026-12-28）。⚠ 這支是「寫出去」到 Ragic；
+    #   backend/.env 的 RAGIC_CP_ITEMS_PUSH_ENABLED 未開啟時只做比對、不寫入。
+    #   排在供應商同步之後，製造商欄才會帶到最新的供應商名稱。
+    ("料號同步至Ragic",   "app.services.cycle_purchase_item_ragic_push", "push_to_ragic"),
     # ⚠ 來源是 portal.db Company/RefDepartment（系統設定 → 公司/部門管理，
     #   非 Ragic）。跟「週期採購供應商」同一批次，兩者互不相依。
     #   詳見 cycle_purchase_department_sync.py 檔頭。

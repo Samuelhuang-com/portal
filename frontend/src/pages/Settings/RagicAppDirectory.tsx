@@ -347,7 +347,7 @@ const RAGIC_APPS_STATIC: Omit<RagicApp, 'portalName' | 'portalUrl' | 'localTable
   { itemNo: 291, module: '待確認', name: '維春樂群公告', url: 'https://ap12.ragic.com/soutlet001/public-form-for-group-use/14', type: '待確認', note: '頁籤組 home/3（11/12 瀏覽器擷取，模組/類型待確認）' },
   { itemNo: 292, module: '待確認', name: '春大直 - 後勤維護 手機版本', url: 'https://ap12.ragic.com/soutlet001/luqun-public-works-repair-reporting-system/8', type: '待確認', note: '頁籤組 home/3（11/12 瀏覽器擷取，模組/類型待確認）' },
   { itemNo: 293, module: '待確認', name: '維修記錄登記', url: 'https://ap12.ragic.com/soutlet001/luqun-public-works-repair-reporting-system/9', type: '待確認', note: '頁籤組 home/3（11/12 瀏覽器擷取，模組/類型待確認）' },
-  { itemNo: 294, module: '待確認', name: '春大直零件耗材表', url: 'https://ap12.ragic.com/soutlet001/luqun-public-works-repair-reporting-system/10', type: '待確認', note: '頁籤組 home/3（11/12 瀏覽器擷取，模組/類型待確認）' },
+  { itemNo: 294, module: '週期採購', name: '春大直零件耗材表', url: 'https://ap12.ragic.com/soutlet001/luqun-public-works-repair-reporting-system/10', type: '表單/作業', note: 'Portal 料號主檔寫出（/cycle-purchase/items「同步料號 to Ragic」、sync_tool「料號同步至Ragic」）' },
   { itemNo: 295, module: '待確認', name: '預支證明單', url: 'https://ap12.ragic.com/soutlet001/lequn-executive-office/14', type: '待確認', note: '頁籤組 home/3（11/12 瀏覽器擷取，模組/類型待確認）' },
   { itemNo: 296, module: '待確認', name: '維春樂群簽呈', url: 'https://ap12.ragic.com/soutlet001/new-tab/13', type: '待確認', note: '頁籤組 home/3（11/12 瀏覽器擷取，模組/類型待確認）' },
   { itemNo: 297, module: '待確認', name: '維春樂群簽呈', url: 'https://ap12.ragic.com/soutlet001/lequn-marketing-department/17', type: '待確認', note: '頁籤組 home/3（11/12 瀏覽器擷取，模組/類型待確認）' },

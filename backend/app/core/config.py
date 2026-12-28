@@ -255,6 +255,16 @@ class Settings(BaseSettings):
     # 測試區想跑完整流程但不要污染 Ragic 正式資料時設 false。
     RAGIC_CP_SUMMARY_ENABLED:    bool = True
     RAGIC_CP_SUMMARY_TIMEOUT:    int = 60
+
+    # ── 料號主檔 → Ragic「春大直零件耗材表」（2026-12-28）──────────────────────
+    # https://ap12.ragic.com/soutlet001/luqun-public-works-repair-reporting-system/10
+    RAGIC_CP_ITEMS_SERVER_URL:   str = "ap12.ragic.com"
+    RAGIC_CP_ITEMS_ACCOUNT:      str = "soutlet001"
+    RAGIC_CP_ITEMS_PATH:         str = "luqun-public-works-repair-reporting-system/10"
+    # 只同步這些大分類（逗號分隔，E＝工程）；空字串＝全部（2026-12-28 Samuel：全部上傳）
+    RAGIC_CP_ITEMS_MAJOR_CODES:  str = ""
+    # 寫入開關：False＝頁面按鈕與 sync_tool 都只做比對預覽，不寫 Ragic
+    RAGIC_CP_ITEMS_PUSH_ENABLED: bool = False
     # 主表「申請人」是 Ragic 的使用者選單（唯讀欄，預設值 $USERNAME），
     # 2026-09-15 Samuel 裁示一律帶 Samuel。
     RAGIC_CP_SUMMARY_APPLICANT:  str = "Samuel"

@@ -588,3 +588,29 @@ export const syncVendorBackfill = () =>
 
 export const applyVendorBackfill = (decisions: { vendor_id: number; ragic_id: string }[]) =>
   apiClient.post<CpBackfillApplyResult>(`${BASE}/items/vendor-backfill/apply`, { decisions })
+
+// ── 同步料號到 Ragic「春大直零件耗材表」（2026-12-28）────────────────────────
+export type CpRagicPushRow = { item_code: string; item_name: string }
+export type CpRagicPushResult = {
+  enabled: boolean
+  written: boolean
+  sheet_url: string
+  major_codes: string[]
+  portal_count: number
+  excluded_count: number
+  ragic_count: number
+  created: number
+  filled: number
+  stopped: boolean
+  errors: string[]
+  same_count: number
+  create: (CpRagicPushRow & { values: { spec: string; category: string; maker: string; price: string } })[]
+  fill: (CpRagicPushRow & { fields: { field: string; value: string }[] })[]
+  diff: (CpRagicPushRow & { fields: { field: string; portal: string; ragic: string }[] })[]
+  suspect: (CpRagicPushRow & { reason: string })[]
+  ragic_only: CpRagicPushRow[]
+}
+export const previewItemRagicPush = () =>
+  apiClient.get<CpRagicPushResult>(`${BASE}/items/ragic-push/preview`, { timeout: 120_000 })
+export const applyItemRagicPush = () =>
+  apiClient.post<CpRagicPushResult>(`${BASE}/items/ragic-push/apply`, null, { timeout: 600_000 })

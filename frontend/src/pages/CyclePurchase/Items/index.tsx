@@ -42,7 +42,7 @@ import {
   Switch, Table, Tabs, Tag, Tooltip, Typography, message, Divider,
 } from 'antd'
 import type { SorterResult } from 'antd/es/table/interface'
-import { DownloadOutlined, PlusOutlined, EditOutlined, StopOutlined, CheckCircleOutlined, ApartmentOutlined, DeleteOutlined, ClearOutlined } from '@ant-design/icons'
+import { CloudUploadOutlined, DownloadOutlined, PlusOutlined, EditOutlined, StopOutlined, CheckCircleOutlined, ApartmentOutlined, DeleteOutlined, ClearOutlined } from '@ant-design/icons'
 import {
   createItem, createItemMapping, deleteItemMapping, getCpAccountCodes, getCpCategories, getCpDepartments,
   getItem, getItems, exportItems, getItemFilterCompanies, getVendors, updateItem, updateItemMapping,
@@ -52,6 +52,8 @@ import type {
 } from '@/types/cyclePurchase'
 import { useAuthStore } from '@/stores/authStore'
 import VendorBackfillTab from './VendorBackfillTab'
+import RagicPushModal from './RagicPushModal'
+import { getCpCompany } from '@/api/client'
 
 const { Title, Text } = Typography
 
@@ -156,6 +158,9 @@ export default function CpItemsPage() {
   // 2026-11-16：料號新增／編輯／停用／對照維護需 cycle_purchase_admin（後端本來就擋）；
   // 只有 cycle_purchase_view／cycle_purchase_items_view 的人為唯讀，畫面不顯示這些按鈕。
   const canEdit = hasPermission('cycle_purchase_admin')
+  // 2026-12-28：「同步料號 to Ragic」目標是春大直零件耗材表，只有春大直（CH，未指定公司時的預設）顯示
+  const cpCompany = new URLSearchParams(window.location.search).get('co') || getCpCompany() || 'CH'
+  const [ragicPushOpen, setRagicPushOpen] = useState(false)
   const [items, setItems] = useState<CpItem[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -536,11 +541,16 @@ export default function CpItemsPage() {
         <Title level={4} style={{ margin: 0 }}>週期採購 — 料號主檔</Title>
         <Space>
           <Button icon={<DownloadOutlined />} loading={exporting} onClick={handleExport}>匯出 Excel</Button>
+          {canEdit && cpCompany.toUpperCase() === 'CH' && (
+            <Button icon={<CloudUploadOutlined />} onClick={() => setRagicPushOpen(true)}>同步料號 to Ragic</Button>
+          )}
           {canEdit && (
             <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>新增料號</Button>
           )}
         </Space>
       </div>
+
+      <RagicPushModal open={ragicPushOpen} onClose={() => setRagicPushOpen(false)} />
 
       {/* 2026-09-30：改為 TAB；原本的清單原封不動放在第一個 TAB */}
       <Tabs
