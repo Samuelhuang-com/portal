@@ -2591,6 +2591,12 @@ app.include_router(
     prefix=f"{API_PREFIX}/contract",
     tags=["合約管理"],
 )
+from app.routers import contract_settlement
+app.include_router(
+    contract_settlement.router,
+    prefix=f"{API_PREFIX}/contract",
+    tags=["合約月結"],
+)
 
 # ── F1：基礎參考資料（公司別 / 部門別 / 計價規格）─────────────────────────
 app.include_router(

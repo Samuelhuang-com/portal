@@ -517,7 +517,7 @@ class ContractClaimCreate(BaseModel):
     claim_type:  str = Field("請款", max_length=20)
     claim_date:  str = Field(..., description="YYYY-MM-DD")
     invoice_no:  Optional[str] = Field(None, max_length=100)
-    amount:      float = Field(..., ge=0)
+    amount:      float = Field(...)   # 負數＝應收
     status:      Optional[str] = Field("待審核", max_length=20)
     approver:    Optional[str] = Field(None, max_length=100)
     remarks:     Optional[str] = Field(None, max_length=500)
@@ -528,7 +528,7 @@ class ContractClaimUpdate(BaseModel):
     claim_type:  Optional[str] = Field(None, max_length=20)
     claim_date:  Optional[str] = None
     invoice_no:  Optional[str] = Field(None, max_length=100)
-    amount:      Optional[float] = Field(None, ge=0)
+    amount:      Optional[float] = None
     status:      Optional[str] = Field(None, max_length=20)
     approver:    Optional[str] = Field(None, max_length=100)
     remarks:     Optional[str] = Field(None, max_length=500)

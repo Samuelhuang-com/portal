@@ -809,7 +809,7 @@ export default function ClaimsPage() {
             <Col span={12}>
               <Form.Item name="amount" label="金額" rules={[{ required: true, message: '必填' }]}>
                 <InputNumber
-                  style={{ width: '100%' }} min={0} step={1000}
+                  style={{ width: '100%' }} step={1000}
                   formatter={v => `$ ${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
                   parser={v => (v?.replace(/\$\s?|(,*)/g, '') ?? '') as any}
                 />
@@ -872,7 +872,7 @@ export default function ClaimsPage() {
             <Col span={12}>
               <Form.Item name="amount" label="金額">
                 <InputNumber
-                  style={{ width: '100%' }} min={0} step={1000}
+                  style={{ width: '100%' }} step={1000}
                   formatter={v => `$ ${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
                   parser={v => (v?.replace(/\$\s?|(,*)/g, '') ?? '') as any}
                 />

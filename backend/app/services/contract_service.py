@@ -1802,6 +1802,7 @@ class ClaimService:
             status=data.status or "待審核",
             approver=data.approver,
             remarks=data.remarks,
+            cost_company=data.cost_company,
             created_at=now,
             updated_at=now,
         )

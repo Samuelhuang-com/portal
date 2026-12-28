@@ -45,6 +45,7 @@ import {
 } from '@/api/contract'
 import { ItemAllocationFields, ItemAllocationText, ItemTotals } from './ItemAllocation'
 import { autoItemAmounts } from './itemAmounts'
+import SettlementTab from './SettlementTab'
 import BudgetFieldsEdit from './BudgetFieldsEdit'
 import type { CostAllocationItem, CostAllocationRecord } from '@/api/contract'
 import { companiesApi, departmentsApi, pricingSpecsApi } from '@/api/referenceData'
@@ -1963,6 +1964,11 @@ function ContractDetailDrawer({ contract, open, onClose, onUpdate, onRenamed }: 
               children: <ContractItemsTab contractId={contract.contract_id} open={open} />,
             },
             {
+              key: 'settlement',
+              label: <span><DollarOutlined /> 月結</span>,
+              children: <SettlementTab key={contract.contract_id} contractId={contract.contract_id} open={open} />,
+            },
+            {
               key: 'claims',
               label: <span><DollarOutlined /> 請款紀錄</span>,
               children: <ContractClaimsTab contractId={contract.contract_id} open={open} totalAmount={contract.total_amount_tax_included} />,
@@ -2444,7 +2450,7 @@ function ContractClaimsTab({ contractId, open, totalAmount }: ContractClaimsTabP
     return daysOld > 7
   }).length
   const pct = totalAmount && totalAmount > 0
-    ? Math.min(Math.round((totalClaimed / totalAmount) * 100), 100)
+    ? Math.max(0, Math.min(Math.round((totalClaimed / totalAmount) * 100), 100))
     : 0
 
   const columns: ColumnsType<ClaimRecord> = [
@@ -2721,7 +2727,7 @@ function ContractClaimsTab({ contractId, open, totalAmount }: ContractClaimsTabP
             <Input type="date" />
           </Form.Item>
           <Form.Item name="amount" label="請款金額" rules={[{ required: true, message: '請輸入金額' }]}>
-            <InputNumber style={{ width: '100%' }} min={0} precision={2} prefix="$" />
+            <InputNumber style={{ width: '100%' }} precision={2} prefix="$" />
           </Form.Item>
           <Form.Item name="invoice_no" label="發票號碼">
             <Input placeholder="選填" />

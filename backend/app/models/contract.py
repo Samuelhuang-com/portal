@@ -1311,3 +1311,30 @@ class ContractSlaRecord(Base):
 
     def __repr__(self) -> str:
         return f"<SlaRecord {self.id} metric={self.metric_id} {self.period_label} actual={self.actual_value}>"
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# 合約月結 (ContractSettlement)
+# ══════════════════════════════════════════════════════════════════════════
+
+class ContractSettlement(Base):
+    """一份合約一個月一筆；lines 是當月各項目的金額與分攤快照。"""
+    __tablename__ = "contract_settlements"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    contract_id = Column(
+        String(50),
+        ForeignKey("contracts.contract_id", ondelete="CASCADE"),
+        nullable=False,
+        comment="合約編號"
+    )
+    period     = Column(String(7), nullable=False, comment="結算月份 YYYY-MM")
+    lines      = Column(JSON, nullable=False, default=list, comment="結算明細快照")
+    claim_ids  = Column(JSON, nullable=False, default=list, comment="本次產生的請款 ID")
+    created_by = Column(String(100), nullable=False, default="", comment="最後儲存人")
+    created_at = Column(DateTime, nullable=False, default=_now)
+    updated_at = Column(DateTime, nullable=False, default=_now, onupdate=_now)
+
+    __table_args__ = (
+        UniqueConstraint("contract_id", "period", name="uk_contract_settlement_period"),
+    )
