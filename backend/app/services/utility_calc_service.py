@@ -366,8 +366,8 @@ def calculate(ci: CalcInput) -> dict[str, Node]:   # noqa: C901 — 依 Excel �
     put("tw.fee", "專櫃水費", tw_f, "Σ ROUND(度數×單價, 0)", [], f"{X_F4}｜2026年水費!AL39", "元", "專櫃水費")
     put("tw.thai_kwh", "泰市場用水度數（收費）", th_k, "泰市場水錶", [], f"{X_F4}｜2026年水費!AK42", "度", "專櫃水費")
     put("tw.thai_fee", "泰市場水費（收費）", th_f, "ROUND(度數×28, 0)", [], f"{X_F4}｜2026年水費!AL42", "元", "專櫃水費")
-    # 「帶入」用：正式區泰市場水錶群組是專櫃水，以名稱辨識；不改變專櫃／泰市場的報表歸類
-    charge = sum(xround(nz(t["usage"]) * nz(t["price"]), 0) for t in ci.tenant_water if t.get("is_thai") or t.get("thai_name"))
+    # 「帶入」用
+    charge = sum(xround(nz(t["usage"]) * nz(t["price"]), 0) for t in ci.tenant_water if t.get("is_thai"))
     how = "泰市場水錶 Σ ROUND(度數×單價, 0)"
     w_thai = ci.usage.get("W-THAI")
     if not charge and w_thai is not None and ci.thai_water_price:  # 專櫃水的泰市場水錶沒抄

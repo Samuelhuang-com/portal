@@ -524,7 +524,8 @@ def build_calc_input(db: Session, period: str) -> calc.CalcInput:
         gname = mt.billing_group or mt.code
         wp = tw_price.get(mt.tenant_code) if mt.tenant_code else None
         g = tw_groups.setdefault(gname, {"code": gname, "usage": 0.0, "price": (wp if wp is not None else _pn(mt)) or 0.0,
-                                         "is_thai": mt.group_key == "thai_water", "thai_name": "泰市場" in gname})
+                                         # 泰市場水錶（群組 thai_water 或名稱含「泰市場」）不計入專櫃水費（2026-12-28）
+                                         "is_thai": mt.group_key == "thai_water" or "泰市場" in gname})
         g["usage"] += use
 
     ev_rows = db.query(UtilityEvDaily).filter(UtilityEvDaily.period == period).all()

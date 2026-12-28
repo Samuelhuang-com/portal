@@ -174,7 +174,7 @@ def dashboard(period: str = Query(...), db: Session = Depends(get_db)):
             **status.get(mt.id, {"status": "empty", "codes": []}),
         })
     tenant = {"power_kwh": (v("tenant.mgl") or 0) + (v("tenant.mel") or 0) + (v("tenant.thai_kwh") or 0), "power_fee": v("tenant.fee_total"),
-              "water_kwh": v("tw.kwh"), "water_fee": v("tw.total_fee"),
+              "water_kwh": (v("tw.kwh") or 0) + (v("tw.thai_kwh") or 0), "water_fee": v("tw.total_fee"),
               "meters": sum(1 for m in meters if m.kind == "tenant_power")}
     kpi = {k: v(k) for k in ("bill.kwh", "bill.total_amount", "bill.avg_price", "b.mall_kwh", "b.hotel_kwh", "fee.mall", "fee.hotel",
                              "w.bill_total", "claim.water_total", "ext.base_kwh", "ev.kwh", "esg.carbon", "tenant.fee_total")}

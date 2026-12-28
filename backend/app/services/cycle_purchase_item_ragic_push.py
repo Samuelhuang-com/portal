@@ -159,6 +159,16 @@ def build_plan(items: list[dict], ragic_rows: dict) -> dict:
     return plan
 
 
+def _category_path(cat) -> str:
+    """類別三層字串，格式同 cycle_purchase_service._category_path。
+
+    這裡刻意不 import 那支 service：它會連帶載入 fastapi，sync_tool 不需要，
+    正式區 2026-12-28 就因 email-validator 套件資訊損壞而在 import 時失敗。
+    """
+    sub = f"{cat.sub_code} {cat.sub_name}" if cat.sub_name else cat.sub_code
+    return f"{cat.major_code} {cat.major_name} / {cat.mid_code} {cat.mid_name} / {sub}"
+
+
 # ── 讀 Portal ────────────────────────────────────────────────────────────────
 
 def load_portal_items(db, major_codes: list[str]) -> tuple[list[dict], int]:
@@ -166,7 +176,6 @@ def load_portal_items(db, major_codes: list[str]) -> tuple[list[dict], int]:
     from app.models.cycle_purchase_category import CyclePurchaseCategory
     from app.models.cycle_purchase_item import CyclePurchaseItem
     from app.models.cycle_purchase_vendor import CyclePurchaseVendor
-    from app.services.cycle_purchase_service import _category_path
 
     cats = {c.id: c for c in db.query(CyclePurchaseCategory).all()}
     vendors = dict(db.query(CyclePurchaseVendor.id, CyclePurchaseVendor.vendor_name).all())
