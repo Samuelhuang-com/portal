@@ -30,6 +30,7 @@ import {
 } from '@/api/contract'
 import type { ClaimAttachment } from '@/types/contract'
 import { NAV_GROUP, NAV_PAGE } from '@/constants/navLabels'
+import { AttachmentThumb, AttachmentLink } from '@/components/Contract/AuthAttachment'
 
 const { Title, Text } = Typography
 const { Option } = Select
@@ -669,25 +670,12 @@ export default function ClaimsPage() {
                     }}
                   >
                     {isImage ? (
-                      <Image
-                        width={36} height={36}
-                        src={url}
-                        style={{ objectFit: 'cover', borderRadius: 4 }}
-                        preview={{ src: url }}
-                      />
+                      <AttachmentThumb url={url} size={36} />
                     ) : (
                       <FilePdfOutlined style={{ fontSize: 28, color: '#f5222d' }} />
                     )}
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <a
-                        href={url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={{ color: '#1B3A5C', fontSize: 13, fontWeight: 500 }}
-                        title={att.original_filename}
-                      >
-                        {att.original_filename}
-                      </a>
+                      <AttachmentLink url={url} filename={att.original_filename} />
                       <div style={{ fontSize: 11, color: '#8c8c8c' }}>
                         {(att.file_size / 1024).toFixed(0)} KB　{att.uploader}　{att.created_at.slice(0, 16)}
                       </div>

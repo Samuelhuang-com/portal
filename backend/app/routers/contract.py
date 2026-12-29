@@ -1331,11 +1331,10 @@ def download_claim_attachment(
 
     # 瀏覽器直接預覽（PDF / 圖片），使用 inline；下載用 attachment
     disposition = "inline" if att.content_type.startswith("image/") or att.content_type == "application/pdf" else "attachment"
-    encoded_name = att.original_filename.encode("utf-8").decode("latin-1", errors="replace")
     return FileResponse(
         str(file_path),
         media_type=att.content_type,
-        headers={"Content-Disposition": f"{disposition}; filename*=UTF-8''{att.original_filename}"},
+        headers={"Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(att.original_filename)}"},
     )
 
 

@@ -12,7 +12,7 @@ function getToken(): string {
 }
 
 /** 用 fetch + Bearer token 取得 Blob；失敗時拋出 Error */
-async function fetchBlob(url: string): Promise<{ blob: Blob; contentType: string }> {
+export async function fetchBlob(url: string): Promise<{ blob: Blob; contentType: string }> {
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${getToken()}` },
   })
