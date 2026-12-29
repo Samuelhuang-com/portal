@@ -712,8 +712,9 @@ export async function deleteClaimAttachment(attachmentId: number): Promise<void>
 
 /** 附件下載 / 預覽 URL（帶 JWT） */
 export function getAttachmentUrl(downloadUrl: string): string {
-  const base = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'
-  return `${base}${downloadUrl}`
+  // downloadUrl 已是完整的 /api/v1/... 路徑，一律走同源（Vite proxy / 正式站），
+  // 直接指向 localhost:8000 會被 CORS 擋下
+  return downloadUrl
 }
 
 // ── E1 合約本體附件 ───────────────────────────────────────────────────────────
