@@ -2042,12 +2042,12 @@ def calib_table(period: str = Query(...), db: Session = Depends(get_db)):
     resid_cal = minus(v("cal1.ACB3"), v("cal2.thai"))
     b2 = grid("飯店使用度數（第二段校正）", [
         ("ACB3", "飯店大表 ACB3", v("usage.ACB3"), v("cal1.ACB3")),
-        ("4HEPA", "4HEPA 內外場", v("usage.4HEPA"), sv("E37")),
+        ("4HEPA", "4HEPA 內外場 - 泰市場", v("usage.4HEPA"), sv("E37")),
         ("4HEPB", "4HEPB 外場", v("usage.4HEPB"), sv("F37")),
         ("4HERD", "4HERD 廚房內場", v("usage.4HERD"), sv("G37")),
-        ("4HERE", "4HERE 廚房內外場", v("usage.4HERE"), sv("H37")),
+        ("4HERE", "4HERE 廚房內外場 - 泰市場", v("usage.4HERE"), sv("H37")),
         ("B1HELD", "B1HELD 點心房", v("usage.B1HELD"), sv("I37")),
-        ("THAI-EXT", "泰市場另接 THAI-EXT", v("usage.THAI-EXT"), sv("J37")),
+        ("THAI-EXT", "THAI-EXT 泰市場另接 - 廚房", v("usage.THAI-EXT"), sv("J37")),
         ("4AHR", "4AHR 玖尹宴會廳", v("usage.4AHR"), sv("K37")),
         ("4HARF", "4HARF 戶外花園", v("usage.4HARF"), sv("L37")),
         ("M", "飯店－泰市場 使用度數", resid_raw, sv("M37")),
