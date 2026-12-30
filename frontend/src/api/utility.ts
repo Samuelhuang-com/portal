@@ -264,6 +264,24 @@ export const fetchMeterHistory = (id: number, task_type?: string, months = 24) =
 export const updateMeter = (id: number, body: Partial<MeterRow>) => put<{ ok: boolean }>(`/meters/${id}`, body)
 export const fetchParams = () => g<ParamRow[]>('/params')
 export const saveParam = (key: string, effective_from: string, value: number | string) => put<{ ok: boolean }>('/params', { key, effective_from, value })
+export interface BasicFeeValues {
+  basic_price_nonsummer: number; basic_price_summer: number; contract_kw: number; hotel_contract_kw: number; hotel_basic_factor: number
+}
+export interface BasicFeeSeason {
+  key: string; label: string; months: string; price_formula: string; price: number; total_formula: string; total: number
+  hotel_formula: string; hotel: number; mall_formula: string; mall: number; active: boolean
+}
+export interface BasicFeeMonth {
+  period: string; closed: boolean; override: boolean; season: string; price: number; expected: number; bill: number | null
+  hotel: number; mall: number | null; diff: number | null; status: 'ok' | 'mismatch' | 'no_bill'
+}
+export interface BasicFeeHistory { id: number; key: string; label: string; effective_from: string; value: number | null; updated_by: string | null; updated_at: string | null }
+export interface BasicFeeSettingsResp {
+  period: string; current: BasicFeeValues; current_season: string; seasons: BasicFeeSeason[]; months: BasicFeeMonth[]
+  latest_closed: string | null; history: BasicFeeHistory[]
+}
+export const fetchBasicFeeSettings = (period: string) => g<BasicFeeSettingsResp>('/basic-fee-settings', { period })
+export const saveBasicFeeSettings = (body: BasicFeeValues & { effective_from: string }) => put<{ ok: boolean; changed: string[] }>('/basic-fee-settings', body)
 export interface TouVersion { effective_from: string; prices: (number | null)[]; note: string | null; updated_by: string | null; updated_at: string | null }
 export interface TouPricesResp { bands: string[]; versions: TouVersion[]; active_effective_from: string | null; period: string | null; closed_periods: string[] }
 export const fetchTouPrices = (period?: string) => g<TouPricesResp>('/tou-prices', { period })

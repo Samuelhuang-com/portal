@@ -1762,6 +1762,68 @@ def put_param(body: ParamIn, db: Session = Depends(get_db), user: User = Depends
     return {"ok": True}
 
 
+# ── 基本電費設定（主檔設定 TAB，2026-12-30） ────────────────────────────────
+@router.get("/basic-fee-settings", dependencies=[Depends(_need(*VIEW))])
+def get_basic_fee_settings(period: str = Query(...), db: Session = Depends(get_db)):
+    """基本電費的設定值、三種季別算法與該年 12 個月的帶入結果。數字與分攤計價表同一來源（utility_params）。"""
+    period = _period(period)
+    year = period[:4]
+    labels = {k: l for k, _, l in S.DEFAULT_PARAMS}
+    keys = list(US.BASIC_FEE_KEYS)
+    rows = (db.query(UtilityParam).filter(UtilityParam.key.in_(keys))
+            .order_by(UtilityParam.effective_from.desc(), UtilityParam.key).all())
+    bills = {b.period: (b.data or {}).get("basic_fee") for b in
+             db.query(UtilityBill).filter(UtilityBill.bill_type == "power", UtilityBill.period.like(f"{year}-%")).all()}
+    overrides = {r.effective_from for r in db.query(UtilityParam).filter(
+        UtilityParam.key == "summer_weight", UtilityParam.effective_from.like(f"{year}-%")).all()}
+    closed = {c.period for c in db.query(UtilityClose).filter(UtilityClose.status == "closed").all()}
+    months = []
+    for m in range(1, 13):
+        p = f"{year}-{m:02d}"
+        months.append({"period": p, "closed": p in closed, "override": p in overrides,
+                       **US.basic_fee_month(S.get_params(db, p), bills.get(p))})
+    current = US.basic_fee_settings(S.get_params(db, period))
+    return {"period": period, "current": {k: current[f] for k, f in US.BASIC_FEE_KEYS.items()},
+            "current_season": US.season_label(current["w"]), "seasons": US.basic_fee_seasons(current), "months": months,
+            "latest_closed": max(closed) if closed else None,
+            "history": [{"id": r.id, "key": r.key, "label": labels.get(r.key) or r.label, "effective_from": r.effective_from,
+                         "value": S.f(r.value_num), "updated_by": r.updated_by, "updated_at": r.updated_at} for r in rows]}
+
+
+class BasicFeeSettingsIn(BaseModel):
+    effective_from: str
+    basic_price_nonsummer: float = Field(gt=0)
+    basic_price_summer: float = Field(gt=0)
+    contract_kw: float = Field(gt=0)
+    hotel_contract_kw: float = Field(gt=0)
+    hotel_basic_factor: float = Field(gt=0, le=1)
+
+
+@router.put("/basic-fee-settings")
+def put_basic_fee_settings(body: BasicFeeSettingsIn, db: Session = Depends(get_db), user: User = Depends(_need("utility_admin"))):
+    """從生效月份起套用；只寫入有變動的值，之前的月份不變。已月結月份不可變更。"""
+    eff = _period(body.effective_from)
+    last = db.query(UtilityClose).filter(UtilityClose.status == "closed").order_by(UtilityClose.period.desc()).first()
+    if last and eff <= last.period:
+        raise HTTPException(422, f"{last.period} 已月結，生效月份須晚於 {last.period}")
+    labels = {k: l for k, _, l in S.DEFAULT_PARAMS}
+    now = S.get_params(db, eff)
+    changed = []
+    for key in US.BASIC_FEE_KEYS:
+        new, old = getattr(body, key), S.f(now.get(key))
+        if old == new:
+            continue
+        r = db.query(UtilityParam).filter(UtilityParam.key == key, UtilityParam.effective_from == eff).first()
+        if r is None:
+            r = UtilityParam(key=key, effective_from=eff, label=labels[key])
+            db.add(r)
+        r.value_num, r.updated_by = new, _uname(user)
+        S.audit(db, "param", f"{key}@{eff}", "value", old, new, "基本電費設定", _uname(user))
+        changed.append(key)
+    db.commit()
+    return {"ok": True, "changed": changed}
+
+
 # ── 三段式電費單價（主檔設定 TAB，2026-11-29 20:42） ─────────────────────────
 @router.get("/tou-prices", dependencies=[Depends(_need(*VIEW))])
 def tou_prices(period: Optional[str] = None, db: Session = Depends(get_db)):

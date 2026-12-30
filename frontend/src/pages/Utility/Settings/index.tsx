@@ -1,6 +1,6 @@
 /**
  * 商場與飯店水電管理 › 主檔設定（SPEC §4.7）
- * TAB：電錶主檔（倍率、最大值、單價、收費群組、抄表順序）／專櫃電主檔／專櫃水主檔（2026-12-01 拆分；水費依生效日）／三段式電費單價（依台電公告，依生效月份）／計算參數（依生效月份）／現行 Excel 檔／異動紀錄
+ * TAB：電錶主檔（倍率、最大值、單價、收費群組、抄表順序）／專櫃電主檔／專櫃水主檔（2026-12-01 拆分；水費依生效日）／三段式電費單價（依台電公告，依生效月份）／基本電費設定（季別單價與每月帶入）／計算參數（依生效月份）／現行 Excel 檔／異動紀錄
  */
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -20,6 +20,7 @@ const KIND: Record<string, string> = { power: '電錶', water: '水錶', ac_box:
 
 import TenantMaster from './TenantMaster'
 import EvSync from './EvSync'
+import BasicFee from './BasicFee'
 
 export default function UtilitySettingsPage() {
   const ps = useUtilityPeriod()
@@ -34,6 +35,7 @@ export default function UtilitySettingsPage() {
         { key: 'tenants_power', label: '專櫃電主檔', children: <TenantMaster period={ps.period} kind="power" /> },
         { key: 'tenants_water', label: '專櫃水主檔', children: <TenantMaster period={ps.period} kind="water" /> },
         { key: 'tou', label: '三段式電費單價', children: <TouPrices period={ps.period} /> },
+        { key: 'basic_fee', label: '基本電費設定', children: <BasicFee period={ps.period} /> },
         { key: 'params', label: '計算參數', children: <Params period={ps.period} /> },
         { key: 'files', label: '現行 Excel 檔', children: <Files period={ps.period} /> },
         { key: 'ev_sync', label: '同步充電樁', children: <EvSync period={ps.period} /> },

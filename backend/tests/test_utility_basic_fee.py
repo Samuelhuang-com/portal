@@ -82,3 +82,14 @@ def test_basic_fee_screen():
     assert len(ref["rows"]) == 3 and chk["note"] == "全部相符"
     empty = US.basic_fee_screen({}, p)
     assert empty["sections"][0]["rows"][0]["values"]["mall"] is None and "不完整" in empty["sections"][2]["note"]
+
+
+def test_settings_page_seasons_and_months():
+    ss = US.basic_fee_seasons(US.basic_fee_settings({"summer_weight": 0.5}))
+    assert [(s["price"], s["hotel"], s["mall"]) for s in ss] == [
+        (166.9, 130182, 161893), (223.6, 174408, 216892), (195.25, 152295, 189392.5)]
+    assert [s["active"] for s in ss] == [False, False, True] and ss[2]["price_formula"] == "(166.9 + 223.6) ÷ 2"
+    m = US.basic_fee_month({"summer_weight": 0.0}, 292075)
+    assert (m["hotel"], m["mall"], m["status"]) == (130182, 161893, "ok")
+    assert US.basic_fee_month({"summer_weight": 0.0}, 391300)["status"] == "mismatch"
+    assert US.basic_fee_month({"summer_weight": 1.0}, None)["mall"] is None

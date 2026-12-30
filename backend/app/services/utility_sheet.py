@@ -337,7 +337,7 @@ def _lit(x: float) -> str:
 
 
 def basic_fee_settings(params: dict[str, Any]) -> dict[str, float]:
-    """基本電費分攤的設定值（主檔設定 › 計算參數）；w＝當月夏月比重（11～4 月 0、6～9 月 1、5 與 10 月 0.5）。"""
+    """基本電費分攤的設定值（主檔設定 › 基本電費設定）；w＝當月夏月比重（11～4 月 0、6～9 月 1、5 與 10 月 0.5）。"""
     pn, ps = _param(params, "basic_price_nonsummer", 166.9), _param(params, "basic_price_summer", 223.6)
     w = _param(params, "summer_weight", 0.0)
     return {
@@ -349,6 +349,41 @@ def basic_fee_settings(params: dict[str, Any]) -> dict[str, float]:
 
 def season_label(w: float) -> str:
     return {0.0: "非夏季", 1.0: "夏季", 0.5: "夏、非夏平均"}.get(w, f"夏月比重 {w:g}")
+
+
+# 主檔設定「基本電費設定」TAB 的參數 → basic_fee_settings 的欄位
+BASIC_FEE_KEYS = {"basic_price_nonsummer": "pn", "basic_price_summer": "ps", "contract_kw": "kw",
+                  "hotel_contract_kw": "hotel_kw", "hotel_basic_factor": "factor"}
+
+
+def basic_fee_seasons(b: dict[str, float]) -> list[dict[str, Any]]:
+    """三種季別的適用月份、算式與金額。"""
+    kw, hk, hf, pn, ps = (_lit(b[k]) for k in ("kw", "hotel_kw", "factor", "pn", "ps"))
+    out = []
+    for key, label, months, w, expr in (
+        ("nonsummer", "非夏季經常契約", "11～4 月", 0.0, pn),
+        ("summer", "夏季經常契約", "6～9 月", 1.0, ps),
+        ("average", "兩季平均", "5 月、10 月", 0.5, f"({pn} + {ps}) ÷ 2"),
+    ):
+        price = b["pn"] * (1 - w) + b["ps"] * w
+        total, hotel = b["kw"] * price, b["hotel_kw"] * price * b["factor"]
+        out.append({"key": key, "label": label, "months": months, "price_formula": expr, "price": round(price, 6),
+                    "total_formula": f"{kw} × {_lit(price)}", "total": round(total, 4),
+                    "hotel_formula": f"{hk} × {_lit(price)} × {hf}", "hotel": round(hotel, 4),
+                    "mall_formula": "全棟 － 飯店", "mall": round(total - hotel, 4), "active": b["w"] == w})
+    return out
+
+
+def basic_fee_month(params: dict[str, Any], bill_basic: Optional[float]) -> dict[str, Any]:
+    """單月帶入結果：飯店＝契約容量×當月單價×係數；商場＝帳單基本電費－飯店；並比對帳單是否符合當月契約單價。"""
+    b = basic_fee_settings(params)
+    expected = b["kw"] * b["price"]
+    hotel = b["hotel_kw"] * b["price"] * b["factor"]
+    bill = None if bill_basic is None else float(bill_basic)
+    diff = None if bill is None else round(bill - expected, 4)
+    return {"season": season_label(b["w"]), "price": round(b["price"], 6), "expected": round(expected, 4), "bill": bill,
+            "hotel": round(hotel, 4), "mall": None if bill is None else round(bill - hotel, 4), "diff": diff,
+            "status": "no_bill" if bill is None else ("ok" if abs(diff) < AMOUNT_TOLERANCE else "mismatch")}
 
 
 def period_formulas_b(params: dict[str, Any], bill_power: Optional[dict[str, Any]] = None,
@@ -449,7 +484,7 @@ def basic_fee_screen(cells: dict[str, dict], params: dict[str, Any]) -> dict[str
               [("基本電費", "num", [val(c) if has_bill else None for c in ("J39", "L39", "K39", "M39")])])
     avg = (b["pn"] + b["ps"]) / 2
     ref = sec("各季設定值（元，含稅）",
-              f"飯店＝{_lit(b['hotel_kw'])}×單價×{_lit(b['factor'])}；設定在「主檔設定 › 計算參數」",
+              f"飯店＝{_lit(b['hotel_kw'])}×單價×{_lit(b['factor'])}；設定在「主檔設定 › 基本電費設定」",
               [("price", "契約單價（元/kW）"), ("total", f"全棟 {_lit(b['kw'])} kW"), ("hotel", "飯店"), ("mall", "商場")],
               [("非夏季經常契約（11～4月）", "price", [b["pn"], b["kw"] * b["pn"], val("P40"), val("Q40")]),
                ("夏季經常契約（6～9月）", "price", [b["ps"], b["kw"] * b["ps"], val("P42"), val("Q42")]),
