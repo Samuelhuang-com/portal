@@ -170,7 +170,8 @@ def dashboard(period: str = Query(...), db: Session = Depends(get_db)):
         meter_out.append({
             "id": mt.id, "code": mt.code, "name": mt.name, "kind": mt.kind, "side": mt.side, "parent_code": mt.parent_code,
             "group_key": mt.group_key, "floor": mt.floor, "usage": v(f"usage.{mt.code}"),
-            "calibrated": v(f"cal1.{mt.code}") or v(f"cal3.{mt.code}"), "excel_ref": _excel_link(mt.excel_ref),
+            # 2026-12-30：ACB2 與 CAM 同為總空調，調整後度數取 CAM 校正後（＝四支空調分錶校正後合計）；只影響顯示
+            "calibrated": v("cal1.CAM") if mt.code == "ACB2" else v(f"cal1.{mt.code}") or v(f"cal3.{mt.code}"), "excel_ref": _excel_link(mt.excel_ref),
             **status.get(mt.id, {"status": "empty", "codes": []}),
         })
     tenant = {"power_kwh": (v("tenant.mgl") or 0) + (v("tenant.mel") or 0) + (v("tenant.thai_kwh") or 0), "power_fee": v("tenant.fee_total"),
@@ -181,7 +182,7 @@ def dashboard(period: str = Query(...), db: Session = Depends(get_db)):
     # 2026-12-08 依「電錶架構圖」補齊：ACMP2 拆泰市場／飯店、飯店大錶殘值、商場／飯店總度數（抄表檔公式）
     thai_raw = sum((v(f"usage.{c}") or 0) for c in S.calc.THAI6)
     kpi.update({k: v(k) for k in ("cal3.ACMP2_THAI", "cal3.ACMP2_HOTEL", "f3.mall", "f3.hotel", "f3.total", "cal1.ACB3", "cal1.ACB1", "pub.total",
-                             "cal2.thai", "cal3.ACMP1", "cal3.01L01", "cal3.03L01")})
+                             "cal2.thai", "cal3.ACMP1", "cal3.01L01", "cal3.03L01", "cal3.ACMP2", "cal1.CAM")})
     # 飯店大錶度數＝ACB3－泰市場6錶（校正後；2026-12-11 改為校正後數字，與 f3.hotel 一致）
     kpi["hotel.residual"] = (None if v("cal1.ACB3") is None or v("cal2.thai") is None
                              else v("cal1.ACB3") - v("cal2.thai"))

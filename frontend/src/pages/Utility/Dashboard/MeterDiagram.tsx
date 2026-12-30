@@ -1,6 +1,6 @@
 /**
  * 電表架構圖（2026-12-09 依附圖重繪；2026-12-11 依會議紀要與 Samuel 指示修正）。
- * 數字以校正後為準：ACB1／CAM／ACB2／ACB3 採第一段校正（calibrated），ACMP1／01L01／03L01／ACMP2 採第三段校正，
+ * 數字以校正後為準：ACB1／CAM／ACB3 採第一段校正（calibrated），ACB2 取 CAM 校正後（2026-12-30，旁邊附抄表原值），ACMP1／01L01／03L01／ACMP2 採第三段校正，
  * 泰市場 6 錶取度數校正表的校正值，合計採第二段校正（cal2.thai）。公共電盤六表採原值，依 35% 商場／65% 飯店分攤。
  * 數字全部來自 /utility/dashboard 的 kpi 與 meters；點錶可前往抄表工作台。
  *
@@ -116,11 +116,18 @@ export default function MeterDiagram({ byCode, kpi, calib, tenant, kids, onMeter
     kpi['cal3.03L01'] ?? null, kpi['cal2.thai'] ?? null, kpi['cal3.ACMP2_THAI'] ?? null]
   const mallSum = mallParts.every(x => x != null) ? mallParts.reduce<number>((a, b) => a + (b ?? 0), 0) : null
   const mallUnsure = mallSum == null || kpi['f3.mall'] == null || Math.abs(mallSum - (kpi['f3.mall'] ?? 0)) > 0.05
+  // 總空調 ACB2 ＝ 四支空調分錶校正後合計（應等於 CAM 校正後；各錶四捨五入到 0.1，容許 0.5 度）
+  const acParts = [kpi['cal3.ACMP1'], kpi['cal3.01L01'], kpi['cal3.03L01'], kpi['cal3.ACMP2']]
+  const acb2Cal = c('ACB2')
+  // 沒有台電帳單時無法校正，不顯示 0
+  const acReady = kpi['cal1.CAM'] != null
+  const acSum = acReady && acParts.every(x => x != null) ? acParts.reduce<number>((a, b) => a + (b ?? 0), 0) : null
+  const acUnsure = acReady && (acSum == null || Math.abs(acSum - (kpi['cal1.CAM'] ?? 0)) > 0.5)
   const f3Total = kpi['f3.total'] ?? null
   const gap = mof == null || f3Total == null ? null : mof - f3Total
 
   return (
-    <svg viewBox="0 0 1000 985" width="100%" style={{ maxWidth: 1000, display: 'block', margin: '0 auto', background: '#fff' }}>
+    <svg viewBox="0 0 1000 1012" width="100%" style={{ maxWidth: 1000, display: 'block', margin: '0 auto', background: '#fff' }}>
       {/* MOF */}
       <Node x={500} y={45} w={240} h={56} label="MOF 總電錶（台電）" value={f(mof)} color={RED} onClick={m('MOF')} />
       {/* 外圈 */}
@@ -128,7 +135,8 @@ export default function MeterDiagram({ byCode, kpi, calib, tenant, kids, onMeter
       {/* 總空調 CAM / ACB2 */}
       <ellipse cx={500} cy={215} rx={265} ry={110} fill="none" stroke={BLUE} strokeWidth={3} />
       <text x={500} y={140} textAnchor="middle" fontSize={20} fontWeight={700} fill={RED}>總空調 CAM ／ ACB2</text>
-      <text x={500} y={162} textAnchor="middle" fontSize={14} fill="#222">CAM {f(c('CAM'))}　｜　ACB2 {f(c('ACB2'))}</text>
+      <text x={500} y={162} textAnchor="middle" fontSize={14} fill="#222">CAM {f(c('CAM'))}　｜　ACB2 {f(acb2Cal)}</text>
+      <text x={520} y={178} fontSize={11} fill="#888">ACB2 抄表原值 {f(u('ACB2'))}</text>
       {/* 商場 / 飯店 分界線 */}
       <line x1={500} y1={100} x2={500} y2={740} stroke={BLACK} strokeWidth={3} />
 
@@ -208,6 +216,13 @@ export default function MeterDiagram({ byCode, kpi, calib, tenant, kids, onMeter
       </text>
       <text x={20} y={968} fontSize={13} fill="#222">
         ＋ 泰市場 {f(kpi['cal2.thai'])} ＋ ACMP2×10% {f(kpi['cal3.ACMP2_THAI'])} ＝ {f(mallSum)}{mallUnsure && <Q />}
+      </text>
+      {/* 總空調組成（校正後） */}
+      <text x={20} y={995} fontSize={13} fill="#222">
+        {acReady
+          ? `總空調 ACB2 ＝ ACMP1 ${f(kpi['cal3.ACMP1'])} ＋ 01L01 ${f(kpi['cal3.01L01'])} ＋ 03L01 ${f(kpi['cal3.03L01'])} ＋ ACMP2 ${f(kpi['cal3.ACMP2'])} ＝ ${f(acSum)}`
+          : '總空調 ACB2 ＝ ACMP1 ＋ 01L01 ＋ 03L01 ＋ ACMP2'}
+        <tspan fontSize={11} fill="#888">{acReady ? '（校正後，等於 CAM；' : '（尚無台電帳單，無法校正；'}{`抄表原值 ${f(u('ACB2'))}）`}</tspan>{acUnsure && <Q />}
       </text>
     </svg>
   )

@@ -86,7 +86,7 @@ export default function UtilityDashboardPage() {
                     <Virtual title={`專櫃 ${data.tenant.meters} 支錶`} value={data.tenant.power_kwh} unit="度"
                       sub={`電費 ${fmt(data.tenant.power_fee, 0)} 元`} onClick={() => nav(`/utility/readings?period=${ps.period}&task=tenant`)} />
                   </Branch>
-                  <Branch m={byCode['CAM']} onClick={go} title="總空調錶" note={byCode['ACB2'] && <MeterBox m={byCode['ACB2']} onClick={go} small />}>
+                  <Branch m={byCode['CAM']} onClick={go} title="總空調錶" note={byCode['ACB2'] && <MeterBox m={byCode['ACB2']} onClick={go} small showRaw />}>
                     {byCode['ACMP1'] && (
                       <div>
                         <MeterBox m={byCode['ACMP1']} onClick={go} />
@@ -168,7 +168,7 @@ function Legend() {
   ))}</Space>
 }
 
-function MeterBox({ m, onClick, small }: { m: DashMeter; onClick: (m: DashMeter) => void; small?: boolean }) {
+function MeterBox({ m, onClick, small, showRaw }: { m: DashMeter; onClick: (m: DashMeter) => void; small?: boolean; showRaw?: boolean }) {
   const st = STATUS_META[m.status] ?? STATUS_META.empty
   return (
     <Tooltip title={<div>
@@ -184,7 +184,7 @@ function MeterBox({ m, onClick, small }: { m: DashMeter; onClick: (m: DashMeter)
         <div style={{ fontWeight: 600, fontSize: small ? 12 : 13, color: BRAND }}>{m.code}</div>
         {!small && <div style={{ fontSize: 11, color: '#666', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 150 }}>{m.name}</div>}
         {/* 2026-12-11：顯示校正後度數（有校正值時）；原值見提示 */}
-        <div style={{ fontSize: 12 }}>{fmt(m.calibrated ?? m.usage, 1)}{m.calibrated !== null && m.calibrated !== undefined && <span style={{ fontSize: 10, color: '#888' }}>　校正後</span>}</div>
+        <div style={{ fontSize: 12 }}>{fmt(m.calibrated ?? m.usage, 1)}{m.calibrated !== null && m.calibrated !== undefined && <span style={{ fontSize: 10, color: '#888' }}>　校正後{showRaw && `（抄表原值 ${fmt(m.usage, 1)}）`}</span>}</div>
       </div>
     </Tooltip>
   )
