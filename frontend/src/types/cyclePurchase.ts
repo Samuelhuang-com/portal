@@ -239,6 +239,8 @@ export interface CpItemListResponse {
 // ── 週期設定 ──────────────────────────────────────────────────────────────────
 export interface CpCycle {
   id: number
+  /** 可預開月數（0～12，預設 3）：本月之後最多可選幾個月的預算期別 */
+  budget_months_ahead?: number
   cycle_code: string
   cycle_name: string
   frequency: 'monthly' | 'biweekly' | 'bimonthly' | 'custom'
@@ -320,6 +322,7 @@ export interface CpApplicableDepartment {
   department_name: string
   company: string
   already_generated?: boolean   // 2026-09-25：本期已有請購單（按產生不會新建）
+  existing_periods?: string[]   // 已有單的預算期別
 }
 
 /** GET /requests/generate-preview */
@@ -327,6 +330,8 @@ export interface CpGeneratePreview {
   cycle_id: number
   cycle_name: string
   period_label: string
+  period_labels?: string[]
+  allowed_period_labels?: string[]
   departments: CpApplicableDepartment[]
   skipped: CpSkippedDepartment[]
   my_department_ids?: number[]   // 2026-09-29：登入者所屬週採部門（新增／複製下拉預設只列這些）
@@ -358,6 +363,7 @@ export interface CpPendingRequest {
   cycle_name?: string | null
   company: string
   period_label: string
+  open_month?: string | null
   department_id?: number | null
   department_name?: string | null
   closed_by_name?: string | null
@@ -386,6 +392,7 @@ export interface CpMyPeriodRow {
   department_name: string
   company: string
   request_id: number | null
+  period_label?: string | null
   request_no?: string | null
   is_closed: boolean
   close_kind?: CpCloseKind
@@ -462,7 +469,8 @@ export interface CpRequest {
   request_no: string
   cycle_id: number
   cycle_name?: string | null
-  period_label: string
+  period_label: string        // 預算期別
+  open_month?: string | null  // 開單月份（開單當月有效）
   department_id: number
   department_name?: string | null
   company: string
@@ -635,6 +643,7 @@ export interface CpSummary {
   cycle_id: number
   cycle_name?: string | null
   period_label: string
+  is_overdue?: boolean
   company: string
   item_id: number
   item_mapping_id?: number | null

@@ -55,7 +55,7 @@
 import FlowSteps from '@/pages/CyclePurchase/components/FlowSteps'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Alert, Button, Card, Form, Input, Modal, Select, Space, Switch, Table, Tag, Typography, message,
+  Alert, Button, Card, Form, Input, InputNumber, Modal, Select, Space, Switch, Table, Tag, Typography, message,
 } from 'antd'
 import { PlusOutlined, EditOutlined, ExclamationCircleOutlined } from '@ant-design/icons'
 import {
@@ -252,7 +252,7 @@ export default function CpCyclesPage() {
   const openCreate = () => {
     setEditing(null)
     form.resetFields()
-    form.setFieldsValue({ frequency: 'monthly', auto_generate: false, status: 'active' })
+    form.setFieldsValue({ frequency: 'monthly', auto_generate: false, status: 'active', budget_months_ahead: 3 })
     setModalOpen(true)
   }
 
@@ -367,7 +367,7 @@ export default function CpCyclesPage() {
               pagination={false}
               columns={[
                 { title: '請購單號', dataIndex: 'request_no', width: 150 },
-                { title: '期別', dataIndex: 'period_label', width: 90 },
+                { title: '預算期別', dataIndex: 'period_label', width: 90 },
                 { title: '公司', dataIndex: 'company', width: 100 },
                 {
                   title: '部門',
@@ -438,6 +438,12 @@ export default function CpCyclesPage() {
               },
             },
             {
+              title: '可預開月數',
+              dataIndex: 'budget_months_ahead',
+              width: 100,
+              render: (v?: number) => `${v ?? 3} 個月`,
+            },
+            {
               title: '狀態',
               dataIndex: 'status',
               width: 90,
@@ -494,7 +500,7 @@ export default function CpCyclesPage() {
             type="info"
             showIcon
             style={{ marginBottom: 16 }}
-            message="適用範圍決定「產生本期請購單」會建立哪些部門的單"
+            message="適用範圍決定「產生請購單」會建立哪些部門的單"
             description={
               <Text type="secondary" style={{ fontSize: 12 }}>
                 實際產生 = 適用公司 ∩ 適用部門 ∩「該品類下有啟用中料號的部門」。
@@ -557,6 +563,15 @@ export default function CpCyclesPage() {
               optionFilterProp="label"
               notFoundContent={excludeCandidatesLoading ? '載入中...' : '沒有符合的料號'}
             />
+          </Form.Item>
+
+          <Form.Item
+            name="budget_months_ahead"
+            label="可預開月數"
+            rules={[{ required: true, message: '請填可預開月數' }]}
+            extra="開單時可選的預算期別：本月起往後幾個月（0 = 只能開本月，最多 12）"
+          >
+            <InputNumber min={0} max={12} precision={0} style={{ width: 160 }} addonAfter="個月" />
           </Form.Item>
 
           <Form.Item name="reminder_rule" label="提醒規則說明">

@@ -308,6 +308,10 @@ def build_payload(document: dict[str, Any]) -> dict[str, Any]:
         # 小計／稅／總計／全案小計／全案總計 是 Ragic 公式，刻意不送（見檔頭）
     }
 
+    # 2026-12-31 預算期別：欄位代號空字串＝該表單還沒有這欄，不送
+    if s.RAGIC_CP_F_PERIOD:
+        payload[s.RAGIC_CP_F_PERIOD] = _text(document.get("period_label"))
+
     # ── 主表廠商：2026-09-28 起 Ragic 端已刪除，RAGIC_CP_F_VENDOR 預設空字串＝不送 ──
     # 廠商只留在子表「擬定廠商」。設定填了代號（Ragic 又加回來）才送。
     # 2026-09-28 起一張單可能有多家廠商，主表只能放一家 → 用 header_vendor（單一廠商才有值）

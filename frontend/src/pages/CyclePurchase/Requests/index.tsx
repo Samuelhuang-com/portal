@@ -139,6 +139,20 @@ function recentMonthOptions(count = 6) {
   return opts
 }
 
+/** 2026-12-31 可開單的預算期別：本月起往後 ahead 個月（週期的可預開月數；後端會再驗證一次） */
+function budgetPeriodOptions(ahead = 3) {
+  const now = new Date()
+  return Array.from({ length: ahead + 1 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() + i, 1)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+  })
+}
+
+/** 篩選用：未來 ahead 個月＋最近 6 個月（新到舊） */
+function filterPeriodOptions(ahead = 3) {
+  return Array.from(new Set([...budgetPeriodOptions(ahead), ...recentMonthOptions(6)])).sort().reverse()
+}
+
 /**
  * 後端回傳的 ISO 時間字串 → `YYYY-MM-DD HH:mm`（2026-08-08 新增）。
  *
@@ -191,7 +205,7 @@ export default function CpRequestsPage() {
   // 第一次載入通常只會回傳當月的單，期別下拉就只剩當月——使用者會找不到
   // 「上個月」可選，還得先去改狀態篩選才行。沿用既有的 recentMonthOptions()，
   // 不必為此多打一支 API。
-  const [periodOptions, setPeriodOptions] = useState<string[]>(() => recentMonthOptions(6))
+  const [periodOptions, setPeriodOptions] = useState<string[]>(() => filterPeriodOptions())
   const [loading, setLoading] = useState(false)
 
   const [createModal, setCreateModal] = useState(false)
@@ -218,6 +232,10 @@ export default function CpRequestsPage() {
   const [generateModal, setGenerateModal] = useState(false)
   const [generating, setGenerating] = useState(false)
   const [generateCycleId, setGenerateCycleId] = useState<number | undefined>(undefined)
+  // 2026-12-31：預算期別（產生可多選；新增／複製單選），預設本月
+  const [generatePeriods, setGeneratePeriods] = useState<string[]>([currentYearMonth()])
+  const [createPeriod, setCreatePeriod] = useState<string>(currentYearMonth())
+  const [copyPeriod, setCopyPeriod] = useState<string>(currentYearMonth())
   // 2026-08-09：選完週期就先預覽「會產生哪些部門」，不用產生完才知道結果
   const [genPreview, setGenPreview] = useState<CpGeneratePreview | null>(null)
   const [genPreviewLoading, setGenPreviewLoading] = useState(false)
@@ -231,7 +249,7 @@ export default function CpRequestsPage() {
   const [closing, setClosing] = useState(false)
   const [closeCycleId, setCloseCycleId] = useState<number | undefined>(undefined)
   const [closeCompany, setCloseCompany] = useState<string | undefined>(undefined)
-  const [closeMonth, setCloseMonth] = useState<string>(currentYearMonth())
+  const [closeMonth, setCloseMonth] = useState<string | undefined>(undefined)
   const [openRequests, setOpenRequests] = useState<CpRequest[]>([])
   const [loadingOpen, setLoadingOpen] = useState(false)
   const [selectedCloseIds, setSelectedCloseIds] = useState<number[]>([])
@@ -242,6 +260,25 @@ export default function CpRequestsPage() {
   // 「複製上期請購單」這三個都是要建立新的請購行為，停用/暫停的週期選了也
   // 只會撞後端擋掉或建出沒人管的單，下拉選項只給啟用中的週期。
   const activeCycles = useMemo(() => cycles.filter((c) => c.status === 'active'), [cycles])
+
+  // 2026-12-31 可預開月數：每個週期各自設定；篩選下拉取所有週期中最大的
+  const aheadOf = (id?: number) => cycles.find((c) => c.id === id)?.budget_months_ahead ?? 3
+  const maxAhead = Math.max(3, ...cycles.map((c) => c.budget_months_ahead ?? 3))
+  const generateAhead = generateCycleId
+    ? aheadOf(generateCycleId)
+    : Math.max(3, ...activeCycles.map((c) => c.budget_months_ahead ?? 3))
+
+  useEffect(() => {
+    setPeriodOptions((prev) => Array.from(new Set([...prev, ...filterPeriodOptions(maxAhead)])).sort().reverse())
+  }, [maxAhead])
+
+  // 換週期後，超出新週期範圍的預算期別改回本月
+  useEffect(() => {
+    if (createCycleId && !budgetPeriodOptions(aheadOf(createCycleId)).includes(createPeriod)) setCreatePeriod(currentYearMonth())
+  }, [createCycleId])
+  useEffect(() => {
+    if (copyCycleId && !budgetPeriodOptions(aheadOf(copyCycleId)).includes(copyPeriod)) setCopyPeriod(currentYearMonth())
+  }, [copyCycleId])
 
   const load = () => {
     setLoading(true)
@@ -275,6 +312,7 @@ export default function CpRequestsPage() {
     setCreateDeptId(undefined)
     setCreatePreview(null)
     setCreateShowAll(false)
+    setCreatePeriod(currentYearMonth())
     setCreateModal(true)
   }
 
@@ -326,7 +364,7 @@ export default function CpRequestsPage() {
     if (!createCycleId || !createDeptId) { message.warning('請選擇週期與部門'); return }
     try {
       setCreating(true)
-      const created = await createRequest({ cycle_id: createCycleId, department_id: createDeptId })
+      const created = await createRequest({ cycle_id: createCycleId, department_id: createDeptId, period_label: createPeriod })
       // 2026-08-17：同部門本期已有單不再擋，只是提醒——後端查到會在
       // duplicate_warning 帶警告文字，這裡改用 warning 而不是 error 提示，
       // 因為單子已經建立成功了。
@@ -352,6 +390,7 @@ export default function CpRequestsPage() {
     setCopyShowAll(false)
     setCopyCandidates([])
     setCopySourceId(undefined)
+    setCopyPeriod(currentYearMonth())
     setCopyModal(true)
   }
 
@@ -378,7 +417,7 @@ export default function CpRequestsPage() {
     if (!copySourceId) { message.warning('請選擇要複製的請購單'); return }
     setCopying(true)
     try {
-      const res = await copyRequest(copySourceId)
+      const res = await copyRequest(copySourceId, copyPeriod)
       const { request, skipped_items } = res.data
       message.success(`已複製為新請購單 ${request.request_no}`)
       // 跳過的品項一定要講清楚，不能讓使用者以為自己複製全了
@@ -412,9 +451,9 @@ export default function CpRequestsPage() {
     }
   }
 
-  const loadGenStatus = () => {
+  const loadGenStatus = (period?: string) => {
     setGenStatusLoading(true)
-    getGenerateStatus()
+    getGenerateStatus(period)
       .then((res) => {
         const map: Record<number, CpCycleGenerateStatus> = {}
         res.data.cycles.forEach((c) => { map[c.cycle_id] = c })
@@ -429,6 +468,7 @@ export default function CpRequestsPage() {
   const openGenerate = () => {
     setGenerateCycleId(undefined)
     setGenPreview(null)
+    setGeneratePeriods([currentYearMonth()])
     setGenerateModal(true)
     loadGenStatus()
   }
@@ -465,12 +505,20 @@ export default function CpRequestsPage() {
   }
 
   /** 選完週期就抓預覽：會產生哪些部門、哪些不會與原因 */
-  const handleGenerateCycleChange = async (id: number) => {
+  const handleGenerateCycleChange = async (id: number, periods: string[] = generatePeriods) => {
     setGenerateCycleId(id)
     setGenPreview(null)
+    const allowed = budgetPeriodOptions(aheadOf(id))
+    if (periods.some((p) => !allowed.includes(p))) {
+      const kept = periods.filter((p) => allowed.includes(p))
+      periods = kept.length ? kept : [currentYearMonth()]
+      setGeneratePeriods(periods)
+      loadGenStatus(periods[0])
+      message.info(`這個週期可預開 ${aheadOf(id)} 個月，超出範圍的預算期別已移除`)
+    }
     setGenPreviewLoading(true)
     try {
-      const res = await previewGenerateRequests(id)
+      const res = await previewGenerateRequests(id, periods)
       setGenPreview(res.data)
     } catch (err: any) {
       // 預覽失敗不擋操作（後端仍會擋不合法的產生），但要講清楚預覽拿不到
@@ -480,13 +528,24 @@ export default function CpRequestsPage() {
     }
   }
 
+  /** 改預算期別：進度看最早那一期，預覽算全部選到的期別 */
+  const handleGeneratePeriodsChange = (values: string[]) => {
+    const periods = [...values].sort()
+    setGeneratePeriods(periods)
+    setGenPreview(null)
+    if (!periods.length) return
+    loadGenStatus(periods[0])
+    if (generateCycleId) handleGenerateCycleChange(generateCycleId, periods)
+  }
+
   const handleGenerate = async () => {
     if (!generateCycleId) { message.warning('請選擇週期'); return }
+    if (!generatePeriods.length) { message.warning('請選擇預算期別'); return }
     try {
       setGenerating(true)
-      const res = await generateRequestsForPeriod({ cycle_id: generateCycleId })
+      const res = await generateRequestsForPeriod({ cycle_id: generateCycleId, period_labels: generatePeriods })
       const { requests, skipped } = res.data
-      message.success(`已產生（或確認既有）${requests.length} 張本期請購單`)
+      message.success(`已產生（或確認既有）${requests.length} 張請購單（預算期別 ${generatePeriods.join('、')}）`)
       // 沒產生的部門一定要講原因，否則使用者只會覺得「怎麼少了一張」
       if (skipped.length) {
         Modal.info({
@@ -521,14 +580,14 @@ export default function CpRequestsPage() {
   const openCloseModal = () => {
     setCloseCycleId(cycleId)
     setCloseCompany(undefined)
-    setCloseMonth(currentYearMonth())
+    setCloseMonth(undefined)
     setOpenRequests([])
     setSelectedCloseIds([])
     setCloseModal(true)
   }
 
   useEffect(() => {
-    if (!closeModal || !closeCycleId || !closeMonth) { setOpenRequests([]); return }
+    if (!closeModal || !closeCycleId) { setOpenRequests([]); return }
     setLoadingOpen(true)
     getOpenRequestsForClose({ cycle_id: closeCycleId, company: closeCompany, year_month: closeMonth })
       .then((res) => {
@@ -614,7 +673,7 @@ export default function CpRequestsPage() {
             <Button icon={<LockOutlined />} onClick={openCloseModal}>關閉請購單</Button>
           )}
           {canCreate && (
-            <Button icon={<ThunderboltOutlined />} onClick={openGenerate}>產生本期請購單</Button>
+            <Button icon={<ThunderboltOutlined />} onClick={openGenerate}>產生請購單</Button>
           )}
           {canCreateOwn && (
             <Button icon={<CopyOutlined />} onClick={openCopy}>複製上期請購單</Button>
@@ -651,7 +710,7 @@ export default function CpRequestsPage() {
           />
           <Select
             allowClear
-            placeholder="依期別篩選"
+            placeholder="依預算期別篩選"
             style={{ width: 140 }}
             value={periodLabel}
             onChange={setPeriodLabel}
@@ -679,7 +738,7 @@ export default function CpRequestsPage() {
           columns={[
             { title: '請購單號', dataIndex: 'request_no', width: 160 },
             { title: '週期', dataIndex: 'cycle_name', width: 140 },
-            { title: '期別', dataIndex: 'period_label', width: 100 },
+            { title: '預算期別', dataIndex: 'period_label', width: 100 },
             { title: '公司', dataIndex: 'company', width: 110 },
             { title: '部門', dataIndex: 'department_name', width: 140 },
             {
@@ -791,7 +850,7 @@ export default function CpRequestsPage() {
       </Card>
 
       <Modal
-        title="產生本期請購單"
+        title="產生請購單"
         open={generateModal}
         onOk={handleGenerate}
         onCancel={() => setGenerateModal(false)}
@@ -801,13 +860,29 @@ export default function CpRequestsPage() {
         width={820}
         okButtonProps={{ disabled: !!genPreview && genPreview.departments.length === 0 }}
       >
-        <div style={{ marginTop: 16, marginBottom: 8 }}>
+        <div style={{ marginTop: 16, marginBottom: 12 }}>
+          <div style={{ marginBottom: 4 }}>
+            預算期別
+            <span style={{ color: '#888', fontSize: 12, marginLeft: 8 }}>
+              用哪個月的預算（不是到貨或使用月份），可多選
+            </span>
+          </div>
+          <Select
+            mode="multiple"
+            style={{ width: '100%' }}
+            placeholder="選擇預算期別"
+            value={generatePeriods}
+            onChange={handleGeneratePeriodsChange}
+            options={budgetPeriodOptions(generateAhead).map((m) => ({ label: m, value: m }))}
+          />
+        </div>
+        <div style={{ marginBottom: 8 }}>
           <div style={{ marginBottom: 4 }}>
             週期
             <span style={{ color: '#888', fontSize: 12, marginLeft: 8 }}>
               {genStatusLoading
                 ? '本期進度計算中…'
-                : `右側為本期（${genStatusPeriod || currentYearMonth()}）進度；「未彙整」＝已產生但尚未彙整`}
+                : `右側為預算期別 ${genStatusPeriod || currentYearMonth()} 的進度；「未彙整」＝已產生但尚未彙整`}
             </span>
           </div>
           <Select
@@ -816,7 +891,7 @@ export default function CpRequestsPage() {
             optionFilterProp="label"
             placeholder="選擇週期"
             value={generateCycleId}
-            onChange={handleGenerateCycleChange}
+            onChange={(id: number) => handleGenerateCycleChange(id)}
             options={activeCycles.map((c) => ({ label: c.cycle_name, value: c.id }))}
             optionRender={(opt) => (
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
@@ -831,7 +906,8 @@ export default function CpRequestsPage() {
         </div>
         <div style={{ color: '#888', fontSize: 12 }}>
           會依週期設定的「適用公司 ∩ 適用部門 ∩ 該品類下有啟用中料號的部門」，
-          為每個適用部門建立一張本月（{currentYearMonth()}）的空白請購單（已存在的不會重複建立）。
+          為每個適用部門、每個選到的預算期別各建立一張空白請購單（已存在的不會重複建立）。
+          請購單開單當月有效：本月（{currentYearMonth()}）底前要關閉、彙整、拋轉。
         </div>
 
         {/* 2026-08-09：產生前預覽 —— 按下去之前就看得到會產生哪些部門 */}
@@ -850,14 +926,14 @@ export default function CpRequestsPage() {
                   showIcon
                   message={
                     toCreate.length > 0
-                      ? `將新建 ${toCreate.length} 個部門的請購單` + (existing.length ? `（另 ${existing.length} 個部門本期已有，不會重複建立）` : '')
-                      : `適用的 ${existing.length} 個部門本期都已經有請購單，按「產生」不會新建任何單`
+                      ? `${toCreate.length} 個部門將新建請購單` + (existing.length ? `（另 ${existing.length} 個部門選到的預算期別都已有，不會重複建立）` : '')
+                      : `適用的 ${existing.length} 個部門在選到的預算期別都已經有請購單，按「產生」不會新建任何單`
                   }
                   description={
                     <div style={{ marginTop: 4 }}>
                       {toCreate.map((d) => (
                         <Tag key={d.department_id} color="green" style={{ marginBottom: 4 }}>
-                          {d.company} / {d.department_name}（將新建）
+                          {d.company} / {d.department_name}（將新建{d.existing_periods?.length ? `，已有 ${d.existing_periods.join('、')}` : ''}）
                         </Tag>
                       ))}
                       {existing.map((d) => (
@@ -921,6 +997,15 @@ export default function CpRequestsPage() {
           />
         </div>
         <div style={{ marginBottom: 8 }}>
+          <div style={{ marginBottom: 4 }}>預算期別</div>
+          <Select
+            style={{ width: '100%' }}
+            value={createPeriod}
+            onChange={setCreatePeriod}
+            options={budgetPeriodOptions(aheadOf(createCycleId)).map((m) => ({ label: m, value: m }))}
+          />
+        </div>
+        <div style={{ marginBottom: 8 }}>
           <div style={{ marginBottom: 4, display: 'flex', justifyContent: 'space-between' }}>
             <span>部門（只列此週期適用的部門）</span>
             {canCreate && (
@@ -946,8 +1031,8 @@ export default function CpRequestsPage() {
           />
         </div>
         <div style={{ color: '#888', fontSize: 12 }}>
-          會建立本月（{currentYearMonth()}）的請購單。同一週期＋期別＋部門就算已經有單
-          （含「產生本期請購單」已經建過的），也可以再手動新增一張，不會被擋，
+          會建立預算期別 {createPeriod} 的請購單，開單當月有效。同一週期＋預算期別＋部門就算已經有單
+          （含「產生請購單」已經建過的），也可以再手動新增一張，不會被擋，
           只會提醒你已有既有單號；彙整時同部門的多張單會自動加總，不會漏算。
           週期下拉只列出「啟用中」的週期，停用／暫停的不會出現在這裡。
         </div>
@@ -977,6 +1062,15 @@ export default function CpRequestsPage() {
           />
         </div>
         <div style={{ marginBottom: 8 }}>
+          <div style={{ marginBottom: 4 }}>新單的預算期別</div>
+          <Select
+            style={{ width: '100%' }}
+            value={copyPeriod}
+            onChange={setCopyPeriod}
+            options={budgetPeriodOptions(aheadOf(copyCycleId)).map((m) => ({ label: m, value: m }))}
+          />
+        </div>
+        <div style={{ marginBottom: 8 }}>
           <div style={{ marginBottom: 4, display: 'flex', justifyContent: 'space-between' }}>
             <span>部門（只列此週期適用的部門）</span>
             {canCreate && (
@@ -1003,7 +1097,7 @@ export default function CpRequestsPage() {
         </div>
         {copyCycleId && copyDeptId && (
           <div style={{ marginBottom: 8 }}>
-            <div style={{ marginBottom: 4 }}>選擇要複製的請購單（依期別新到舊排序）</div>
+            <div style={{ marginBottom: 4 }}>選擇要複製的請購單（依預算期別新到舊排序）</div>
             <Select
               style={{ width: '100%' }}
               loading={copyCandidatesLoading}
@@ -1019,8 +1113,8 @@ export default function CpRequestsPage() {
           </div>
         )}
         <div style={{ color: '#888', fontSize: 12 }}>
-          會建立一張本月（{currentYearMonth()}）的新請購單，把來源單的品項與數量整批帶過來
-          （單價會重新抓現在的價格）。就算本月已經有單也可以複製，不會受影響、也不會改到原本的單。
+          會建立一張預算期別 {copyPeriod} 的新請購單，把來源單的品項與數量整批帶過來
+          （單價會重新抓現在的價格）。就算這個預算期別已經有單也可以複製，不會受影響、也不會改到原本的單。
           停用或已不屬於這個部門的料號會被跳過，複製完成後會列出來提醒你。
           下拉選單只會列出「這個週期＋這個部門」過去曾經填過至少一個品項的請購單，空白單不會出現。
         </div>
@@ -1058,10 +1152,12 @@ export default function CpRequestsPage() {
             options={companyOptions}
           />
           <Select
-            style={{ width: 140 }}
+            allowClear
+            style={{ width: 200 }}
+            placeholder="預算期別（不選＝全部）"
             value={closeMonth}
             onChange={setCloseMonth}
-            options={recentMonthOptions().map((m) => ({ label: m, value: m }))}
+            options={filterPeriodOptions(maxAhead).map((m) => ({ label: m, value: m }))}
           />
         </Space>
         <Table
@@ -1078,6 +1174,7 @@ export default function CpRequestsPage() {
             { title: '請購單號', dataIndex: 'request_no', width: 150 },
             { title: '公司', dataIndex: 'company', width: 100 },
             { title: '部門', dataIndex: 'department_name', width: 140 },
+            { title: '預算期別', dataIndex: 'period_label', width: 100 },
             { title: '填寫人', dataIndex: 'submitted_by_name', width: 100, render: (v?: string | null) => v || '—' },
             {
               title: '請購總金額',

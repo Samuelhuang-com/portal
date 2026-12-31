@@ -311,18 +311,20 @@ export const getRequest = (id: number) =>
 // 2026-07-17：period_label 不再由呼叫端指定，一律由後端在建立當下蓋章為現在的月份。
 // 2026-08-09：⚠️ 回傳型別從 CpRequest[] 改成 CpGenerateResult（{requests, skipped}），
 // skipped 是「某些部門為什麼沒產生」的原因，必須顯示給使用者。
-export const generateRequestsForPeriod = (data: { cycle_id: number }) =>
+export const generateRequestsForPeriod = (data: { cycle_id: number; period_labels?: string[] }) =>
   apiClient.post<CpGenerateResult>(`${BASE}/requests/generate`, data)
 
 /** 產生前預覽：這個週期會產生哪些部門的單、哪些不會與原因 */
-export const previewGenerateRequests = (cycleId: number) =>
+export const previewGenerateRequests = (cycleId: number, periodLabels?: string[]) =>
   apiClient.get<CpGeneratePreview>(`${BASE}/requests/generate-preview`, {
-    params: { cycle_id: cycleId },
+    params: { cycle_id: cycleId, period_labels: periodLabels?.join(',') || undefined },
   })
 
 /** 本期各週期完成度（原申請單位數／已產生／未執行／已彙整／從未執行），2026-09-25 */
-export const getGenerateStatus = () =>
-  apiClient.get<CpGenerateStatusResult>(`${BASE}/requests/generate-status`)
+export const getGenerateStatus = (periodLabel?: string) =>
+  apiClient.get<CpGenerateStatusResult>(`${BASE}/requests/generate-status`, {
+    params: { period_label: periodLabel || undefined },
+  })
 
 export const getTodos = () =>
   apiClient.get<TodoSummary>(`${BASE}/requests/todos`)
@@ -331,6 +333,7 @@ export const createRequest = (data: {
   cycle_id: number
   department_id: number
   cost_center_id?: number | null
+  period_label?: string
 }) => apiClient.post<CpRequest>(`${BASE}/requests`, data)
 
 export const updateRequest = (id: number, data: { cost_center_id?: number | null; notes?: string | null }) =>
@@ -379,8 +382,8 @@ export const reopenRequests = (request_ids: number[]) =>
 export const getCopySourceCandidates = (params: { cycle_id: number; department_id: number }) =>
   apiClient.get<CpCopySourceCandidate[]>(`${BASE}/requests/copy-candidates`, { params })
 
-export const copyRequest = (sourceRequestId: number) =>
-  apiClient.post<CpCopyResult>(`${BASE}/requests/${sourceRequestId}/copy`)
+export const copyRequest = (sourceRequestId: number, periodLabel?: string) =>
+  apiClient.post<CpCopyResult>(`${BASE}/requests/${sourceRequestId}/copy`, { period_label: periodLabel })
 
 // ── 彙整單（第三期，2026-07-11 新增）───────────────────────────────────────────
 // 只彙總 approved 的請購明細，同一週期＋期別＋公司＋料號冪等。

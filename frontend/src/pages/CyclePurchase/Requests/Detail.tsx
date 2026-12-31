@@ -154,7 +154,7 @@ export default function CpRequestDetailPage() {
   // 有填的通常只有十幾筆。要核對「這個月到底要買什麼」時，全部列出來反而難看。
   const [filledOnly, setFilledOnly] = useState(false)
 
-  const isCurrentMonth = !!detail && detail.period_label === currentYearMonth()
+  const isCurrentMonth = !!detail && (detail.open_month || detail.period_label) === currentYearMonth()
   // 2026-08-07：可編輯條件**只看 is_closed**，不再要求當月。
   // 過月的單現在會被系統自動關閉（is_closed=True），月份檢查已被涵蓋；
   // 而「重新開啟」的意義就是讓過月的單能補改，若前端還卡當月，
@@ -470,8 +470,8 @@ export default function CpRequestDetailPage() {
           type="warning"
           showIcon
           style={{ marginBottom: 16 }}
-          message="期別已過，這張請購單已由系統自動關閉"
-          description={`這張請購單屬於「${detail.period_label}」，月份過了之後系統會自動關閉，沒有經手人。如果還需要補改，請找有「週期採購請購關閉」權限的人重新開啟——重新開啟之後就可以編輯，不受月份限制。`}
+          message="開單月份已過，這張請購單已由系統自動關閉"
+          description={`這張請購單是 ${detail.open_month || detail.period_label} 開單，開單月份過了之後系統會自動關閉，沒有經手人。如果還需要補改，請找有「週期採購請購關閉」權限的人重新開啟——重新開啟之後就可以編輯，不受月份限制。`}
         />
       )}
       {detail.is_closed && !isAutoClosed && !detail.is_summarized && (
@@ -492,15 +492,15 @@ export default function CpRequestDetailPage() {
           type="info"
           showIcon
           style={{ marginBottom: 16 }}
-          message="這是過去月份的請購單，目前是開放中"
-          description={`這張請購單屬於「${detail.period_label}」。期別已過的單通常會被系統自動關閉，它還開放中，代表曾經被人重新開啟過——重新開啟的單不會再被自動關閉，需要人工關閉。`}
+          message="這是過去月份開的請購單，目前是開放中"
+          description={`這張請購單是 ${detail.open_month || detail.period_label} 開單。開單月份已過的單通常會被系統自動關閉，它還開放中，代表曾經被人重新開啟過——重新開啟的單不會再被自動關閉，需要人工關閉。`}
         />
       )}
 
       <Card style={{ marginBottom: 16 }}>
         <Descriptions column={3} size="small" bordered>
           <Descriptions.Item label="週期">{detail.cycle_name}</Descriptions.Item>
-          <Descriptions.Item label="期別">{detail.period_label}</Descriptions.Item>
+          <Descriptions.Item label="預算期別">{detail.period_label}</Descriptions.Item>
           <Descriptions.Item label="公司">{detail.company}</Descriptions.Item>
           <Descriptions.Item label="部門">{detail.department_name}</Descriptions.Item>
           {/* 2026-09-30：預設值直接呈現（後端新增／複製／產生時已帶入部門預設）；

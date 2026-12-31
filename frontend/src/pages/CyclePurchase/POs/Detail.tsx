@@ -210,7 +210,7 @@ export default function CpPODetailPage() {
       <Card style={{ marginBottom: 16 }}>
         <Descriptions column={3} size="small" bordered>
           <Descriptions.Item label="週期">{detail.cycle_name}</Descriptions.Item>
-          <Descriptions.Item label="期別">{detail.period_label}</Descriptions.Item>
+          <Descriptions.Item label="預算期別">{detail.period_label}</Descriptions.Item>
           <Descriptions.Item label="公司">{detail.company}</Descriptions.Item>
           <Descriptions.Item label="供應商">{detail.vendor_name}</Descriptions.Item>
           <Descriptions.Item label="採購人員">{detail.buyer_name || '—'}</Descriptions.Item>

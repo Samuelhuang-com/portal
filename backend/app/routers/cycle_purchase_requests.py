@@ -90,7 +90,7 @@ from app.models.cycle_purchase_request import CyclePurchaseRequest
 from app.models.user import User
 from app.schemas.cycle_purchase_request import (
     AvailableItemOut, CloseAllRequestsPayload, CloseRequestsPayload,
-    CopyRequestResult, CopySkippedItemOut, CopySourceCandidateOut,
+    CopyRequestPayload, CopyRequestResult, CopySkippedItemOut, CopySourceCandidateOut,
     GeneratePreviewResult, GenerateRequestsPayload, GenerateRequestsResult,
     GenerateStatusResult, MyPeriodResult,
     ReopenRequestsPayload, RequestCreate, RequestDetail,
@@ -288,12 +288,13 @@ def my_period(
     summary="本期各週期完成度：原申請單位數／已產生／未執行／已彙整／未彙整",
 )
 def generate_status(
+    period_label: Optional[str] = Query(None, description="預算期別 YYYY-MM，不給＝本月"),
     _: User = Depends(require_permission("cycle_purchase_buyer")),
     db: Session = Depends(get_cycle_purchase_db),
     ctx: CompanyContext = Depends(company_context),
 ):
     """⚠️ 路由順序：這支必須宣告在 /requests/{request_id} 之前。"""
-    return svc.generation_status_for_period(db, company_code=ctx.code)
+    return _handle(svc.generation_status_for_period, db, company_code=ctx.code, period_label=period_label)
 
 
 @router.get(
@@ -303,6 +304,7 @@ def generate_status(
 )
 def preview_generate_requests(
     cycle_id: int = Query(..., description="週期設定 id"),
+    period_labels: Optional[str] = Query(None, description="預算期別，逗號分隔；不給＝本月"),
     current_user: User = Depends(require_any_permission("cycle_purchase_buyer", "cycle_purchase_request_create")),
     db: Session = Depends(get_cycle_purchase_db),
     portal_db: Session = Depends(get_db),
@@ -313,7 +315,10 @@ def preview_generate_requests(
 
     2026-09-29：「新增請購單」「複製上期請購單」的部門下拉也改用這支，只列此週期
     適用的部門；另外回傳 my_department_ids，讓前端預設只列登入者自己的部門。"""
-    result = _handle(svc.preview_applicable_departments, db, cycle_id, company_code=ctx.code)
+    result = _handle(
+        svc.preview_applicable_departments, db, cycle_id, company_code=ctx.code,
+        period_labels=period_labels.split(",") if period_labels else None,
+    )
     result["my_department_ids"] = svc.get_user_cp_department_ids(db, portal_db, current_user.id)
     return result
 
@@ -374,7 +379,9 @@ def generate_requests(
     db: Session = Depends(get_cycle_purchase_db),
     ctx: CompanyContext = Depends(company_context),
 ):
-    requests, skipped = _handle(svc.generate_requests_for_period, db, payload.cycle_id, ctx.codes)
+    requests, skipped = _handle(
+        svc.generate_requests_for_period, db, payload.cycle_id, ctx.codes, payload.period_labels
+    )
     return GenerateRequestsResult(requests=requests, skipped=skipped)
 
 
@@ -399,6 +406,7 @@ def create_request(
 )
 def copy_request(
     source_request_id: int,
+    payload: Optional[CopyRequestPayload] = None,
     current_user: User = Depends(require_any_permission("cycle_purchase_buyer", "cycle_purchase_request_create")),
     db: Session = Depends(get_cycle_purchase_db),
     portal_db: Session = Depends(get_db),
@@ -408,7 +416,10 @@ def copy_request(
     src = db.query(CyclePurchaseRequest.department_id).filter(CyclePurchaseRequest.id == source_request_id).first()
     if src is not None:
         _ensure_can_create_in_department(src[0], current_user, db, portal_db)
-    new_req, skipped = _handle(svc.copy_request, db, source_request_id, current_user)
+    new_req, skipped = _handle(
+        svc.copy_request, db, source_request_id, current_user,
+        payload.period_label if payload else None,
+    )
     return CopyRequestResult(
         request=new_req,
         skipped_items=[CopySkippedItemOut(**s) for s in skipped],

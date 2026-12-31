@@ -43,8 +43,8 @@ const CloseStatusTag: React.FC<CloseStatusTagProps> = ({ isClosed, closeKind, pe
       <Tooltip
         title={
           periodLabel
-            ? `期別「${periodLabel}」已過，由系統自動關閉（沒有經手人）`
-            : '期別已過，由系統自動關閉（沒有經手人）'
+            ? `開單月份已過，由系統自動關閉（沒有經手人；預算期別 ${periodLabel}）`
+            : '開單月份已過，由系統自動關閉（沒有經手人）'
         }
       >
         <Tag

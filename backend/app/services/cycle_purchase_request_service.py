@@ -81,6 +81,7 @@ docs/SPEC_cycle_purchase_dept_scope.md，設計背景見 models/cycle_purchase_c
     不限月份：過月的單通常已被 auto_close 關閉，會被 is_closed 條件擋下，
     實務上刪到的多半只有當月。
 """
+import re
 from datetime import datetime, date
 from decimal import Decimal
 from typing import Optional
@@ -91,7 +92,7 @@ from sqlalchemy import func, or_ as sa_or
 
 from app.services import cycle_purchase_seq as seq
 from app.models.cycle_purchase_request import CyclePurchaseRequest, CyclePurchaseRequestItem
-from app.models.cycle_purchase_cycle import CyclePurchaseCycle
+from app.models.cycle_purchase_cycle import CyclePurchaseCycle, DEFAULT_BUDGET_MONTHS_AHEAD, MAX_BUDGET_MONTHS_AHEAD
 from app.models.cycle_purchase_reference import (
     CyclePurchaseDepartment, CyclePurchaseCostCenter, CyclePurchaseAccountCode,
 )
@@ -129,9 +130,76 @@ def _next_request_no(db: Session, on_date: date) -> str:
 
 
 def _current_period_label() -> str:
-    """期別標籤一律由系統蓋章為「現在」的 YYYY-MM，使用者不能手動輸入。"""
+    """本月的 YYYY-MM。"""
     today = date.today()
     return f"{today.year:04d}-{today.month:02d}"
+
+
+# ── 2026-12-31 預算期別（docs/SPEC_cycle_purchase_budget_period.md）──────────
+# period_label ＝**預算期別**（用哪個月的預算，不是到貨或使用月份），建單時指定。
+# 「開單月份」＝建單當月，請購單開單當月有效：過了開單月份就自動關閉、不能彙整拋轉。
+# 可選幾個月由各週期的「可預開月數」決定（models/cycle_purchase_cycle.py，預設 3）
+
+
+def allowed_period_labels(months_ahead: int = DEFAULT_BUDGET_MONTHS_AHEAD) -> list[str]:
+    """可開單的預算期別：本月起往後 months_ahead 個月（不開放過去月份）。"""
+    today = date.today()
+    base = today.year * 12 + today.month - 1
+    return [f"{(base + i) // 12:04d}-{(base + i) % 12 + 1:02d}" for i in range(months_ahead + 1)]
+
+
+def _resolve_period_labels(period_labels: Optional[list[str]],
+                           months_ahead: int = DEFAULT_BUDGET_MONTHS_AHEAD) -> list[str]:
+    """沒指定＝本月；有指定就驗證範圍，去重後由近到遠排序。"""
+    labels = sorted({(p or "").strip() for p in (period_labels or []) if (p or "").strip()})
+    if not labels:
+        return [_current_period_label()]
+    allowed = allowed_period_labels(months_ahead)
+    bad = [p for p in labels if p not in allowed]
+    if bad:
+        raise RequestServiceError(
+            f"預算期別 {'、'.join(bad)} 不在可開單範圍（{allowed[0]}～{allowed[-1]}）"
+        )
+    return labels
+
+
+def open_month_of(req) -> str:
+    """開單月份（YYYY-MM）。取自請購單號 PR-YYYY-MM-NNN；
+    更早的舊單號沒有這個格式，當時期別就是建立月份，直接用期別。"""
+    m = re.match(r"^PR-(\d{4}-\d{2})-", req.request_no or "")
+    return m.group(1) if m else req.period_label
+
+
+def is_expired(req) -> bool:
+    """開單月份已過（字串比較即時間先後）。"""
+    return open_month_of(req) < _current_period_label()
+
+
+def _is_live(req) -> bool:
+    """這張單是否算「這個預算期別已經有單」：本月開的，或已經彙整。
+    上個月開單沒彙整的（逾期）不算，才能重新開單。"""
+    return bool(req.is_summarized) or open_month_of(req) == _current_period_label()
+
+
+def pushed_department_ids(db: Session, cycle_id: int, period_label: str) -> set:
+    """這個週期＋預算期別已經拋轉 Ragic 的部門（同一組合只拋一次）。"""
+    from app.models.cycle_purchase_summary import CyclePurchaseSummary
+    return {
+        r.department_id
+        for r in db.query(CyclePurchaseSummary.department_id).filter(
+            CyclePurchaseSummary.cycle_id == cycle_id,
+            CyclePurchaseSummary.period_label == period_label,
+            CyclePurchaseSummary.ragic_pushed == True,  # noqa: E712
+        ).all()
+    }
+
+
+def _assert_not_pushed(db: Session, cycle, dept, period_label: str) -> None:
+    if dept.id in pushed_department_ids(db, cycle.id, period_label):
+        raise RequestServiceError(
+            f"「{cycle.cycle_name}／預算期別 {period_label}」的「{dept.dept_name}」已經拋轉 Ragic，"
+            "同一預算期別只拋一次，不能再開單；要重拋請先到彙整單「取消拋轉」"
+        )
 
 
 # 系統自動關閉專用的批次號前綴。人工關閉是 CPCLOSE-YYYYMM-NNN，兩者前綴不同，
@@ -356,7 +424,7 @@ def assert_department_applicable(
     )
 
 
-def preview_applicable_departments(db: Session, cycle_id: int, *, company_code: str) -> dict:
+def preview_applicable_departments(db: Session, cycle_id: int, *, company_code: str, period_labels=None) -> dict:
     """給前端「產生本期請購單」Modal 的預覽用：先看會產生哪些部門、哪些不會。"""
     cycle = db.query(CyclePurchaseCycle).filter(CyclePurchaseCycle.id == cycle_id).first()
     if not cycle:
@@ -364,28 +432,29 @@ def preview_applicable_departments(db: Session, cycle_id: int, *, company_code: 
     included, excluded = resolve_applicable_departments(db, cycle)
     included = [d for d in included if d.company_code == company_code]
     excluded = [x for x in excluded if not x.get("company") or resolve_company_code(db, x.get("company")) == company_code]
-    period_label = _current_period_label()
-    # 2026-09-25：標出本期已經有單的部門。原本預覽一律寫「將產生 N 個部門」，
-    # 但產生是冪等的，已有單的部門按下去不會新建——Samuel 實測 7 個部門都已有單，
-    # 預覽卻顯示「將產生 7 個」，跟清單與進度標籤兜不起來。
-    existing_ids = {
-        r.department_id
-        for r in db.query(CyclePurchaseRequest.department_id).filter(
-            CyclePurchaseRequest.cycle_id == cycle.id,
-            CyclePurchaseRequest.company_code == company_code,
-            CyclePurchaseRequest.period_label == period_label,
-        )
-    }
+    labels = _resolve_period_labels(period_labels, cycle.budget_months_ahead)
+    # 2026-09-25：標出已經有單的部門（產生是冪等的，已有單的不會新建）
+    existing: dict = {}
+    for r in db.query(CyclePurchaseRequest).filter(
+        CyclePurchaseRequest.cycle_id == cycle.id,
+        CyclePurchaseRequest.company_code == company_code,
+        CyclePurchaseRequest.period_label.in_(labels),
+    ):
+        if _is_live(r):
+            existing.setdefault(r.department_id, set()).add(r.period_label)
     return {
         "cycle_id": cycle.id,
         "cycle_name": cycle.cycle_name,
-        "period_label": period_label,
+        "period_label": labels[0],
+        "period_labels": labels,
+        "allowed_period_labels": allowed_period_labels(cycle.budget_months_ahead),
         "departments": [
             {
                 "department_id": d.id,
                 "department_name": d.dept_name,
                 "company": d.company,
-                "already_generated": d.id in existing_ids,
+                "already_generated": len(existing.get(d.id, ())) == len(labels),
+                "existing_periods": sorted(existing.get(d.id, ())),
             }
             for d in included
         ],
@@ -393,22 +462,21 @@ def preview_applicable_departments(db: Session, cycle_id: int, *, company_code: 
     }
 
 
-def generate_requests_for_period(db: Session, cycle_id: int, company_codes=None) -> tuple[list[CyclePurchaseRequest], list[dict]]:
+def generate_requests_for_period(db: Session, cycle_id: int, company_codes=None, period_labels=None) -> tuple[list[CyclePurchaseRequest], list[dict]]:
     """
-    「產生本期請購單」：為每個適用部門建立一張空白請購單。
+    「產生請購單」：為每個適用部門、每個指定的預算期別建立一張空白請購單。
     隨時可呼叫，沒有時間窗限制；同一 cycle_id+period_label 冪等
     （已經產生過的部門會直接回傳既有那張，不會重複建立）。
-    period_label 一律是「現在」的月份，不接受呼叫端指定。
+    period_labels＝預算期別（可多個），沒給就是本月。
 
     2026-08-09：適用部門改由 resolve_applicable_departments() 解析（B ∩ D），
     回傳型別改成 (created, excluded)——excluded 是「為什麼某些部門沒產生」的
     說明，router 會一起回給前端顯示，不可丟掉。
     """
-    period_label = _current_period_label()
-
     cycle = db.query(CyclePurchaseCycle).filter(CyclePurchaseCycle.id == cycle_id).first()
     if not cycle:
         raise RequestServiceError("週期設定不存在")
+    labels = _resolve_period_labels(period_labels, cycle.budget_months_ahead)
 
     departments, excluded = resolve_applicable_departments(db, cycle)
     if company_codes is not None:  # 只產生使用者可見公司的請購單
@@ -426,41 +494,41 @@ def generate_requests_for_period(db: Session, cycle_id: int, company_codes=None)
 
     today = date.today()
     created = []
-    for dept in departments:
-        exists = (
-            db.query(CyclePurchaseRequest)
-            .filter(
-                CyclePurchaseRequest.cycle_id == cycle_id,
-                CyclePurchaseRequest.period_label == period_label,
-                CyclePurchaseRequest.department_id == dept.id,
+    for period_label in labels:
+        for dept in departments:
+            exists = [
+                r for r in db.query(CyclePurchaseRequest).filter(
+                    CyclePurchaseRequest.cycle_id == cycle_id,
+                    CyclePurchaseRequest.period_label == period_label,
+                    CyclePurchaseRequest.department_id == dept.id,
+                ).order_by(CyclePurchaseRequest.id)
+                if _is_live(r)
+            ]
+            if exists:
+                created.append(exists[0])
+                continue
+            req = CyclePurchaseRequest(
+                request_no=_next_request_no(db, today),
+                cycle_id=cycle_id,
+                period_label=period_label,
+                department_id=dept.id,
+                company=dept.company,
+                company_code=dept.company_code,
+                # 2026-09-30：帶入部門預設成本中心（規則見 cycle_purchase_service）
+                cost_center_id=_default_cost_center_id(db, dept.id),
+                status="draft",
+                total_amount=0,
             )
-            .first()
-        )
-        if exists:
-            created.append(exists)
-            continue
-        req = CyclePurchaseRequest(
-            request_no=_next_request_no(db, today),
-            cycle_id=cycle_id,
-            period_label=period_label,
-            department_id=dept.id,
-            company=dept.company,
-            company_code=dept.company_code,
-            # 2026-09-30：帶入部門預設成本中心（規則見 cycle_purchase_service）
-            cost_center_id=_default_cost_center_id(db, dept.id),
-            status="draft",
-            total_amount=0,
-        )
-        db.add(req)
-        db.flush()
-        created.append(req)
+            db.add(req)
+            db.flush()
+            created.append(req)
 
     for r in created:
         _attach_display_fields(db, r)
     return created, excluded
 
 
-def generation_status_for_period(db: Session, *, company_code: str) -> dict:
+def generation_status_for_period(db: Session, *, company_code: str, period_label: Optional[str] = None) -> dict:
     """
     「產生本期請購單」週期下拉的本期完成度（2026-09-25，Samuel 裁示）。
 
@@ -477,7 +545,8 @@ def generation_status_for_period(db: Session, *, company_code: str) -> dict:
     ⚠️ 「從未執行」依 Samuel 裁示定義為「已產生但未彙整」，不是空白單、
     也不是整個週期沒產生過——後者由 not_generated_count 表達。
     """
-    period_label = _current_period_label()
+    period_label = _resolve_period_labels(
+        [period_label] if period_label else None, MAX_BUDGET_MONTHS_AHEAD)[0]
     cycles = (
         db.query(CyclePurchaseCycle)
         .filter(CyclePurchaseCycle.status == "active")
@@ -489,13 +558,14 @@ def generation_status_for_period(db: Session, *, company_code: str) -> dict:
         included, _excluded = resolve_applicable_departments(db, cycle)
         applicable_ids = {d.id for d in included}
         reqs = (
-            db.query(CyclePurchaseRequest.department_id, CyclePurchaseRequest.is_summarized).filter(CyclePurchaseRequest.company_code == company_code)
+            db.query(CyclePurchaseRequest).filter(CyclePurchaseRequest.company_code == company_code)
             .filter(
                 CyclePurchaseRequest.cycle_id == cycle.id,
                 CyclePurchaseRequest.period_label == period_label,
             )
             .all()
         )
+        reqs = [r for r in reqs if _is_live(r)]
         generated_ids = {r.department_id for r in reqs} & applicable_ids
         request_count = len(reqs)
         summarized = sum(1 for r in reqs if r.is_summarized)
@@ -553,6 +623,7 @@ def flow_status_of(req: CyclePurchaseRequest, pushed_keys: set) -> str:
 
 
 def _attach_display_fields(db: Session, req: CyclePurchaseRequest, pushed_keys: Optional[set] = None) -> CyclePurchaseRequest:
+    req.open_month = open_month_of(req)
     cycle = db.query(CyclePurchaseCycle).filter(CyclePurchaseCycle.id == req.cycle_id).first()
     req.cycle_name = cycle.cycle_name if cycle else None
     dept = db.query(CyclePurchaseDepartment).filter(CyclePurchaseDepartment.id == req.department_id).first()
@@ -750,7 +821,7 @@ def list_copy_source_candidates(
     return candidates
 
 
-def copy_request(db: Session, source_request_id: int, user) -> tuple[CyclePurchaseRequest, list[dict]]:
+def copy_request(db: Session, source_request_id: int, user, period_label: Optional[str] = None) -> tuple[CyclePurchaseRequest, list[dict]]:
     """
     複製上期請購單：以某張過去的請購單為範本，建立一張全新的請購單。
 
@@ -786,11 +857,15 @@ def copy_request(db: Session, source_request_id: int, user) -> tuple[CyclePurcha
     if not source_items:
         raise RequestServiceError("來源請購單沒有任何明細，無法複製")
 
+    period_label = _resolve_period_labels(
+        [period_label] if period_label else None, cycle.budget_months_ahead)[0]
+    _assert_not_pushed(db, cycle, dept, period_label)
+
     today = date.today()
     new_req = CyclePurchaseRequest(
         request_no=_next_request_no(db, today),
         cycle_id=source.cycle_id,
-        period_label=_current_period_label(),
+        period_label=period_label,
         department_id=source.department_id,
         company=dept.company,
         company_code=dept.company_code,
@@ -858,7 +933,7 @@ def copy_request(db: Session, source_request_id: int, user) -> tuple[CyclePurcha
 
 def create_request(db: Session, payload) -> CyclePurchaseRequest:
     """手動建立單一部門的請購單（備用路徑；一般由 generate_requests_for_period 一次幫全部部門建立）。
-    period_label 一律是「現在」的月份，不接受呼叫端指定。
+    payload.period_label＝預算期別，沒給就是本月。
 
     2026-08-17（與 Samuel 確認，放寬手動新增的擋重）：改版前這裡查到同週期＋
     期別＋部門已有一張單就拋錯擋掉，理由是當時 DB 有對應的 UniqueConstraint。
@@ -879,7 +954,11 @@ def create_request(db: Session, payload) -> CyclePurchaseRequest:
     # 2026-09-29：部門必須在這個週期的適用範圍內（同「產生本期請購單」規則）
     assert_department_applicable(db, cycle, dept)
 
-    period_label = _current_period_label()
+    period_label = _resolve_period_labels(
+        [payload.period_label] if getattr(payload, "period_label", None) else None,
+        cycle.budget_months_ahead,
+    )[0]
+    _assert_not_pushed(db, cycle, dept, period_label)
 
     existing = (
         db.query(CyclePurchaseRequest)
@@ -937,7 +1016,7 @@ def _check_editable(req: CyclePurchaseRequest) -> None:
     if req.is_closed:
         if close_kind_of(req) == "auto":
             raise RequestServiceError(
-                f"這張請購單屬於「{req.period_label}」，期別已過、已由系統自動關閉，"
+                f"這張請購單是 {open_month_of(req)} 開單，開單月份已過、已由系統自動關閉，"
                 "不能再編輯（如需補改請找有關閉權限的人重新開啟）"
             )
         raise RequestServiceError("這張請購單已經關閉，不能再編輯（如需修改請先請買家重新開啟）")
@@ -1207,15 +1286,16 @@ def list_open_requests_for_close(
     company: Optional[str] = None,
     year_month: Optional[str] = None,
 ) -> list[CyclePurchaseRequest]:
-    """列出某週期（可選：某公司、某月份）目前還「開放中」（尚未關閉）的請購單，供勾選關閉用。
-    year_month 不給時預設當月（因為「全部關閉」通常就是要關當月）。"""
+    """列出某週期（可選：某公司、某預算期別）目前還「開放中」（尚未關閉）的請購單，供勾選關閉用。
+    year_month＝預算期別，不給＝全部期別。"""
     query = db.query(CyclePurchaseRequest).filter(
         CyclePurchaseRequest.cycle_id == cycle_id,
         CyclePurchaseRequest.is_closed == False,  # noqa: E712
     )
     if company:
         query = query.filter(CyclePurchaseRequest.company_code == company)
-    query = query.filter(CyclePurchaseRequest.period_label == (year_month or _current_period_label()))
+    if year_month:
+        query = query.filter(CyclePurchaseRequest.period_label == year_month)
     rows = query.order_by(CyclePurchaseRequest.request_no.asc()).all()
     for r in rows:
         _attach_display_fields(db, r)
@@ -1274,11 +1354,11 @@ def close_all_requests(
 
 
 def auto_close_expired_requests(db: Session) -> list[CyclePurchaseRequest]:
-    """系統自動關閉「期別已過」的請購單（2026-08-07 新增）。
+    """系統自動關閉「開單月份已過」的請購單（2026-08-07 新增，2026-12-31 改依開單月份）。
 
     關閉條件三者皆須成立：
       1. 還沒關閉（is_closed == False）
-      2. period_label 小於當月（字串比較即可，YYYY-MM 格式本身就是可排序的）
+      2. 開單月份小於當月（open_month_of；與預算期別無關）
       3. **沒有被人工重新開啟過**（reopened_at IS NULL）
 
     第 3 點是關鍵防護：重新開啟的語意是「有權限的人明確授權補改這張單」，
@@ -1294,16 +1374,15 @@ def auto_close_expired_requests(db: Session) -> list[CyclePurchaseRequest]:
     這支函式是**冪等**的：同月份共用同一個 CPAUTO 批次號，重跑不會產生新批次，
     也不會動到已經關閉的單。可以安全地在啟動時與每日排程各跑一次。
     """
-    current = _current_period_label()
     rows = (
         db.query(CyclePurchaseRequest)
         .filter(
             CyclePurchaseRequest.is_closed == False,          # noqa: E712
-            CyclePurchaseRequest.period_label < current,
             CyclePurchaseRequest.reopened_at.is_(None),
         )
         .all()
     )
+    rows = [r for r in rows if is_expired(r)]
     if not rows:
         return []
 
@@ -1311,7 +1390,7 @@ def auto_close_expired_requests(db: Session) -> list[CyclePurchaseRequest]:
     for r in rows:
         r.is_closed = True
         r.closed_at = now
-        r.close_batch_no = _auto_close_batch_no(r.period_label)
+        r.close_batch_no = _auto_close_batch_no(open_month_of(r))
         # closed_by_user_id / closed_by_name 刻意留空：沒有經手人
     db.flush()
     for r in rows:
@@ -1415,12 +1494,13 @@ def my_period_overview(db: Session, dept_ids: list[int], *, company_code: str) -
             db.query(CyclePurchaseRequest).filter(CyclePurchaseRequest.company_code == company_code)
             .filter(
                 CyclePurchaseRequest.cycle_id == cycle.id,
-                CyclePurchaseRequest.period_label == period_label,
                 CyclePurchaseRequest.department_id.in_(my_ids),
             )
-            .order_by(CyclePurchaseRequest.request_no)
+            .order_by(CyclePurchaseRequest.period_label, CyclePurchaseRequest.request_no)
             .all()
         )
+        # 本月開的單（任何預算期別）
+        reqs = [r for r in reqs if open_month_of(r) == period_label]
         for dept in my_depts:
             dept_reqs = [r for r in reqs if r.department_id == dept.id]
             if dept.id not in applicable_ids and not dept_reqs:
@@ -1447,6 +1527,7 @@ def my_period_overview(db: Session, dept_ids: list[int], *, company_code: str) -
                 rows.append({
                     **base,
                     "request_id": r.id,
+                    "period_label": r.period_label,
                     "request_no": r.request_no,
                     "is_closed": bool(r.is_closed),
                     "close_kind": close_kind_of(r),
@@ -1531,12 +1612,12 @@ def get_dashboard_todos(db: Session, user, is_closer: bool, portal_db=None, can_
             db.query(CyclePurchaseRequest).filter(CyclePurchaseRequest.company_code == company_code)
             .filter(
                 CyclePurchaseRequest.department_id.in_(my_dept_ids),
-                CyclePurchaseRequest.period_label == current_month,
                 CyclePurchaseRequest.is_closed == False,  # noqa: E712
             )
             .order_by(CyclePurchaseRequest.request_no.desc())
             .all()
         )
+        my_pending = [r for r in my_pending if open_month_of(r) == current_month]
         for r in my_pending:
             _attach_display_fields(db, r)
 
@@ -1545,12 +1626,12 @@ def get_dashboard_todos(db: Session, user, is_closer: bool, portal_db=None, can_
         pending_close = (
             db.query(CyclePurchaseRequest).filter(CyclePurchaseRequest.company_code == company_code)
             .filter(
-                CyclePurchaseRequest.period_label == current_month,
                 CyclePurchaseRequest.is_closed == False,  # noqa: E712
             )
             .order_by(CyclePurchaseRequest.request_no.desc())
             .all()
         )
+        pending_close = [r for r in pending_close if open_month_of(r) == current_month]
         for r in pending_close:
             _attach_display_fields(db, r)
 
@@ -1559,16 +1640,16 @@ def get_dashboard_todos(db: Session, user, is_closer: bool, portal_db=None, can_
     # 真正要彙整哪些由使用者自己進彙整單頁選週期/公司/期別。
     summary_pending_count = 0
     if can_summarize:
-        summary_pending_count = (
-            db.query(CyclePurchaseRequest).filter(CyclePurchaseRequest.company_code == company_code)
+        rows = (
+            db.query(CyclePurchaseRequest.request_no, CyclePurchaseRequest.period_label).filter(CyclePurchaseRequest.company_code == company_code)
             .filter(
                 CyclePurchaseRequest.is_closed == True,  # noqa: E712
                 CyclePurchaseRequest.is_summarized == False,  # noqa: E712
-                # 2026-09-25：逾期期別不能拋，不算待辦（待彙整 TAB 仍會列出並標逾期）
-                CyclePurchaseRequest.period_label >= current_month,
             )
-            .count()
+            .all()
         )
+        # 2026-09-25：逾期的不能拋，不算待辦（待彙整 TAB 仍會列出並標逾期）
+        summary_pending_count = sum(1 for r in rows if open_month_of(r) >= current_month)
 
     return {
         "my_pending": my_pending,

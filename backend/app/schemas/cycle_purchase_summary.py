@@ -14,6 +14,7 @@ class PendingRequestOut(BaseModel):
     cycle_name: Optional[str] = None
     company: str
     period_label: str
+    open_month: Optional[str] = None
     department_id: Optional[int] = None
     department_name: Optional[str] = None
     closed_by_name: Optional[str] = None
@@ -131,6 +132,8 @@ class SummaryOut(BaseModel):
     notes: Optional[str] = None
     created_at: datetime
     updated_at: datetime
+    # 2026-12-31：尚未拋轉且來源請購單開單月份已過
+    is_overdue: bool = False
 
     class Config:
         from_attributes = True

@@ -78,7 +78,7 @@ export default function CpPOsPage() {
           />
           <Select
             allowClear
-            placeholder="依期別篩選"
+            placeholder="依預算期別篩選"
             style={{ width: 140 }}
             value={periodLabel}
             onChange={setPeriodLabel}
@@ -116,7 +116,7 @@ export default function CpPOsPage() {
           columns={[
             { title: '採購單號', dataIndex: 'po_no', width: 160 },
             { title: '週期', dataIndex: 'cycle_name', width: 140 },
-            { title: '期別', dataIndex: 'period_label', width: 100 },
+            { title: '預算期別', dataIndex: 'period_label', width: 100 },
             { title: '公司', dataIndex: 'company', width: 110 },
             { title: '供應商', dataIndex: 'vendor_name', width: 140 },
             {

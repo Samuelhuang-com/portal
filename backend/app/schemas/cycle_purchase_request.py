@@ -44,12 +44,17 @@ class RequestCreate(BaseModel):
     """
     手動新增單一部門的請購單（備用路徑；一般情況下請購單由「產生本期請購單」
     一次幫所有適用部門建好）。2026-07-11 拿掉批次後，改成掛週期 + 期別。
-    2026-07-17 起 period_label 不再由呼叫端指定，一律由後端在建立當下蓋章為
-    現在的 YYYY-MM，因此這裡不再收 period_label 欄位。
+    2026-12-31 起 period_label＝預算期別（本月起往後 3 個月），不給＝本月。
     """
     cycle_id: int
     department_id: int
     cost_center_id: Optional[int] = None
+    period_label: Optional[str] = None
+
+
+class CopyRequestPayload(BaseModel):
+    """複製請購單時指定新單的預算期別，不給＝本月。"""
+    period_label: Optional[str] = None
 
 
 class RequestUpdate(BaseModel):
@@ -60,9 +65,10 @@ class RequestUpdate(BaseModel):
 class GenerateRequestsPayload(BaseModel):
     """「產生本期請購單」：依週期設定的適用範圍，一次幫所有適用部門建一張空白
     請購單（同 cycle_id+期別重複觸發是冪等的）。2026-07-17 起 period_label 一律是
-    「現在」的月份，不再由呼叫端指定。2026-08-09 起適用範圍＝適用公司 ∩ 適用部門
+    「本月」，2026-12-31 起可用 period_labels 指定一或多個預算期別。2026-08-09 起適用範圍＝適用公司 ∩ 適用部門
     ∩「該品類下有啟用中料號」（見 models/cycle_purchase_cycle.py 開頭說明）。"""
     cycle_id: int
+    period_labels: Optional[List[str]] = None
 
 
 # ── 2026-08-09：適用部門解析結果（產生預覽 / 產生結果共用）────────────────
@@ -81,7 +87,8 @@ class ApplicableDepartmentOut(BaseModel):
     department_id: int
     department_name: str
     company: str
-    already_generated: bool = False   # 2026-09-25：本期已有請購單（按產生不會新建）
+    already_generated: bool = False
+    existing_periods: List[str] = []   # 2026-09-25：本期已有請購單（按產生不會新建）
 
 
 class GeneratePreviewResult(BaseModel):
@@ -89,6 +96,8 @@ class GeneratePreviewResult(BaseModel):
     cycle_id: int
     cycle_name: str
     period_label: str
+    period_labels: List[str] = []
+    allowed_period_labels: List[str] = []
     departments: List[ApplicableDepartmentOut] = []
     skipped: List[SkippedDepartmentOut] = []
     # 2026-09-29：登入者所屬的週採部門 id（新增／複製請購單的部門下拉預設只列這些）
@@ -143,6 +152,7 @@ class ReopenRequestsPayload(BaseModel):
 
 class RequestOut(BaseModel):
     id: int
+    open_month: Optional[str] = None  # 開單月份（開單當月有效）
     request_no: str
     cycle_id: int
     cycle_name: Optional[str] = None
@@ -255,6 +265,7 @@ class MyPeriodRowOut(BaseModel):
     department_name: str
     company: str
     request_id: Optional[int] = None
+    period_label: Optional[str] = None  # 這張單的預算期別
     request_no: Optional[str] = None
     is_closed: bool = False
     close_kind: Optional[str] = None

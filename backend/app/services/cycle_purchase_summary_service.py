@@ -195,6 +195,7 @@ def _attach_summary_display_fields(db: Session, row: CyclePurchaseSummary) -> Cy
         po = db.query(CyclePurchasePO).filter(CyclePurchasePO.id == row.po_id).first()
         if po:
             row.po_no = po.po_no
+    row.is_overdue = _rows_overdue(db, [row])
     return row
 
 
@@ -233,9 +234,44 @@ OVERDUE_LABEL = "逾期，不可拋"
 
 
 def is_overdue_period(period_label: Optional[str]) -> bool:
-    """期別早於本月＝逾期。period_label 格式 YYYY-MM，字串比較即時間先後。"""
+    """期別早於本月。只用在找不到來源請購單的歷史彙整列；
+    其他情況一律看請購單的**開單月份**（2026-12-31 預算期別）。"""
     from app.services.cycle_purchase_request_service import _current_period_label
     return bool(period_label) and period_label < _current_period_label()
+
+
+def _summarized_requests(db: Session, cycle_id: int, period_label: str, company_code: str, dept_ids) -> list:
+    ids = [d for d in dept_ids if d]
+    if not ids:
+        return []
+    return (
+        db.query(CyclePurchaseRequest)
+        .filter(
+            CyclePurchaseRequest.cycle_id == cycle_id,
+            CyclePurchaseRequest.period_label == period_label,
+            CyclePurchaseRequest.company_code == company_code,
+            CyclePurchaseRequest.department_id.in_(ids),
+            CyclePurchaseRequest.is_summarized == True,  # noqa: E712
+        )
+        .order_by(CyclePurchaseRequest.request_no)
+        .all()
+    )
+
+
+def _rows_overdue(db: Session, rows: list) -> bool:
+    """尚未拋轉的彙整列是否逾期：來源請購單有任何一張開單月份已過。"""
+    from app.services.cycle_purchase_request_service import is_expired
+
+    unpushed = [r for r in rows if not r.ragic_pushed]
+    if not unpushed:
+        return False
+    first = unpushed[0]
+    reqs = _summarized_requests(
+        db, first.cycle_id, first.period_label, first.company_code, {r.department_id for r in unpushed}
+    )
+    if reqs:
+        return any(is_expired(r) for r in reqs)
+    return is_overdue_period(first.period_label)
 
 
 def list_pending_requests(db: Session, *, company_code: str) -> list[dict]:
@@ -248,7 +284,7 @@ def list_pending_requests(db: Session, *, company_code: str) -> list[dict]:
     （eligible-requests → generate-from-requests），規則完全不變。
     排序：期別新到舊 → 週期 → 公司 → 請購單號，前端依 週期＋公司＋期別 分組。
     """
-    from app.services.cycle_purchase_request_service import close_kind_of
+    from app.services.cycle_purchase_request_service import close_kind_of, is_expired, open_month_of
 
     rows = (
         db.query(CyclePurchaseRequest).filter(CyclePurchaseRequest.company_code == company_code)
@@ -285,7 +321,8 @@ def list_pending_requests(db: Session, *, company_code: str) -> list[dict]:
             "filled_item_count": int(filled),
             "total_amount": r.total_amount,
             "unsummarized_at": r.unsummarized_at,
-            "is_overdue": is_overdue_period(r.period_label),
+            "open_month": open_month_of(r),
+            "is_overdue": is_expired(r),
         })
     # 兩段穩定排序：先排次要鍵，再依期別新到舊
     result.sort(key=lambda x: (x["cycle_name"] or "", x["company"] or "", x["request_no"] or ""))
@@ -350,6 +387,8 @@ def list_eligible_requests(db: Session, cycle_id: int, company: str, year_month:
     if not year_month:
         raise SummaryServiceError("月份不能是空白")
 
+    from app.services.cycle_purchase_request_service import is_expired, open_month_of
+
     rows = (
         db.query(CyclePurchaseRequest)
         .filter(
@@ -377,10 +416,10 @@ def list_eligible_requests(db: Session, cycle_id: int, company: str, year_month:
             "total_amount": r.total_amount,
             "is_closed": bool(r.is_closed),
             # 2026-09-25：逾期期別也列出來但不能勾（逾期，不可拋）
-            "can_summarize": bool(r.is_closed) and not is_overdue_period(r.period_label),
+            "can_summarize": bool(r.is_closed) and not is_expired(r),
             "block_reason": (
-                f"{OVERDUE_LABEL}（期別 {r.period_label} 已過，週採每期只拋一次）"
-                if is_overdue_period(r.period_label)
+                f"{OVERDUE_LABEL}（{open_month_of(r)} 開單，開單當月有效）"
+                if is_expired(r)
                 else (None if r.is_closed else "尚未關閉（關閉後數量才算定案，才能彙整）")
             ),
             # 曾被退回過的軌跡：讓買家知道「這張是退回來的，內容可能被改過」
@@ -430,9 +469,32 @@ def generate_summary_from_requests(db: Session, request_ids: list[int]) -> list[
         raise SummaryServiceError("週期設定不存在")
 
     period_label = _period_label_from_requests(requests)
-    if is_overdue_period(period_label):
+
+    from app.services.cycle_purchase_request_service import is_expired, pushed_department_ids
+
+    expired = sorted(r.request_no for r in requests if is_expired(r))
+    if expired:
         raise SummaryServiceError(
-            f"期別「{period_label}」已經過了，{OVERDUE_LABEL}：週採每一期只在當月彙整、拋轉一次。"
+            f"{OVERDUE_LABEL}：{'、'.join(expired)} 的開單月份已過。請購單開單當月有效。"
+        )
+    dept_ids = {r.department_id for r in requests}
+    if dept_ids & pushed_department_ids(db, cycle_id, period_label):
+        raise SummaryServiceError(
+            f"預算期別 {period_label} 勾選的部門已經拋轉過 Ragic，同一預算期別只拋一次；"
+            "要重拋請先「取消拋轉」。"
+        )
+    # 上個月彙整了但沒拋轉的量還留在草稿彙整列裡，直接累加會一起被拋出去
+    stale = sorted(
+        r.request_no
+        for r in _summarized_requests(
+            db, cycle_id, period_label, require_company_code(db, company), dept_ids
+        )
+        if is_expired(r)
+    )
+    if stale:
+        raise SummaryServiceError(
+            f"預算期別 {period_label} 還有過期未拋轉的彙整（{'、'.join(stale)}），"
+            "請先到彙整單按「退回請購單」退回這幾張，再重新彙整。"
         )
 
     items = (
@@ -1377,9 +1439,9 @@ def push_summary_to_ragic(
         raise SummaryServiceError("這個週期＋期別＋公司範圍內沒有彙整列，沒有東西可以拋轉")
     # 2026-09-25（0924 會議第 8 項）：逾期期別不能拋。已拋過的另有更明確的訊息，
     # 所以只在「還有沒拋的列」時才用這個理由擋。
-    if is_overdue_period(period_label) and any(not r.ragic_pushed for r in rows):
+    if _rows_overdue(db, rows):
         raise SummaryServiceError(
-            f"期別「{period_label}」已經過了，{OVERDUE_LABEL}：週採每一期只在當月拋轉一次。"
+            f"預算期別「{period_label}」的彙整{OVERDUE_LABEL}：請購單開單當月有效，開單月份已過。"
             f"這些彙整列會留在畫面上供查閱，但不會再送進 Ragic。"
         )
 

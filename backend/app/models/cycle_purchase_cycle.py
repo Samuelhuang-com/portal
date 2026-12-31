@@ -46,9 +46,28 @@ docs/SPEC_cycle_purchase_dept_scope.md）：
     ＋「適用品類」現算，不是固定清單——避免使用者排除了一筆料號，之後改了
     適用品類，排除清單裡卻殘留一筆已經不相干公司/品類的料號 id。
 """
-from sqlalchemy import Column, Integer, String, Boolean, Text, DateTime, func
+from sqlalchemy import Column, Integer, String, Boolean, Text, DateTime, ForeignKey, func
+from sqlalchemy.orm import relationship
 
 from app.core.cycle_purchase_database import CyclePurchaseBase
+
+
+# 2026-12-31 可預開月數（本月之後最多可選幾個月的預算期別），每個週期各自設定
+DEFAULT_BUDGET_MONTHS_AHEAD = 3
+MAX_BUDGET_MONTHS_AHEAD = 12
+
+
+class CyclePurchaseCycleSetting(CyclePurchaseBase):
+    """週期的附加設定（一個週期最多一列；沒有列＝用預設值）。
+
+    獨立成表而不是在週期表加欄位：新表啟動時 create_all 會自動建立，
+    不會有「程式先更新、欄位還沒加」而整個週期查詢失敗的空窗。
+    """
+    __tablename__ = "cycle_purchase_cycle_settings"
+
+    cycle_id = Column(Integer, ForeignKey("cycle_purchase_cycles.id", ondelete="CASCADE"), primary_key=True)
+    budget_months_ahead = Column(Integer, nullable=False, default=DEFAULT_BUDGET_MONTHS_AHEAD,
+                                 comment="可預開月數：本月之後最多可選幾個月的預算期別")
 
 
 class CyclePurchaseCycle(CyclePurchaseBase):
@@ -89,6 +108,22 @@ class CyclePurchaseCycle(CyclePurchaseBase):
 
     created_at = Column(DateTime, nullable=False, server_default=func.now())
     updated_at = Column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
+
+    setting = relationship(CyclePurchaseCycleSetting, uselist=False, lazy="selectin",
+                           cascade="all, delete-orphan")
+
+    @property
+    def budget_months_ahead(self) -> int:
+        return self.setting.budget_months_ahead if self.setting else DEFAULT_BUDGET_MONTHS_AHEAD
+
+    @budget_months_ahead.setter
+    def budget_months_ahead(self, value) -> None:
+        if value is None:
+            return
+        if self.setting is None:
+            self.setting = CyclePurchaseCycleSetting(budget_months_ahead=value)
+        else:
+            self.setting.budget_months_ahead = value
 
     def __repr__(self):
         return f"<CyclePurchaseCycle id={self.id} code={self.cycle_code} name={self.cycle_name}>"

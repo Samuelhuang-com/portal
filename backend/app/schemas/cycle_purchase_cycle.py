@@ -7,7 +7,7 @@
 from __future__ import annotations
 from datetime import datetime
 from typing import Dict, List, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class CycleBase(BaseModel):
@@ -24,6 +24,8 @@ class CycleBase(BaseModel):
     reminder_rule: Optional[str] = None
     status: str = "active"
     notes: Optional[str] = None
+    # 2026-12-31 可預開月數（0＝只能開本月）
+    budget_months_ahead: int = Field(3, ge=0, le=12)
 
 
 class CycleCreate(CycleBase):
@@ -44,6 +46,7 @@ class CycleUpdate(BaseModel):
     reminder_rule: Optional[str] = None
     status: Optional[str] = None
     notes: Optional[str] = None
+    budget_months_ahead: Optional[int] = Field(None, ge=0, le=12)
 
 
 class CycleOut(CycleBase):

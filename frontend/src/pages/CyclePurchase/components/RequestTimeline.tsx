@@ -60,7 +60,7 @@ const RequestTimeline: React.FC<Props> = ({ detail }) => {
           <Text strong>{byAuto ? '已關閉（系統自動）' : '已關閉'}</Text>
           <div style={{ fontSize: 12, color: '#8a93a3' }}>
             {fmt(detail.closed_at)}
-            {byAuto ? '・期別已過，系統自動關閉' : detail.closed_by_name ? `・${detail.closed_by_name}` : ''}
+            {byAuto ? '・開單月份已過，系統自動關閉' : detail.closed_by_name ? `・${detail.closed_by_name}` : ''}
           </div>
         </div>
       ),

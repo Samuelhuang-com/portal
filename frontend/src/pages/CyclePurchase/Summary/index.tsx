@@ -94,6 +94,16 @@ function currentYearMonth() {
 // 「哪個月的請購單」，彙整單真正的期別標籤由後端從勾選的請購單本身的
 // period_label 讀出來（見 api/cyclePurchase.ts、後端 service 開頭第三次
 // 調整說明；2026-07-17 之前是從 approved_at 換算，現在直接用 period_label）。
+/** 預算期別下拉：未來 ahead 個月（各週期可預開月數的最大值）＋最近 6 個月（新到舊） */
+function budgetMonthOptions(ahead = 3) {
+  const now = new Date()
+  const future = Array.from({ length: ahead }, (_, k) => ahead - k).map((i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() + i, 1)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+  })
+  return [...future, ...recentMonthOptions()]
+}
+
 function recentMonthOptions(count = 6) {
   const now = new Date()
   const opts: string[] = []
@@ -221,9 +231,12 @@ export default function CpSummaryPage() {
     pendingRows.forEach((r) => {
       const key = `${r.cycle_id}|${r.company}|${r.period_label}`
       if (!map.has(key)) {
-        map.set(key, { key, cycleId: r.cycle_id, cycleName: r.cycle_name || `週期 #${r.cycle_id}`, company: r.company, period: r.period_label, overdue: !!r.is_overdue, rows: [] })
+        map.set(key, { key, cycleId: r.cycle_id, cycleName: r.cycle_name || `週期 #${r.cycle_id}`, company: r.company, period: r.period_label, overdue: true, rows: [] })
       }
-      map.get(key)!.rows.push(r)
+      const group = map.get(key)!
+      group.rows.push(r)
+      // 同一預算期別可能有不同開單月份的單：全部逾期才算整組逾期
+      group.overdue = group.overdue && !!r.is_overdue
     })
     // 2026-09-25：逾期（逾期，不可拋）的組排到最後
     return Array.from(map.values()).sort((a, b) => Number(a.overdue) - Number(b.overdue))
@@ -385,12 +398,12 @@ export default function CpSummaryPage() {
   }, [rows])
   const rangePicked = !!cycleId && !!periodLabel.trim() && !!company
   const allPushed = rangePicked && pushState.total > 0 && pushState.pushed === pushState.total
-  // 2026-09-25（0924 會議第 8 項）：期別早於本月＝逾期，不可拋（後端也會擋）
-  const periodOverdue = !!periodLabel.trim() && periodLabel.trim() < currentYearMonth()
+  // 2026-09-25（0924 會議第 8 項）：逾期不可拋；2026-12-31 起依開單月份，由後端判斷
+  const periodOverdue = rows.some((r) => !r.ragic_pushed && !!r.is_overdue)
 
   const handlePushToRagic = () => {
     if (!cycleId || !periodLabel.trim() || !company) {
-      message.warning('請先選擇週期／期別，並用「依公司篩選」指定單一公司後再拋轉')
+      message.warning('請先選擇週期／預算期別，並用「依公司篩選」指定單一公司後再拋轉')
       return
     }
     Modal.confirm({
@@ -408,7 +421,7 @@ export default function CpSummaryPage() {
             message="一個週期一張 Ragic 單：同一張單可以有不同廠商"
             description={
               <span>
-                這個週期＋期別＋公司的彙整列會寫成<b>一張</b> Ragic 週期請購單（一個編號、一次簽核）。
+                這個週期＋預算期別＋公司的彙整列會寫成<b>一張</b> Ragic 週期請購單（一個編號、一次簽核）。
                 <b>廠商、部門與會計課目都逐列帶在子表上</b>，所以一張單可以橫跨多家廠商、多個部門（2026-09-28 起）。
                 <br />
                 Ragic 廠商資料表認不得的廠商，只擋那幾列，其他列照常送出。拋轉後要到 Ragic 按「開始簽核」。
@@ -879,9 +892,9 @@ export default function CpSummaryPage() {
             <Tooltip
               title={
                 !rangePicked
-                  ? '請先選擇週期／期別，並用「依公司篩選」指定單一公司'
+                  ? '請先選擇週期／預算期別，並用「依公司篩選」指定單一公司'
                   : periodOverdue && !allPushed
-                    ? `期別 ${periodLabel.trim()} 已過，逾期，不可拋（週採每期只在當月拋轉一次）`
+                    ? '逾期，不可拋：請購單開單當月有效，開單月份已過'
                   : allPushed
                     ? `這個範圍已經拋轉過了（批次 ${pushState.batchNo || '—'}${pushState.ragicNos.length ? `，Ragic 單 ${pushState.ragicNos.join('、')}` : ''}）。週採每期只拋一次；真的要重拋，請先在 Ragic 把單整筆退回，再按「取消拋轉」`
                     : undefined
@@ -932,7 +945,7 @@ export default function CpSummaryPage() {
                   type="info"
                   showIcon
                   style={{ marginBottom: 16 }}
-                  message="這裡列出全公司「已關閉、尚未彙整」的請購單，依 週期／公司／期別 分組"
+                  message="這裡列出全公司「已關閉、尚未彙整」的請購單，依 週期／公司／預算期別 分組"
                   description="按每組右邊的「產生彙整」會帶好條件打開產生彙整視窗，勾選後產生。還沒關閉的單不在這裡——要先到請購單頁關閉。"
                 />
                 {pendingError && (
@@ -962,7 +975,7 @@ export default function CpSummaryPage() {
                     extra={
                       g.overdue ? (
                         // 2026-09-25（0924 會議第 8 項）：過了當月不能再彙整／拋轉，只留在畫面供查閱
-                        <Tooltip title={`期別 ${g.period} 已過，週採每期只在當月彙整、拋轉一次`}>
+                        <Tooltip title="開單月份已過：請購單開單當月有效">
                           <Button size="small" icon={<SyncOutlined />} disabled>產生彙整</Button>
                         </Tooltip>
                       ) : (
@@ -1037,7 +1050,7 @@ export default function CpSummaryPage() {
             options={cycles.map((c) => ({ label: c.cycle_name, value: c.id }))}
           />
           <Select
-            placeholder="選擇或輸入期別"
+            placeholder="選擇或輸入預算期別"
             style={{ width: 160 }}
             value={periodLabel || undefined}
             onChange={(v) => setPeriodLabel(v || '')}
@@ -1067,7 +1080,7 @@ export default function CpSummaryPage() {
           style={{ marginBottom: 16 }}
           extra={
             <Space>
-              <Text type="secondary">期別</Text>
+              <Text type="secondary">預算期別</Text>
               <DatePicker
                 picker="month"
                 allowClear={false}
@@ -1089,7 +1102,7 @@ export default function CpSummaryPage() {
             columns={[
               { title: '公司', dataIndex: 'company', width: 110 },
               { title: '週期', dataIndex: 'cycle_name' },
-              { title: '期別', dataIndex: 'period_label', width: 100 },
+              { title: '預算期別', dataIndex: 'period_label', width: 100 },
               { title: '料號數', dataIndex: 'items', width: 80, align: 'right' as const },
               { title: '部門數', dataIndex: 'depts', width: 80, align: 'right' as const },
               { title: '供應商數', dataIndex: 'vendors', width: 90, align: 'right' as const },
@@ -1124,11 +1137,11 @@ export default function CpSummaryPage() {
             ]}
           />
           <Text type="secondary" style={{ display: 'block', marginTop: 8 }}>
-            點任一列查看該單明細；也可以用上方的週期／期別直接篩選。
+            點任一列查看該單明細；也可以用上方的週期／預算期別直接篩選。
           </Text>
         </Card>
       ) : !periodLabel.trim() ? (
-        <Alert type="info" showIcon message="請選擇期別" />
+        <Alert type="info" showIcon message="請選擇預算期別" />
       ) : (
         <>
           <Button style={{ marginBottom: 12 }} onClick={backToOverview}>← 返回當月總覽</Button>
@@ -1587,7 +1600,7 @@ export default function CpSummaryPage() {
                       },
                       { title: '公司', dataIndex: 'company', width: 90 },
                       { title: '週期', dataIndex: 'cycle_name', width: 170, render: (v: string) => v || '—' },
-                      { title: '期別', dataIndex: 'period_label', width: 90 },
+                      { title: '預算期別', dataIndex: 'period_label', width: 90 },
                       {
                         title: '廠商',
                         dataIndex: 'vendor_name',
@@ -1684,11 +1697,11 @@ export default function CpSummaryPage() {
             options={genCompanyOptions.map((c) => ({ label: c, value: c }))}
           />
           <Select
-            placeholder="選擇期別"
+            placeholder="選擇預算期別"
             style={{ width: 160 }}
             value={genMonth || undefined}
             onChange={(v) => setGenMonth(v || '')}
-            options={recentMonthOptions().map((m) => ({ label: m, value: m }))}
+            options={budgetMonthOptions(Math.max(3, ...cycles.map((c) => c.budget_months_ahead ?? 3))).map((m) => ({ label: m, value: m }))}
           />
         </Space>
 
@@ -1720,7 +1733,7 @@ export default function CpSummaryPage() {
           )
         })()}
         {(!genCycleId || !genCompany || !genMonth) ? (
-          <Alert type="info" showIcon message="請先選擇週期／公司／期別，會列出這個範圍內已關閉、尚未被彙整過的請購單" />
+          <Alert type="info" showIcon message="請先選擇週期／公司／預算期別，會列出這個範圍內已關閉、尚未被彙整過的請購單" />
         ) : (
           <Table<CpEligibleRequest>
             dataSource={eligibleRequests}
@@ -1796,8 +1809,8 @@ export default function CpSummaryPage() {
           列出這個範圍內<b>還沒被彙整過</b>的請購單。<b>未關閉的單也會列出來但不能勾選</b>——
           關閉代表「這張單的數量已經定案」，開放中的單彙整完還能被改，數字會默默對不上。
           需要的話按該列的「關閉並納入」直接關掉並勾起來，不必跳回請購單頁。
-          彙整過的請購單不會再出現在這個清單裡，不用擔心重複彙整；期別標籤由系統依勾選的
-          請購單本身的期別自動判斷，不用手動輸入。
+          彙整過的請購單不會再出現在這個清單裡，不用擔心重複彙整；預算期別標籤由系統依勾選的
+          請購單本身的預算期別自動判斷，不用手動輸入。
         </div>
       </Modal>
 
@@ -1874,16 +1887,16 @@ export default function CpSummaryPage() {
             options={unsumCompanyOptions.map((c) => ({ label: c, value: c }))}
           />
           <Select
-            placeholder="選擇期別"
+            placeholder="選擇預算期別"
             style={{ width: 160 }}
             value={unsumMonth || undefined}
             onChange={(v) => setUnsumMonth(v || '')}
-            options={recentMonthOptions().map((m) => ({ label: m, value: m }))}
+            options={budgetMonthOptions(Math.max(3, ...cycles.map((c) => c.budget_months_ahead ?? 3))).map((m) => ({ label: m, value: m }))}
           />
         </Space>
 
         {(!unsumCycleId || !unsumCompany || !unsumMonth) ? (
-          <Alert type="info" showIcon message="請先選擇週期／公司／期別，會列出這個範圍內已經被彙整過的請購單" />
+          <Alert type="info" showIcon message="請先選擇週期／公司／預算期別，會列出這個範圍內已經被彙整過的請購單" />
         ) : (
           <Table<CpSummarizedRequest>
             dataSource={summarizedRequests}

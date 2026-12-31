@@ -36,7 +36,7 @@ const TONE_COLOR: Record<Tone, string> = {
 
 function nextAction(r: CpMyPeriodRow): { text: string; tone: Tone } {
   if (!r.request_id) {
-    return { text: '本期還沒有你部門的單，請通知採購產生本期請購單', tone: 'none' }
+    return { text: '本月還沒有開你部門的單，請通知採購產生請購單', tone: 'none' }
   }
   if (r.is_summarized) {
     return { text: '已彙整，後續由採購處理，你這邊不用做事', tone: 'done' }
@@ -113,7 +113,7 @@ const MyDepartmentPeriodCard: React.FC<Props> = ({ hideWhenNoDepartment = false,
       style={{ marginBottom: 16, ...style }}
       title={
         <span>
-          {isAll ? '全部門本期' : '我的部門本期'}（{period}）
+          {isAll ? '全部門本月開單' : '我的部門本月開單'}（{period}）
           {isAll && (
             <Text type="secondary" style={{ fontWeight: 400, marginLeft: 8, fontSize: 13 }}>
               管理者檢視・共 {data?.departments.length ?? 0} 個部門
@@ -154,6 +154,7 @@ const MyDepartmentPeriodCard: React.FC<Props> = ({ hideWhenNoDepartment = false,
         }}
         columns={[
           { title: '週期', dataIndex: 'cycle_name', width: 160 },
+          { title: '預算期別', dataIndex: 'period_label', width: 90, render: (v?: string | null) => v || '—' },
           ...(multiDept
             ? [{ title: '部門', key: 'dept', width: 150, render: (_: unknown, r: CpMyPeriodRow) => `${r.company} ${r.department_name}` }]
             : []),

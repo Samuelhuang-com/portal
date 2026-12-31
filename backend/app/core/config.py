@@ -188,6 +188,7 @@ class Settings(BaseSettings):
             "RAGIC_CP_F_BATCH": "1022485",
             "RAGIC_CP_F_PUSHED_AT": "1022486",
             "RAGIC_CP_F_NOTE": "1022487",
+            "RAGIC_CP_F_PERIOD": "1024115",  # 預算期別
             "RAGIC_CP_F_GRAND_SUB": "1022457",
             "RAGIC_CP_F_TAX": "1022458",
             "RAGIC_CP_F_GRAND_TOTAL": "1022459",
@@ -226,6 +227,7 @@ class Settings(BaseSettings):
             "RAGIC_CP_F_BATCH": "1022739",
             "RAGIC_CP_F_PUSHED_AT": "1022740",
             "RAGIC_CP_F_NOTE": "1022741",
+            "RAGIC_CP_F_PERIOD": "1024116",  # 預算期別
             "RAGIC_CP_F_GRAND_SUB": "1022711",
             "RAGIC_CP_F_TAX": "1022712",
             "RAGIC_CP_F_GRAND_TOTAL": "1022713",
@@ -309,6 +311,9 @@ class Settings(BaseSettings):
     RAGIC_CP_F_BATCH:      str = "1020877"  # 拋轉批次號
     RAGIC_CP_F_PUSHED_AT:  str = "1020878"  # 拋轉時間（日期型態，格式 yyyy/MM/dd HH:mm:ss）
     RAGIC_CP_F_NOTE:       str = "1020879"  # Portal備註
+    # 2026-12-31「預算期別」欄（YYYY-MM）。空字串＝不送。三張表單 2026-12-31 加欄位（58／41／38 各自的代號不同）。
+    # ⚠️ OU／HO 要在上面的 RAGIC_CP_FORM_FIELDS_BY_CODE 各自給代號，沒給會沿用 sheet 58 的。
+    RAGIC_CP_F_PERIOD:     str = "1024117"
     # 下面幾個是 Ragic 公式欄位，**Portal 只讀不寫**（寫入後回讀來做空殼防呆）。
     # ⚠️ 公式只有在 POST 帶 doFormula=true 時才會算，見 cycle_purchase_ragic_push.py
     #
