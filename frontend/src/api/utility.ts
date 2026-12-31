@@ -373,3 +373,29 @@ export const fetchClaimWater = (year: number) => g<any>('/claim-water', { year }
 
 export const fetchClaimWaterExport = (year: number) =>
   apiClient.get<Blob>(BASE + '/claim-water/export', { params: { year }, responseType: 'blob' }).then(r => r.data)
+
+// ── 水電統計及請款附件五張表（2026-12-31）：逐格資料存於 utility_report_cells ──
+export type ReportSheetKey = 'water' | 'power' | 'ac' | 'rate' | 'summary'
+/** 代扣率、水電費每年一張：2026 年為 rate，2027 年起為 rate_2027 */
+export type ReportSheetId = ReportSheetKey | `rate_${number}` | `summary_${number}`
+export interface ReportCell { v: number | string | null; f?: string; s?: 'portal' | 'manual'; n?: string }
+export interface ReportCellStyle {
+  bg?: string; color?: string; b?: 1; sz?: number; h?: string; va?: string; wrap?: 1; nf?: string
+  t?: number; r?: number; bb?: number; l?: number
+}
+export interface ReportBookResp {
+  sheet: ReportSheetId; title: string
+  layout: {
+    max_row: number; max_col: number; widths: number[]; heights: Record<string, number>
+    hidden_rows: number[]; hidden_cols: number[]; merges: [number, number, number, number][]
+    styles: ReportCellStyle[]; cells: Record<string, number>
+  }
+  cells: Record<string, ReportCell>; editable: string[]; sections: { row: number; label: string }[]
+  updated_at: string | null; fixes: { cell: string; formula: string; why: string }[]
+}
+export const fetchReportBookYears = () => g<{ years: number[]; current: number }>('/report-book-years')
+export const fetchReportBook = (sheet: ReportSheetId) => g<ReportBookResp>(`/report-book/${sheet}`)
+export const saveReportCell = (sheet: ReportSheetId, cell: string, value: string | null) =>
+  put<ReportBookResp>(`/report-book/${sheet}/cell`, { cell, value })
+export const fetchReportBookExport = (sheet: ReportSheetId) =>
+  apiClient.get(BASE + `/report-book/${sheet}/export`, { responseType: 'blob' }).then(r => r.data as Blob)

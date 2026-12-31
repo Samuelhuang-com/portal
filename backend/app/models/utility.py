@@ -18,7 +18,7 @@
 所有「輸入」欄位都有 source_ref：Excel 匯入時記錄「檔案｜Sheet!儲存格」，人工輸入時為 NULL。
 """
 from sqlalchemy import (
-    JSON, Boolean, Column, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text,
+    JSON, Boolean, Column, Date, DateTime, Float, ForeignKey, Index, Integer, Numeric, String, Text,
     UniqueConstraint, func,
 )
 
@@ -309,3 +309,27 @@ class UtilityKpiMonthly(Base):
     source = Column(String(60), nullable=False, default="excel-import")
 
     __table_args__ = (UniqueConstraint("year", "month", name="uq_kpi_year_month"),)
+
+
+class UtilityReportCell(Base):
+    """水電統計及請款附件的五張工作表，逐格保存（2026-12-31）。
+
+    歷年值與公式由附件匯入（source＝attachment）；2026 年起的輸入格於抄表、帳單等資料存檔後由 Portal 寫入
+    （source＝portal），沒有 Portal 來源的格可手動輸入（source＝manual）。畫面與匯出都只讀這張表。"""
+    __tablename__ = "utility_report_cells"
+
+    id         = Column(Integer, primary_key=True, autoincrement=True)
+    sheet      = Column(String(20), nullable=False)               # 工作表代號（utility_report_book.SHEETS）
+    cell       = Column(String(10), nullable=False)               # 例：B70
+    period     = Column(String(7), nullable=True)                 # 2026 年起的月份格才有
+    formula    = Column(Text, nullable=True)
+    value_num  = Column(Float, nullable=True)
+    value_text = Column(Text, nullable=True)                      # 文字，或 #DIV/0! 等錯誤值
+    source     = Column(String(12), nullable=False, default="attachment", server_default="attachment")
+    portal_num = Column(Float, nullable=True)                     # 最近一次看到的 Portal 值
+    note       = Column(String(300), nullable=True)
+    updated_by = Column(String(120), nullable=True)
+    updated_at = Column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (UniqueConstraint("sheet", "cell", name="uq_utility_report_cell"),
+                      Index("ix_utility_report_cell_period", "period"))

@@ -2272,3 +2272,56 @@ def claim_water_export(year: int = Query(2026), db: Session = Depends(get_db)):
     return Response(content=content,
                     media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"})
+
+# ── 水電統計及請款附件五張表（utility/reports 新 TAB，2026-12-31）：讀 utility_report_cells ─────
+from app.services import utility_report_book as RB  # noqa: E402
+
+
+@router.get("/report-book-years", dependencies=[Depends(_need(*VIEW))])
+def get_report_book_years(db: Session = Depends(get_db)):
+    """請款附件已有的年度與預設年度；新年度於第一次有抄表、帳單或輸入資料時建立。"""
+    RB.ensure_ready(db)
+    return {"years": RB.active_years(db), "current": RB.current_year(db)}
+
+
+@router.get("/report-book/{sheet}", dependencies=[Depends(_need(*VIEW))])
+def get_report_book(sheet: str, db: Session = Depends(get_db)):
+    """附件版型與逐格資料；2026 年起的值於抄表、帳單等存檔後寫入資料庫，這裡不重新計算分攤。"""
+    try:
+        return RB.build(db, RB.check_sheet(sheet))
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+
+
+class ReportCellIn(BaseModel):
+    cell: str = Field(..., pattern=r"^[A-Z]{1,2}[1-9]\d{0,2}$")
+    value: float | str | None = None
+
+
+@router.put("/report-book/{sheet}/cell")
+def put_report_cell(sheet: str, body: ReportCellIn, db: Session = Depends(get_db),
+                    user: User = Depends(_need("utility_bill_entry", "utility_admin"))):
+    """手動輸入沒有 Portal 來源的格（2026 年起；計費期間、備註等）；已月結的月份不可改。"""
+    if isinstance(body.value, str) and len(body.value) > 200:
+        raise HTTPException(422, "文字不可超過 200 字")
+    try:
+        period = RB.save_manual(db, RB.check_sheet(sheet), body.cell, body.value, _uname(user))
+        _guard_open(db, period)
+    except ValueError as e:
+        db.rollback()
+        raise HTTPException(422, str(e))
+    db.commit()
+    return RB.build(db, sheet)
+
+
+@router.get("/report-book/{sheet}/export", dependencies=[Depends(_need(*VIEW))])
+def export_report_book(sheet: str, db: Session = Depends(get_db)):
+    from urllib.parse import quote
+    try:
+        content = RB.export_xlsx(db, RB.check_sheet(sheet))
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+    filename = f"{RB.sheet_title(sheet).strip()}.xlsx"
+    return Response(content=content,
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"})
