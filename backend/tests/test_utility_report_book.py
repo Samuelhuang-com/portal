@@ -134,3 +134,20 @@ def test_new_year_manual_cells():
     assert RB._editable_region("water", RB._move_rows("J151", RB._row_in("water", 2027))) == "2027-01"
     assert RB._editable_region("summary_2027", "G71") is None      # 台電帳單的基本電費
     assert RB._editable_region("summary_2027", "B70") == "2027-01"
+
+
+# ── 發票張數（電費分析 Y、Z 欄） ──
+def test_power_invoice_counts(rows):
+    wb = load_workbook(RB.TEMPLATE_PATH)
+    water = {r["cell"]: r["value_num"] for r in rows if r["sheet"] == "water"}
+    power = {r["cell"]: r for r in rows if r["sheet"] == "power"}
+    for r in range(53, 65):
+        assert power[f"Y{r}"]["formula"] == wb[RB.SHEETS["water"]][f"N{r}"].value
+        assert power[f"Y{r}"]["value_num"] == water[f"N{r}"]
+    for _, z in RB.CLEARED:
+        assert power[z]["value_num"] is None and power[z]["value_text"] is None
+    assert power["Z38"]["value_text"] == "泰市場2350"      # 2024 年原始資料保留
+    assert RB.SPECS[("power", "Y70")].expr == "{invoices}" and RB.SPECS[("power", "Y81")].period == "2026-12"
+    at = RB._move_rows("Y70", RB._row_in("power", 2027))
+    assert RB.year_specs(2027)[("power", at)].period == "2027-01"
+    assert RB._editable_region("power", "Y70") is None and RB._editable_region("power", "Z70") == "2026-01"

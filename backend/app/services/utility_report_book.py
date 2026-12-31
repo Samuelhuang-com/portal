@@ -73,6 +73,11 @@ _fix("summary", ["B64", "F64"], lambda c, r: f"={c}60*{c}61", "多扣電子帳�
 _fix("summary", [f"{c}65" for c in SUM_COLS[3:]], lambda c, r: f"={c}75*{c}61*0.65", "誤引用 2024 年公區度數（第 94 列）")
 _fix("summary", ["I75", "J75"], lambda c, r: f"={c}82", "寫死數字，改回公式")
 _fix("rate", ["AD9"], lambda c, r: "=SUM(AD3:AD8)", "合計漏加 1 月")
+# 發票張數（2026-12-31 Samuel）：附件「電費分析」2025、2026 年照抄 2024 年。2025 年改用「水費分析」同月數字，2026 年起帶 Portal（SPECS）
+INVOICES_2025 = ("21918+1497", "18971+1385", "23575+1565", "20977+1515", "23660+1648", "21999+1381",
+                 "23010+786", "26528+1799", "23786+1844", "23566+1186", "23468+1299", "24265+1441")
+_fix("power", [f"Y{r}" for r in range(53, 65)], lambda c, r: f"={INVOICES_2025[r - 53]}", "發票張數照抄 2024 年，改用水費分析 2025 年數字")
+CLEARED = {("power", f"Z{r}") for r in (*range(55, 62), *range(72, 79))}   # 同為照抄 2024 年的泰市場發票張數，清空
 _FIX_MAP = {(s, c): (f, why) for s, c, f, why in FORMULA_FIXES}
 
 
@@ -156,6 +161,7 @@ def _specs() -> dict[tuple[str, str], Spec]:
             ("C", "{p_total}", {}), ("D", "{p_basic}", {"tol": 0.6}), ("F", "{fee_mall}", {"tol": 1.5}), ("G", "{fee_mall_basic}", {"tol": 0.6}),
             ("K", "=({chiller}+{tp_fee})*1.05", {}), ("O", "=({thai_ac_fee}+{thai_power_fee})*1.05", {"tol": 1.0}),
             ("P", "={revenue}*1.05", ed), ("R", "={power_budget}*1.05", {**ed, "tol": 1.0}), ("T", "{avg_price}", {"tol": 0.0005}),
+            ("Y", "{invoices}", {}),
         ):
             add("power", f"{c}{r}", m, e, **kw)
         r = 160 + m
@@ -604,6 +610,9 @@ def seed_rows() -> list[dict[str, Any]]:
                     v = _FIX_MAP[(key, c.coordinate)][0]
                 if key == "water" and c.coordinate in DAY_CELLS:
                     v = days_formula(*DAY_CELLS[c.coordinate])
+                if (key, c.coordinate) in CLEARED:   # 留一列空白，匯出時才會清掉版型上的文字
+                    cells[c.coordinate] = (None, None, None)
+                    continue
                 if v is None:
                     continue
                 if isinstance(v, str) and v.startswith("="):
@@ -1034,7 +1043,7 @@ def _editable_region(sheet: str, cell: str) -> Optional[str]:
         return PERIODS[r - 70]
     if sheet == "water" and 151 <= r <= 162 and col in ("J", "K", "M"):
         return PERIODS[r - 151]
-    if sheet == "power" and 70 <= r <= 81 and col in ("W", "Y", "Z"):
+    if sheet == "power" and 70 <= r <= 81 and col in ("W", "Z"):
         return PERIODS[r - 70]
     if sheet == "power" and 161 <= r <= 172 and col == "W":
         return PERIODS[r - 161]
