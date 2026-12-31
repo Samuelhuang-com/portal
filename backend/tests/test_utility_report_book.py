@@ -161,3 +161,12 @@ def test_power_2025_split_uses_same_month(rows):
         for m in range(12):
             assert p[f"{c}{53 + m}"]["value_num"] == pytest.approx(p[f"{c}{143 + m}"]["value_num"], abs=0.01)
     assert all(p[f"AA{r}"]["value_num"] > 0 for r in range(53, 65))
+
+
+def test_january_february_ratios_include_thai(rows):
+    f = {(r["sheet"], r["cell"]): r["formula"] for r in rows}
+    for first in (143, 161):
+        assert all(f"+S{r})" in f[("power", f"V{r}")] for r in range(first, first + 12))
+    for first in (53, 70):
+        assert all(f"+F{r})" in f[("water", f"G{r}")] for r in range(first, first + 12))
+    assert f[("power", "V125")] == '=IFERROR((N125+O125)/D125,"")'      # 2024 年 1 月尚無泰市場資料，不動
