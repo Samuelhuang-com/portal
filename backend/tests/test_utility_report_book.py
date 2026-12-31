@@ -151,3 +151,13 @@ def test_power_invoice_counts(rows):
     at = RB._move_rows("Y70", RB._row_in("power", 2027))
     assert RB.year_specs(2027)[("power", at)].period == "2027-01"
     assert RB._editable_region("power", "Y70") is None and RB._editable_region("power", "Z70") == "2026-01"
+
+
+def test_power_2025_split_uses_same_month(rows):
+    """2025 年空調、專櫃電費（上表）全年合計要等於附件下表 AB155、AC155。"""
+    p = {r["cell"]: r for r in rows if r["sheet"] == "power"}
+    for c in ("AB", "AC"):
+        assert p[f"{c}65"]["value_num"] == pytest.approx(p[f"{c}155"]["value_num"], abs=0.01)
+        for m in range(12):
+            assert p[f"{c}{53 + m}"]["value_num"] == pytest.approx(p[f"{c}{143 + m}"]["value_num"], abs=0.01)
+    assert all(p[f"AA{r}"]["value_num"] > 0 for r in range(53, 65))

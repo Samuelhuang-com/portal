@@ -62,6 +62,8 @@ def _fix(sheet: str, cells: list[str], make, why: str) -> None:
 
 _fix("power", [f"AB{r}" for r in range(72, 82)], lambda c, r: f"=(N{r + 91}+O{r + 91}+S{r + 91})*U{r}/1.05", "引用的度數錯位兩個月")
 _fix("power", [f"AC{r}" for r in range(72, 82)], lambda c, r: f"=(G{r + 91}+H{r + 91}+M{r + 91})*U{r}/1.05", "引用的度數錯位兩個月")
+_fix("power", [f"AB{r}" for r in range(54, 65)], lambda c, r: f"=(N{r + 90}+O{r + 90}+S{r + 90})*U{r}/1.05", "2025 年引用的度數錯位一個月")
+_fix("power", [f"AC{r}" for r in range(54, 65)], lambda c, r: f"=(G{r + 90}+H{r + 90}+M{r + 90})*U{r}/1.05", "2025 年引用的度數錯位一個月")
 _fix("summary", ["B11"], lambda c, r: f"={c}9-{c}14", "寫死數字，改回公式")
 _fix("summary", ["L26", "M26"], lambda c, r: f"={c}17+{c}18+{c}24+{c}25", "公式含 #REF!")
 _fix("summary", ["G41", "I41"], lambda c, r: f"={c}40*0.1", "寫死數字，改回公式")
